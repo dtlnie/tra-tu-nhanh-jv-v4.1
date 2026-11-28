@@ -219,7 +219,7 @@ service cloud.firestore {
 
     match /custom_badges/{badgeId} {
       allow get: if isValidId(badgeId);
-      allow list: if resource.data.label is string;
+      allow list: if true;
       allow create: if isAdmin() && isValidId(badgeId) && isValidCustomBadge(incoming()) && incoming().id == badgeId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(badgeId) && isValidCustomBadge(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(badgeId);
@@ -228,7 +228,7 @@ service cloud.firestore {
     match /users/{userId} {
       // Public non-PII profiles for leaderboard & community attribution
       allow get: if isValidId(userId);
-      allow list: if resource.data.name is string || resource.data.uid is string;
+      allow list: if true;
 
       allow create: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == userId && incoming().name.size() >= 2 && incoming().name.size() <= 24 && incoming().updatedAt == request.time && (
         isAdmin() ||
@@ -264,7 +264,7 @@ service cloud.firestore {
 
       match /favorites/{wordId} {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(wordId);
-        allow list: if (isOwner(userId) || isAdmin()) && resource.data.uid == userId;
+        allow list: if isOwner(userId) || isAdmin();
         allow create: if isValidId(userId) && isValidId(wordId) && isOwner(userId) && isValidFavoriteWord(incoming()) && incoming().uid == userId && incoming().wordId == wordId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(wordId) && (isOwner(userId) || isAdmin());
@@ -272,7 +272,7 @@ service cloud.firestore {
 
       match /quiz_attempts/{attemptId} {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(attemptId);
-        allow list: if (isOwner(userId) || isAdmin()) && resource.data.uid == userId;
+        allow list: if isOwner(userId) || isAdmin();
         allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId) && isValidQuizAttempt(incoming()) && incoming().uid == userId && incoming().id == attemptId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(attemptId) && (isOwner(userId) || isAdmin());
@@ -281,7 +281,7 @@ service cloud.firestore {
 
     match /follows/{followId} {
       allow get: if isValidId(followId);
-      allow list: if resource.data.followerUid is string && resource.data.targetUid is string;
+      allow list: if true;
       allow create: if isValidId(followId) && isValidFollow(incoming()) && followId == (incoming().followerUid + '_' + incoming().targetUid) && isSignedIn() && incoming().createdAt == request.time && (incoming().followerUid == request.auth.uid || isAdmin());
       allow update: if false;
       allow delete: if isValidId(followId) && isSignedIn() && (existing().followerUid == request.auth.uid || isAdmin());
@@ -289,7 +289,7 @@ service cloud.firestore {
 
     match /custom_words/{wordId} {
       allow get: if isValidId(wordId);
-      allow list: if resource.data.tiengViet is string && resource.data.tiengJrai is string;
+      allow list: if true;
       allow create: if isValidId(wordId) && isValidCustomWord(incoming()) && incoming().id == wordId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
         isAdmin() ||
         (isSignedIn() && incoming().contributedByUserId == request.auth.uid)
@@ -300,7 +300,7 @@ service cloud.firestore {
 
     match /threads/{threadId} {
       allow get: if isValidId(threadId);
-      allow list: if resource.data.authorUid is string && resource.data.content is string;
+      allow list: if true;
 
       allow create: if isValidId(threadId) && isValidThread(incoming()) && incoming().id == threadId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
         isAdmin() ||
@@ -321,7 +321,7 @@ service cloud.firestore {
 
       match /likes/{userId} {
         allow get: if isValidId(threadId) && isValidId(userId);
-        allow list: if resource.data.uid is string;
+        allow list: if true;
         allow create: if isValidId(threadId) && isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidThreadLike(incoming()) && incoming().uid == userId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/threads/$(threadId));
         allow update: if false;
         allow delete: if isValidId(threadId) && isValidId(userId) && (
@@ -333,7 +333,7 @@ service cloud.firestore {
 
       match /replies/{replyId} {
         allow get: if isValidId(threadId) && isValidId(replyId);
-        allow list: if resource.data.authorUid is string && resource.data.text is string;
+        allow list: if true;
         allow create: if isValidId(threadId) && isValidId(replyId) && isValidThreadReply(incoming()) && incoming().id == replyId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/threads/$(threadId)) && (
           isAdmin() ||
           (isSignedIn() && incoming().authorUid == request.auth.uid && incoming().authorRole == 'user')

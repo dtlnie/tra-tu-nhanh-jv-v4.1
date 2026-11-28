@@ -1603,9 +1603,14 @@ export function subscribeUsers(
 
   const attach = () => {
     if (closed) return;
+    if (activeUnsub) {
+      activeUnsub();
+      activeUnsub = null;
+    }
     activeUnsub = onSnapshot(
       collection(db, path),
       snap => {
+        if (snap.metadata.fromCache && snap.empty) return;
         retryAttempt = 0;
         const list = snap.docs.map(mapUserDoc).filter((u): u is AppUser => Boolean(u));
         onUpdate(list);
@@ -1617,7 +1622,14 @@ export function subscribeUsers(
           const delay = 1500 * (retryAttempt + 1);
           retryAttempt += 1;
           retryTimer = setTimeout(() => {
-            if (!closed) attach();
+            if (!closed) {
+              void fetchUsersFromCloud()
+                .then(list => {
+                  if (!closed && list.length > 0) onUpdate(list);
+                })
+                .catch(() => {});
+              attach();
+            }
           }, delay);
         }
       }
@@ -2377,14 +2389,13 @@ export function subscribeFavorites(
   uid: string,
   onUpdate: (favWordIds: string[]) => void
 ): Unsubscribe {
-  const path = `users/${uid}/favorites`;
   return onSnapshot(
     collection(db, 'users', uid, 'favorites'),
     snap => {
       onUpdate(snap.docs.map(d => d.id));
     },
     error => {
-      handleFirestoreError(error, OperationType.LIST, path);
+      console.warn('subscribeFavorites listener error:', error);
     }
   );
 }

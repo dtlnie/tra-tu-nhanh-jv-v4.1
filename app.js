@@ -482,6 +482,13 @@ import {
     }, 2800);
   }
 
+  function formatActionError(err, fallback) {
+    if (!(err instanceof Error)) return fallback;
+    const msg = String(err.message || '').trim();
+    if (!msg || msg.startsWith('{')) return fallback;
+    return msg;
+  }
+
   // ==========================================================================
   // THEME MANAGEMENT
   // ==========================================================================
@@ -591,11 +598,8 @@ import {
         if (finalProfile.role === 'admin') {
           try {
             const autoRes = await tryAutoMigrateLegacyOnAdminLogin();
-            if (autoRes.migrated) {
-              showToast(`Đã tự động đồng bộ dữ liệu cũ lên Firebase (${autoRes.usersCount} thành viên, ${autoRes.wordsCount} từ, ${autoRes.threadsCount} bài).`);
-              if (el.btnExportLocalLegacy) {
-                el.btnExportLocalLegacy.classList.add('hidden');
-              }
+            if (autoRes.migrated && el.btnExportLocalLegacy) {
+              el.btnExportLocalLegacy.classList.add('hidden');
             }
           } catch (migErr) {
             console.warn('Auto migration skipped:', migErr);
@@ -629,8 +633,7 @@ import {
         renderThreadsFeed();
         renderLeaderboard();
       } catch (err) {
-        console.error('Lỗi đồng bộ hồ sơ tài khoản:', err);
-        showToast('Không thể đồng bộ hồ sơ tài khoản.', true);
+        console.warn('Background profile sync warning:', err);
       }
     });
 
@@ -656,8 +659,7 @@ import {
         }
       },
       err => {
-        console.error('Lỗi đồng bộ danh sách thành viên:', err);
-        showToast('Đang thử kết nối lại danh sách thành viên từ máy chủ...', true);
+        console.warn('Background user list sync warning:', err);
       }
     );
 
@@ -713,7 +715,7 @@ import {
       if (el.formUsernameLogin) el.formUsernameLogin.reset();
       showToast('Đăng nhập thành công!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể đăng nhập.';
+      const msg = formatActionError(err, 'Không thể đăng nhập. Vui lòng thử lại.');
       if (msg.startsWith('ADMIN_NEED_ENABLE_EMAIL_PASS:')) {
         showUsernameAuthNotice(msg.replace('ADMIN_NEED_ENABLE_EMAIL_PASS:', '').trim());
       } else {
@@ -777,7 +779,7 @@ import {
       updatePasswordChecklistUI('');
       showToast('Tạo tài khoản thành công! Đã tự động đồng bộ lên cơ sở dữ liệu.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể tạo tài khoản.';
+      const msg = formatActionError(err, 'Không thể tạo tài khoản. Vui lòng thử lại.');
       if (msg.startsWith('ADMIN_NEED_ENABLE_EMAIL_PASS:')) {
         showUsernameAuthNotice(msg.replace('ADMIN_NEED_ENABLE_EMAIL_PASS:', '').trim());
       } else {
@@ -843,7 +845,7 @@ import {
       }
     } catch (err) {
       console.error(err);
-      showToast(err instanceof Error ? err.message : 'Không thể lưu thông tin liên kết.', true);
+      showToast(formatActionError(err, 'Không thể lưu thông tin liên kết.'), true);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -865,7 +867,7 @@ import {
       updateAuthUI();
       showToast('Đã liên kết tài khoản Google thành công!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể liên kết Google.';
+      const msg = formatActionError(err, 'Không thể liên kết Google.');
       showToast(msg, true);
     }
   }
@@ -1052,7 +1054,7 @@ import {
       showToast('Đã đăng bài viết mới lên bảng tin!');
     } catch (err) {
       console.error(err);
-      showToast(err instanceof Error ? err.message : 'Không thể đăng bài viết. Vui lòng thử lại.', true);
+      showToast(formatActionError(err, 'Không thể đăng bài viết. Vui lòng thử lại.'), true);
     }
   }
 
@@ -1248,7 +1250,7 @@ import {
       showToast('Đã gửi phản hồi thành công!');
     } catch (err) {
       console.error(err);
-      showToast(err instanceof Error ? err.message : 'Không thể gửi phản hồi.', true);
+      showToast(formatActionError(err, 'Không thể gửi phản hồi.'), true);
     }
   }
 
@@ -2285,7 +2287,7 @@ import {
       showToast('Đã lưu tùy chỉnh hồ sơ lên Firebase!');
     } catch (err) {
       console.error(err);
-      showToast(err instanceof Error ? err.message : 'Không thể lưu hồ sơ.', true);
+      showToast(formatActionError(err, 'Không thể lưu hồ sơ.'), true);
     }
   }
 
@@ -2622,7 +2624,7 @@ import {
 
   async function loadDictionaryData() {
     try {
-      if (el.statBadge) el.statBadge.textContent = 'Đang đồng bộ...';
+      if (el.statBadge) el.statBadge.textContent = 'Đang tải...';
       let response = await fetch('./dictionary.json');
       if (!response.ok) {
         response = await fetch('/dictionary.json');
@@ -3001,7 +3003,7 @@ import {
 
   function startStudyQuiz() {
     if (state.dictionary.length === 0) {
-      showToast('Kho từ vựng đang trống, vui lòng chờ đồng bộ dữ liệu.');
+      showToast('Kho từ vựng đang được tải, vui lòng thử lại sau giây lát.');
       return;
     }
 

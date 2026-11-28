@@ -1384,7 +1384,6 @@ function bootstrap(): void {
           'local-migrate-result',
           `Đã tự động đồng bộ dữ liệu cũ từ trình duyệt lên Firebase: ${autoRes.usersCount} thành viên, ${autoRes.wordsCount} từ, ${autoRes.threadsCount} bài!`
         );
-        showToast('Đã tự động đẩy dữ liệu cũ lên Firebase!');
       }
     } catch (err) {
       console.warn('Auto migration check failed:', err);
