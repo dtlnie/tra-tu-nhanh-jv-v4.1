@@ -208,7 +208,7 @@ service cloud.firestore {
     match /username_directory/{username} {
       allow get: if isValidId(username);
       allow list: if false;
-      allow create: if isSignedIn() && isValidId(username) && isValidUsernameRecord(incoming()) && incoming().username == username && incoming().uid == request.auth.uid && incoming().createdAt == request.time;
+      allow create: if isSignedIn() && isValidId(username) && isValidUsernameRecord(incoming()) && incoming().username == username && incoming().username.size() >= 4 && incoming().username.size() <= 20 && incoming().username.matches('^[a-z0-9][a-z0-9_-]*$') && incoming().uid == request.auth.uid && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isValidId(username) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
     }
@@ -226,14 +226,14 @@ service cloud.firestore {
       allow get: if isValidId(userId);
       allow list: if resource.data.uid is string && resource.data.name is string;
 
-      allow create: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time && (
+      allow create: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == userId && incoming().name.size() >= 2 && incoming().name.size() <= 24 && incoming().updatedAt == request.time && (
         isAdmin() ||
         (isOwner(userId) && incoming().role == 'user' && incoming().pointsMonth == 0 && incoming().pointsAll == 0 && incoming().wordsAdded == 0 && !('badges' in incoming()) && !('suppressedAutoBadges' in incoming()) && !('lastWordId' in incoming()))
       );
 
       allow update: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == existing().uid && incoming().joinedAt == existing().joinedAt && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarUrl', 'nameFont', 'nameColor', 'updatedAt'])) ||
+        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarUrl', 'nameFont', 'nameColor', 'updatedAt']) && (incoming().name == existing().name || (incoming().name.size() >= 2 && incoming().name.size() <= 24))) ||
         (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['pointsMonth', 'pointsAll', 'wordsAdded', 'lastWordId', 'updatedAt']) &&
           incoming().pointsMonth == existing().pointsMonth + 1 &&
           incoming().pointsAll == existing().pointsAll + 1 &&
@@ -249,7 +249,12 @@ service cloud.firestore {
       match /private/{docId} {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(docId);
         allow list: if isOwner(userId) || isRootAdminEmail();
-        allow create, update: if (isOwner(userId) || isAdmin()) && isValidId(docId) && isValidPrivateInfo(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time;
+        allow create: if (isOwner(userId) || isAdmin()) && isValidId(docId) && isValidPrivateInfo(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time && (
+          !('phone' in incoming()) || incoming().phone == '' || incoming().phone.matches('^\\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])[0-9]{7}$')
+        );
+        allow update: if (isOwner(userId) || isAdmin()) && isValidId(docId) && isValidPrivateInfo(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time && (
+          !('phone' in incoming()) || (('phone' in existing()) && incoming().phone == existing().phone) || incoming().phone == '' || incoming().phone.matches('^\\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])[0-9]{7}$')
+        );
         allow delete: if isAdmin() && isValidId(docId);
       }
 
@@ -315,7 +320,11 @@ service cloud.firestore {
         allow list: if resource.data.uid is string;
         allow create: if isValidId(threadId) && isValidId(userId) && (isOwner(userId) || isAdmin()) && isValidThreadLike(incoming()) && incoming().uid == userId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/threads/$(threadId));
         allow update: if false;
-        allow delete: if isValidId(threadId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow delete: if isValidId(threadId) && isValidId(userId) && (
+          isOwner(userId) ||
+          isAdmin() ||
+          (isSignedIn() && exists(/databases/$(database)/documents/threads/$(threadId)) && get(/databases/$(database)/documents/threads/$(threadId)).data.authorUid == request.auth.uid)
+        );
       }
 
       match /replies/{replyId} {
@@ -326,7 +335,11 @@ service cloud.firestore {
           (isSignedIn() && incoming().authorUid == request.auth.uid && incoming().authorRole == 'user')
         );
         allow update: if false;
-        allow delete: if isValidId(threadId) && isValidId(replyId) && isSignedIn() && (existing().authorUid == request.auth.uid || isAdmin());
+        allow delete: if isValidId(threadId) && isValidId(replyId) && isSignedIn() && (
+          existing().authorUid == request.auth.uid ||
+          isAdmin() ||
+          (exists(/databases/$(database)/documents/threads/$(threadId)) && get(/databases/$(database)/documents/threads/$(threadId)).data.authorUid == request.auth.uid)
+        );
       }
     }
   }

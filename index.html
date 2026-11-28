@@ -543,20 +543,27 @@
                 <!-- REGISTER FORM -->
                 <form id="form-username-register" class="standard-form hidden">
                   <div class="field-item">
-                    <label for="reg-username" class="field-label">Tên đăng nhập (không dấu, viết liền)</label>
-                    <input type="text" id="reg-username" class="field-input" placeholder="Ví dụ: jrai_learner01" minlength="3" maxlength="32" autocomplete="username" required />
+                    <label for="reg-username" class="field-label">Tên đăng nhập (4–20 ký tự, viết liền không dấu)</label>
+                    <input type="text" id="reg-username" class="field-input" placeholder="Ví dụ: tunglam_99" minlength="4" maxlength="20" autocomplete="username" required />
                   </div>
                   <div class="field-item">
-                    <label for="reg-displayname" class="field-label">Tên hiển thị trên Bảng Vàng</label>
-                    <input type="text" id="reg-displayname" class="field-input" placeholder="Ví dụ: Y Thiên Kpă" maxlength="80" required />
+                    <label for="reg-displayname" class="field-label">Tên hiển thị trên Bảng Vàng (2–24 ký tự)</label>
+                    <input type="text" id="reg-displayname" class="field-input" placeholder="Ví dụ: Y Thiên Kpă" minlength="2" maxlength="24" required />
                   </div>
                   <div class="field-item">
-                    <label for="reg-password" class="field-label">Mật khẩu (tối thiểu 6 ký tự)</label>
-                    <input type="password" id="reg-password" class="field-input" placeholder="Tạo mật khẩu..." minlength="6" autocomplete="new-password" required />
+                    <label for="reg-password" class="field-label">Mật khẩu (trên 8 ký tự)</label>
+                    <input type="password" id="reg-password" class="field-input" placeholder="Trên 8 ký tự, gồm hoa, thường, số..." minlength="9" maxlength="64" autocomplete="new-password" required />
+                    <div id="reg-password-rules" class="pw-rules-list" aria-live="polite">
+                      <span class="pw-rule-item" data-pw-rule="minLength">Trên 8 ký tự (tối thiểu 9 ký tự)</span>
+                      <span class="pw-rule-item" data-pw-rule="hasUpper">Ít nhất 1 chữ hoa (A-Z)</span>
+                      <span class="pw-rule-item" data-pw-rule="hasLower">Ít nhất 1 chữ thường (a-z)</span>
+                      <span class="pw-rule-item" data-pw-rule="hasNumber">Ít nhất 1 chữ số (0-9)</span>
+                      <span class="pw-rule-item" data-pw-rule="asciiOnly">Chỉ gồm ký tự chuẩn bàn phím (không khoảng trắng/dấu)</span>
+                    </div>
                   </div>
                   <div class="field-item">
                     <label for="reg-confirm-password" class="field-label">Nhập lại mật khẩu</label>
-                    <input type="password" id="reg-confirm-password" class="field-input" placeholder="Xác nhận mật khẩu..." minlength="6" autocomplete="new-password" required />
+                    <input type="password" id="reg-confirm-password" class="field-input" placeholder="Xác nhận mật khẩu..." minlength="9" maxlength="64" autocomplete="new-password" required />
                   </div>
                   <button type="submit" id="btn-submit-username-register" class="btn-primary-full">Tạo tài khoản mới</button>
                 </form>
@@ -642,14 +649,15 @@
               <form id="form-link-contact" class="standard-form">
                 <div class="contact-fields-grid">
                   <div class="field-item">
-                    <label for="input-link-email" class="field-label">Email kết nối</label>
+                    <label for="input-link-email" class="field-label">Gmail / Email kết nối</label>
                     <input type="email" id="input-link-email" class="field-input" placeholder="tenban@gmail.com" maxlength="200" />
                   </div>
                   <div class="field-item">
-                    <label for="input-link-phone" class="field-label">Số điện thoại kết nối</label>
-                    <input type="tel" id="input-link-phone" class="field-input" placeholder="09xx xxx xxx" maxlength="30" />
+                    <label for="input-link-phone" class="field-label">Số điện thoại Việt Nam (+84)</label>
+                    <input type="tel" id="input-link-phone" class="field-input" placeholder="+84912345678" maxlength="15" />
                   </div>
                 </div>
+                <p class="field-hint">Email được kiểm tra định dạng và máy chủ thư thực tế; SĐT phải đúng chuẩn Việt Nam +84. Nên bấm "Liên kết thêm Google" để xác thực chính chủ Gmail.</p>
                 <div class="contact-actions-row">
                   <button type="submit" id="btn-save-contact-link" class="btn-primary">Lưu Email / SĐT</button>
                   <button type="button" id="btn-link-google-account" class="btn-secondary-sm hidden">
@@ -1236,8 +1244,8 @@
 
         <!-- DISPLAY NAME -->
         <div class="field-item">
-          <label for="input-cust-display-name" class="field-label">Tên hiển thị</label>
-          <input type="text" id="input-cust-display-name" class="field-input" maxlength="80" placeholder="Nhập tên hiển thị của bạn..." required />
+          <label for="input-cust-display-name" class="field-label">Tên hiển thị (2–24 ký tự)</label>
+          <input type="text" id="input-cust-display-name" class="field-input" minlength="2" maxlength="24" placeholder="Nhập tên hiển thị của bạn..." required />
         </div>
 
         <!-- NAME FONT PICKER -->

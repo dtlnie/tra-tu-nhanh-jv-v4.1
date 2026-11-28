@@ -15,6 +15,7 @@ import {
   sanitizeDataImageUrl,
   getUserBadges,
   escapeHtml,
+  formatGoogleAuthError,
   signInWithGoogle,
   signOutFirebase,
   subscribeAuth,
@@ -942,11 +943,18 @@ function initTabs(): void {
 
 function bindEvents(): void {
   getEl('btn-admin-google-login')?.addEventListener('click', async () => {
+    const deniedBox = getEl('gate-denied-box');
+    deniedBox?.classList.add('hidden');
     try {
       await signInWithGoogle();
     } catch (err) {
       console.error(err);
-      showToast('Đăng nhập Google thất bại hoặc đã bị hủy.', true);
+      const msg = formatGoogleAuthError(err);
+      if (deniedBox) {
+        deniedBox.textContent = msg;
+        deniedBox.classList.remove('hidden');
+      }
+      showToast(msg, true);
     }
   });
 
@@ -957,11 +965,17 @@ function bindEvents(): void {
   };
   getEl('btn-admin-logout')?.addEventListener('click', handleSignOut);
   getEl('btn-gate-switch-account')?.addEventListener('click', async () => {
+    const deniedBox = getEl('gate-denied-box');
     await signOutFirebase();
     try {
       await signInWithGoogle();
-    } catch {
-      /* cancelled */
+    } catch (err) {
+      const msg = formatGoogleAuthError(err);
+      if (deniedBox) {
+        deniedBox.textContent = msg;
+        deniedBox.classList.remove('hidden');
+      }
+      showToast(msg, true);
     }
   });
 

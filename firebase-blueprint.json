@@ -17,8 +17,8 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "username": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_.-]+$" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 24 },
         "avatarUrl": { "type": "string", "maxLength": 200000 },
         "nameFont": { "type": "string", "enum": ["default", "serif", "mono", "display", "script"] },
         "nameColor": { "type": "string", "enum": ["default", "sky", "emerald", "gold", "rose", "violet", "gradient-sunset", "gradient-ocean"] },
@@ -41,7 +41,7 @@
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "maxLength": 200 },
-        "phone": { "type": "string", "maxLength": 30 },
+        "phone": { "type": "string", "maxLength": 15, "description": "Vietnam mobile number starting with +84." },
         "authType": { "type": "string", "enum": ["google", "username"] },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -52,7 +52,7 @@
       "description": "Maps unique username to Firebase Auth account.",
       "type": "object",
       "properties": {
-        "username": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "username": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[a-z0-9][a-z0-9_-]*$" },
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authEmail": { "type": "string", "maxLength": 200 },
         "createdAt": { "type": "string", "format": "date-time" }

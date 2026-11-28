@@ -26,6 +26,7 @@ import {
   onSnapshot,
   serverTimestamp,
   writeBatch,
+  increment,
   type Unsubscribe
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -609,6 +610,27 @@ export function getUserBadges(user: AppUser | null | undefined, isTop1 = false):
 // ============================================================================
 // AUTHENTICATION & ADMIN CHECK
 // ============================================================================
+export function formatGoogleAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  if (code === 'auth/unauthorized-domain') {
+    return `Tên miền "${host}" chưa được cấp phép trong Firebase. Hãy vào Firebase Console → Authentication → Settings → Authorized domains → Add domain để thêm "${host}".`;
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Trình duyệt đang chặn cửa sổ đăng nhập Google (Popup). Hãy cho phép mở cửa sổ bật lên rồi thử lại.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Lỗi kết nối mạng tới Google/Firebase. Vui lòng kiểm tra mạng rồi thử lại.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Phương thức đăng nhập Google chưa được bật trong Firebase Console (Authentication → Sign-in method).';
+  }
+  return `Đăng nhập Google thất bại${code ? ` (${code})` : ''}. Vui lòng thử lại.`;
+}
+
 export async function signInWithGoogle(): Promise<FirebaseUser> {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
@@ -634,6 +656,13 @@ export async function checkIsFirebaseAdmin(fbUser: FirebaseUser | null): Promise
   }
 }
 
+export const USERNAME_MIN_LEN = 4;
+export const USERNAME_MAX_LEN = 20;
+export const DISPLAY_NAME_MIN_LEN = 2;
+export const DISPLAY_NAME_MAX_LEN = 24;
+
+let activeRegistrationPromise: Promise<void> | null = null;
+
 export function normalizeUsername(raw: string): string {
   return String(raw || '')
     .trim()
@@ -641,41 +670,346 @@ export function normalizeUsername(raw: string): string {
     .replace(/[^a-z0-9_-]/g, '');
 }
 
+export function validateUsernameForRegister(raw: string): {
+  valid: boolean;
+  username: string;
+  error?: string;
+} {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) {
+    return { valid: false, username: '', error: 'Vui lòng nhập tên đăng nhập.' };
+  }
+  if (/\s/.test(trimmed)) {
+    return { valid: false, username: '', error: 'Tên đăng nhập không được chứa khoảng trắng.' };
+  }
+  if (
+    /^(https?:\/\/|www\.)/i.test(trimmed) ||
+    trimmed.includes('/') ||
+    trimmed.includes('?') ||
+    trimmed.includes('=') ||
+    trimmed.includes('@') ||
+    trimmed.includes('.')
+  ) {
+    return {
+      valid: false,
+      username: '',
+      error: 'Tên đăng nhập không được chứa đường dẫn (URL), email hoặc dấu chấm.'
+    };
+  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) {
+    return {
+      valid: false,
+      username: '',
+      error: 'Tên đăng nhập chỉ được dùng chữ cái không dấu (a-z), số (0-9), dấu _ hoặc -.'
+    };
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.length < USERNAME_MIN_LEN || lower.length > USERNAME_MAX_LEN) {
+    return {
+      valid: false,
+      username: lower,
+      error: `Tên đăng nhập phải dài từ ${USERNAME_MIN_LEN} đến ${USERNAME_MAX_LEN} ký tự.`
+    };
+  }
+  if (!/^[a-z0-9]/.test(lower)) {
+    return {
+      valid: false,
+      username: lower,
+      error: 'Tên đăng nhập phải bắt đầu bằng chữ cái hoặc số.'
+    };
+  }
+  return { valid: true, username: lower };
+}
+
+export function validateDisplayName(raw: string): {
+  valid: boolean;
+  name: string;
+  error?: string;
+} {
+  const collapsed = String(raw || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!collapsed) {
+    return { valid: false, name: '', error: 'Tên hiển thị không được để trống.' };
+  }
+  if (
+    /https?:\/\//i.test(collapsed) ||
+    /www\./i.test(collapsed) ||
+    /%[0-9a-f]{2}/i.test(collapsed) ||
+    /[a-z0-9-]+\.(com|net|org|vn|app|io|dev|xyz|info|me|co|edu|gov)(\/|\?|$)/i.test(collapsed)
+  ) {
+    return {
+      valid: false,
+      name: '',
+      error: 'Tên hiển thị không được chứa đường dẫn website hoặc link.'
+    };
+  }
+  if (collapsed.length < DISPLAY_NAME_MIN_LEN || collapsed.length > DISPLAY_NAME_MAX_LEN) {
+    return {
+      valid: false,
+      name: collapsed,
+      error: `Tên hiển thị phải từ ${DISPLAY_NAME_MIN_LEN} đến ${DISPLAY_NAME_MAX_LEN} ký tự.`
+    };
+  }
+  return { valid: true, name: collapsed };
+}
+
+export interface PasswordValidationResult {
+  valid: boolean;
+  checks: {
+    minLength: boolean;
+    hasUpper: boolean;
+    hasLower: boolean;
+    hasNumber: boolean;
+    asciiOnly: boolean;
+  };
+  error?: string;
+}
+
+export function validateStrongPassword(password: string): PasswordValidationResult {
+  const pw = String(password || '');
+  const checks = {
+    minLength: pw.length > 8 && pw.length <= 64,
+    hasUpper: /[A-Z]/.test(pw),
+    hasLower: /[a-z]/.test(pw),
+    hasNumber: /[0-9]/.test(pw),
+    asciiOnly: pw.length > 0 && /^[\x21-\x7E]+$/.test(pw)
+  };
+
+  if (!checks.asciiOnly) {
+    return {
+      valid: false,
+      checks,
+      error: 'Mật khẩu chỉ gồm các ký tự chuẩn trên bàn phím (không khoảng trắng, không dấu tiếng Việt hoặc emoji).'
+    };
+  }
+  if (!checks.minLength) {
+    return {
+      valid: false,
+      checks,
+      error: 'Mật khẩu phải dài trên 8 ký tự (tối thiểu 9 ký tự, tối đa 64 ký tự).'
+    };
+  }
+  if (!checks.hasUpper) {
+    return { valid: false, checks, error: 'Mật khẩu phải có ít nhất 1 chữ cái in hoa (A-Z).' };
+  }
+  if (!checks.hasLower) {
+    return { valid: false, checks, error: 'Mật khẩu phải có ít nhất 1 chữ cái thường (a-z).' };
+  }
+  if (!checks.hasNumber) {
+    return { valid: false, checks, error: 'Mật khẩu phải có ít nhất 1 chữ số (0-9).' };
+  }
+  return { valid: true, checks };
+}
+
+export function validateVietnamPhone(raw: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[\s\-().]/g, '');
+  if (!cleaned) {
+    return { valid: true, normalized: '' };
+  }
+  if (!/^\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])\d{7}$/.test(cleaned)) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      error: 'Số điện thoại Việt Nam phải bắt đầu bằng +84 và có 9 chữ số hợp lệ theo sau (ví dụ: +84912345678).'
+    };
+  }
+  return { valid: true, normalized: cleaned };
+}
+
+const DISPOSABLE_OR_FAKE_DOMAINS = new Set([
+  'jraifast.local',
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'fake.com',
+  'localhost',
+  'mailinator.com',
+  'yopmail.com',
+  'tempmail.com',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'trashmail.com',
+  'sharklasers.com',
+  'getnada.com',
+  'dispostable.com',
+  'maildrop.cc'
+]);
+
+const COMMON_EMAIL_DOMAIN_TYPOS: Record<string, string> = {
+  'gmial.com': 'gmail.com',
+  'gmal.com': 'gmail.com',
+  'gmai.com': 'gmail.com',
+  'gamil.com': 'gmail.com',
+  'gnail.com': 'gmail.com',
+  'gmail.con': 'gmail.com',
+  'gmail.co': 'gmail.com',
+  'gmail.cm': 'gmail.com',
+  'gmail.vn': 'gmail.com',
+  'yaho.com': 'yahoo.com',
+  'yahooo.com': 'yahoo.com',
+  'outlok.com': 'outlook.com',
+  'hotmal.com': 'hotmail.com'
+};
+
+export async function verifyEmailAddressExists(raw: string): Promise<{
+  valid: boolean;
+  normalized: string;
+  warning?: string;
+  error?: string;
+}> {
+  const email = String(raw || '').trim().toLowerCase();
+  if (!email) {
+    return { valid: true, normalized: '' };
+  }
+  if (email.length > 200 || /\s/.test(email)) {
+    return { valid: false, normalized: email, error: 'Định dạng Email không hợp lệ.' };
+  }
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)) {
+    return { valid: false, normalized: email, error: 'Định dạng Email không hợp lệ (ví dụ: tenban@gmail.com).' };
+  }
+
+  const [localPart, domain] = email.split('@');
+  if (!localPart || !domain || domain.length > 120) {
+    return { valid: false, normalized: email, error: 'Định dạng Email không hợp lệ.' };
+  }
+
+  if (COMMON_EMAIL_DOMAIN_TYPOS[domain]) {
+    return {
+      valid: false,
+      normalized: email,
+      error: `Tên miền "${domain}" có thể bị gõ nhầm. Ý bạn là "${COMMON_EMAIL_DOMAIN_TYPOS[domain]}"?`
+    };
+  }
+
+  if (DISPOSABLE_OR_FAKE_DOMAINS.has(domain)) {
+    return {
+      valid: false,
+      normalized: email,
+      error: `Không chấp nhận email ảo hoặc tên miền thử nghiệm ("${domain}"). Vui lòng dùng Gmail/Email thật.`
+    };
+  }
+
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    const baseLocal = localPart.split('+')[0];
+    if (
+      baseLocal.length < 6 ||
+      baseLocal.length > 30 ||
+      !/^[a-z0-9.]+$/.test(baseLocal) ||
+      baseLocal.startsWith('.') ||
+      baseLocal.endsWith('.') ||
+      baseLocal.includes('..')
+    ) {
+      return {
+        valid: false,
+        normalized: email,
+        error: 'Địa chỉ Gmail không đúng chuẩn Google (phần trước @gmail.com cần 6–30 ký tự gồm chữ, số hoặc dấu chấm).'
+      };
+    }
+  }
+
+  // Real DNS MX check via Google Public DNS-over-HTTPS
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const resp = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`, {
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const dns = (await resp.json()) as { Status?: number; Answer?: Array<{ data?: string }> };
+      if (dns.Status === 3 || (typeof dns.Status === 'number' && dns.Status !== 0)) {
+        return {
+          valid: false,
+          normalized: email,
+          error: `Tên miền email "${domain}" không tồn tại trên hệ thống DNS.`
+        };
+      }
+      const answers = Array.isArray(dns.Answer) ? dns.Answer : [];
+      const hasActiveMx = answers.some(a => typeof a.data === 'string' && a.data.trim() !== '0 .');
+      if (!hasActiveMx) {
+        return {
+          valid: false,
+          normalized: email,
+          error: `Tên miền "${domain}" không có máy chủ nhận thư (MX) hợp lệ.`
+        };
+      }
+    }
+  } catch {
+    return {
+      valid: true,
+      normalized: email,
+      warning: 'Không kiểm tra được DNS lúc này, email đã được kiểm tra đúng định dạng.'
+    };
+  }
+
+  return { valid: true, normalized: email };
+}
+
 export async function registerWithUsername(
   usernameRaw: string,
   password: string,
   displayNameRaw?: string
 ): Promise<FirebaseUser> {
-  const username = normalizeUsername(usernameRaw);
-  if (username.length < 3 || username.length > 32) {
-    throw new Error('Tên đăng nhập cần từ 3 đến 32 ký tự (chữ không dấu, số, _ hoặc -).');
+  const userCheck = validateUsernameForRegister(usernameRaw);
+  if (!userCheck.valid) {
+    throw new Error(userCheck.error || 'Tên đăng nhập không hợp lệ.');
   }
-  if (!password || password.length < 6) {
-    throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+  const username = userCheck.username;
+
+  const nameSource = (displayNameRaw || '').trim() || username;
+  const nameCheck = validateDisplayName(nameSource);
+  if (!nameCheck.valid) {
+    throw new Error(nameCheck.error || 'Tên hiển thị không hợp lệ.');
   }
+  const displayName = nameCheck.name;
+
+  const pwCheck = validateStrongPassword(password);
+  if (!pwCheck.valid) {
+    throw new Error(pwCheck.error || 'Mật khẩu chưa đạt yêu cầu bảo mật.');
+  }
+
   const existing = await getDoc(doc(db, 'username_directory', username));
   if (existing.exists()) {
     throw new Error('Tên đăng nhập này đã có người sử dụng. Vui lòng chọn tên khác.');
   }
 
   const syntheticEmail = `${username}@jraifast.local`;
-  const displayName = (displayNameRaw || username).trim().slice(0, 80) || username;
 
+  let resolveReg: () => void = () => {};
+  const regPromise = new Promise<void>(resolve => {
+    resolveReg = resolve;
+  });
+  activeRegistrationPromise = regPromise;
+
+  let createdFbUser: FirebaseUser | null = null;
   try {
     const cred = await createUserWithEmailAndPassword(auth, syntheticEmail, password);
     const fbUser = cred.user;
+    createdFbUser = fbUser;
     await updateProfile(fbUser, { displayName });
 
     const uid = sanitizeId(fbUser.uid, 'usr');
-    await setDoc(doc(db, 'username_directory', username), {
+    const joinedAt = Date.now();
+    const batch = writeBatch(db);
+
+    batch.set(doc(db, 'username_directory', username), {
       username,
       uid,
       authEmail: syntheticEmail,
       createdAt: serverTimestamp()
     });
 
-    const joinedAt = Date.now();
-    await setDoc(doc(db, 'users', uid), {
+    batch.set(doc(db, 'users', uid), {
       uid,
       username,
       name: displayName,
@@ -690,7 +1024,7 @@ export async function registerWithUsername(
       updatedAt: serverTimestamp()
     });
 
-    await setDoc(doc(db, 'users', uid, 'private', 'info'), {
+    batch.set(doc(db, 'users', uid, 'private', 'info'), {
       uid,
       email: '',
       phone: '',
@@ -698,8 +1032,12 @@ export async function registerWithUsername(
       updatedAt: serverTimestamp()
     });
 
+    await batch.commit();
     return fbUser;
   } catch (err: unknown) {
+    if (createdFbUser) {
+      await createdFbUser.delete().catch(() => {});
+    }
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/operation-not-allowed') {
       throw new Error('ADMIN_NEED_ENABLE_EMAIL_PASS: Quản trị viên cần bật phương thức Email/Password trong Firebase Console (Authentication → Sign-in method) để kích hoạt đăng ký bằng Tên đăng nhập.');
@@ -708,6 +1046,11 @@ export async function registerWithUsername(
       throw new Error('Tên đăng nhập này đã tồn tại trên hệ thống.');
     }
     throw err;
+  } finally {
+    resolveReg();
+    if (activeRegistrationPromise === regPromise) {
+      activeRegistrationPromise = null;
+    }
   }
 }
 
@@ -716,7 +1059,7 @@ export async function signInWithUsername(
   password: string
 ): Promise<FirebaseUser> {
   const username = normalizeUsername(usernameRaw);
-  if (username.length < 3) {
+  if (username.length < 3 || username.length > 32) {
     throw new Error('Vui lòng nhập tên đăng nhập hợp lệ.');
   }
   if (!password) {
@@ -796,15 +1139,18 @@ export async function updateMyPrivateContactInCloud(
   updates: { email?: string; phone?: string }
 ): Promise<void> {
   const path = `users/${uid}/private/info`;
+  const phoneCheck = validateVietnamPhone(updates.phone || '');
+  if (!phoneCheck.valid) {
+    throw new Error(phoneCheck.error || 'Số điện thoại không hợp lệ.');
+  }
+  const cleanEmail = (updates.email || '').trim().toLowerCase().slice(0, 200);
   try {
-    const cleanEmail = (updates.email || '').trim().slice(0, 200);
-    const cleanPhone = (updates.phone || '').trim().slice(0, 30);
     await setDoc(
       doc(db, 'users', uid, 'private', 'info'),
       {
         uid,
         email: cleanEmail,
-        phone: cleanPhone,
+        phone: phoneCheck.normalized,
         updatedAt: serverTimestamp()
       },
       { merge: true }
@@ -824,15 +1170,17 @@ export async function updateOwnProfileInCloud(
   }
 ): Promise<void> {
   const path = `users/${uid}`;
-  const cleanName = updates.name.trim().slice(0, 80);
-  if (!cleanName) throw new Error('Tên hiển thị không được để trống.');
+  const nameCheck = validateDisplayName(updates.name);
+  if (!nameCheck.valid) {
+    throw new Error(nameCheck.error || 'Tên hiển thị không hợp lệ.');
+  }
   const safeAvatar = typeof updates.avatarUrl === 'string' ? sanitizeDataImageUrl(updates.avatarUrl, 200000) : '';
   const safeFont = sanitizeNameFont(updates.nameFont);
   const safeColor = sanitizeNameColor(updates.nameColor);
 
   try {
     await updateDoc(doc(db, 'users', uid), {
-      name: cleanName,
+      name: nameCheck.name,
       avatarUrl: safeAvatar,
       nameFont: safeFont,
       nameColor: safeColor,
@@ -844,6 +1192,9 @@ export async function updateOwnProfileInCloud(
 }
 
 export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> {
+  if (activeRegistrationPromise) {
+    await activeRegistrationPromise;
+  }
   const uid = sanitizeId(fbUser.uid, 'usr');
   const userPath = `users/${uid}`;
   try {
@@ -900,7 +1251,10 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
       };
     }
 
-    const displayName = (fbUser.displayName || fbUser.email?.split('@')[0] || 'Thành viên JraiFast').trim().slice(0, 80);
+    const rawFallbackName = (fbUser.displayName || fbUser.email?.split('@')[0] || 'Thành viên JraiFast')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const displayName = (rawFallbackName.slice(0, DISPLAY_NAME_MAX_LEN).trim() || 'Thành viên').padEnd(2, ' ');
     const joinedAt = Date.now();
     const role: 'user' | 'admin' = isRootAdmin ? 'admin' : 'user';
     const derivedUsername = isSyntheticUser ? fbUser.email?.split('@')[0] : undefined;
@@ -1229,9 +1583,9 @@ export async function contributeWordToCloud(
       updatedAt: serverTimestamp()
     });
     batch.update(doc(db, 'users', user.uid), {
-      pointsMonth: (Number(user.pointsMonth) || 0) + 1,
-      pointsAll: (Number(user.pointsAll) || 0) + 1,
-      wordsAdded: (Number(user.wordsAdded) || 0) + 1,
+      pointsMonth: increment(1),
+      pointsAll: increment(1),
+      wordsAdded: increment(1),
       lastWordId: wordId,
       updatedAt: serverTimestamp()
     });
@@ -1282,7 +1636,7 @@ export async function toggleLikeInCloud(
     if (isCurrentlyLiked) {
       batch.delete(likeRef);
       batch.update(threadRef, {
-        likesCount: Math.max(0, (Number(thread.likesCount) || 1) - 1),
+        likesCount: increment(-1),
         updatedAt: serverTimestamp()
       });
     } else {
@@ -1291,7 +1645,7 @@ export async function toggleLikeInCloud(
         createdAt: serverTimestamp()
       });
       batch.update(threadRef, {
-        likesCount: (Number(thread.likesCount) || 0) + 1,
+        likesCount: increment(1),
         updatedAt: serverTimestamp()
       });
     }
@@ -1319,7 +1673,7 @@ export async function addReplyInCloud(
       createdAt: serverTimestamp()
     });
     batch.update(doc(db, 'threads', thread.id), {
-      repliesCount: (Number(thread.repliesCount) || 0) + 1,
+      repliesCount: increment(1),
       updatedAt: serverTimestamp()
     });
     await batch.commit();
@@ -1334,7 +1688,7 @@ export async function deleteReplyInCloud(thread: ThreadPost, replyId: string): P
     const batch = writeBatch(db);
     batch.delete(doc(db, 'threads', thread.id, 'replies', replyId));
     batch.update(doc(db, 'threads', thread.id), {
-      repliesCount: Math.max(0, (Number(thread.repliesCount) || 1) - 1),
+      repliesCount: increment(-1),
       updatedAt: serverTimestamp()
     });
     await batch.commit();

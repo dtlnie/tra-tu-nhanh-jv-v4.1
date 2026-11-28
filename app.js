@@ -21,6 +21,7 @@ import {
   sanitizeNameFont,
   sanitizeNameColor,
   getUserBadges,
+  formatGoogleAuthError,
   signInWithGoogle,
   registerWithUsername,
   signInWithUsername,
@@ -54,7 +55,12 @@ import {
   subscribeFavorites,
   toggleFavoriteInCloud,
   recordQuizAttemptInCloud,
-  tryAutoMigrateLegacyOnAdminLogin
+  tryAutoMigrateLegacyOnAdminLogin,
+  validateUsernameForRegister,
+  validateDisplayName,
+  validateStrongPassword,
+  validateVietnamPhone,
+  verifyEmailAddressExists
 } from './src/firebase-client.ts';
 
 (() => {
@@ -325,6 +331,7 @@ import {
     regUsername: document.getElementById('reg-username'),
     regDisplayname: document.getElementById('reg-displayname'),
     regPassword: document.getElementById('reg-password'),
+    regPasswordRules: document.getElementById('reg-password-rules'),
     regConfirmPassword: document.getElementById('reg-confirm-password'),
     btnGoogleSignin: document.getElementById('btn-google-signin'),
     btnExportLocalLegacy: document.getElementById('btn-export-local-legacy'),
@@ -347,6 +354,7 @@ import {
     formLinkContact: document.getElementById('form-link-contact'),
     inputLinkEmail: document.getElementById('input-link-email'),
     inputLinkPhone: document.getElementById('input-link-phone'),
+    btnSaveContactLink: document.getElementById('btn-save-contact-link'),
     btnLinkGoogleAccount: document.getElementById('btn-link-google-account'),
 
     // Admin Tools
@@ -654,7 +662,7 @@ import {
       showToast('Đăng nhập Google thành công!');
     } catch (err) {
       console.error('Google Sign-In error:', err);
-      showToast('Đăng nhập Google thất bại hoặc bị hủy.', true);
+      showToast(formatGoogleAuthError(err), true);
     }
   }
 
@@ -677,6 +685,16 @@ import {
     }
   }
 
+  function updatePasswordChecklistUI(pw) {
+    if (!el.regPasswordRules) return;
+    const { checks } = validateStrongPassword(pw || '');
+    el.regPasswordRules.querySelectorAll('[data-pw-rule]').forEach(item => {
+      const ruleKey = item.getAttribute('data-pw-rule');
+      const ok = Boolean(pw && ruleKey && checks[ruleKey]);
+      item.classList.toggle('is-ok', ok);
+    });
+  }
+
   async function handleUsernameRegister(e) {
     e.preventDefault();
     showUsernameAuthNotice('');
@@ -684,19 +702,49 @@ import {
     const displayName = el.regDisplayname?.value || '';
     const password = el.regPassword?.value || '';
     const confirmPw = el.regConfirmPassword?.value || '';
-    if (password !== confirmPw) {
-      showToast('Mật khẩu nhập lại chưa khớp.', true);
+
+    const userCheck = validateUsernameForRegister(username);
+    if (!userCheck.valid) {
+      const msg = userCheck.error || 'Tên đăng nhập không hợp lệ.';
+      showUsernameAuthNotice(msg);
+      showToast(msg, true);
       return;
     }
+
+    const nameCheck = validateDisplayName(displayName);
+    if (!nameCheck.valid) {
+      const msg = nameCheck.error || 'Tên hiển thị không hợp lệ.';
+      showUsernameAuthNotice(msg);
+      showToast(msg, true);
+      return;
+    }
+
+    const pwCheck = validateStrongPassword(password);
+    if (!pwCheck.valid) {
+      const msg = pwCheck.error || 'Mật khẩu chưa đạt yêu cầu.';
+      showUsernameAuthNotice(msg);
+      showToast(msg, true);
+      return;
+    }
+
+    if (password !== confirmPw) {
+      const msg = 'Mật khẩu nhập lại chưa khớp.';
+      showUsernameAuthNotice(msg);
+      showToast(msg, true);
+      return;
+    }
+
     try {
-      await registerWithUsername(username, password, displayName);
+      await registerWithUsername(userCheck.username, password, nameCheck.name);
       if (el.formUsernameRegister) el.formUsernameRegister.reset();
-      showToast('Tạo tài khoản thành công! Đã đăng nhập.');
+      updatePasswordChecklistUI('');
+      showToast('Tạo tài khoản thành công! Đã tự động đồng bộ lên cơ sở dữ liệu.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể tạo tài khoản.';
       if (msg.startsWith('ADMIN_NEED_ENABLE_EMAIL_PASS:')) {
         showUsernameAuthNotice(msg.replace('ADMIN_NEED_ENABLE_EMAIL_PASS:', '').trim());
       } else {
+        showUsernameAuthNotice(msg);
         showToast(msg, true);
       }
     }
@@ -705,17 +753,65 @@ import {
   async function handleSaveContactLink(e) {
     e.preventDefault();
     if (!state.currentUser) return;
-    const email = el.inputLinkEmail?.value.trim() || '';
-    const phone = el.inputLinkPhone?.value.trim() || '';
+    const rawEmail = el.inputLinkEmail?.value.trim() || '';
+    const rawPhone = el.inputLinkPhone?.value.trim() || '';
+
+    if (!rawEmail && !rawPhone) {
+      showToast('Vui lòng nhập Gmail/Email hoặc Số điện thoại (+84) để kết nối.', true);
+      return;
+    }
+
+    const phoneCheck = validateVietnamPhone(rawPhone);
+    if (!phoneCheck.valid) {
+      showToast(phoneCheck.error || 'Số điện thoại +84 không hợp lệ.', true);
+      return;
+    }
+
+    const submitBtn = el.btnSaveContactLink;
+    const prevBtnText = submitBtn ? submitBtn.textContent : 'Lưu Email / SĐT';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = rawEmail ? 'Đang kiểm tra Email...' : 'Đang lưu...';
+    }
+
     try {
-      await updateMyPrivateContactInCloud(state.currentUser.id, { email, phone });
-      state.privateInfo = { ...state.privateInfo, email, phone };
-      if (email) state.authEmail = email;
+      const emailCheck = await verifyEmailAddressExists(rawEmail);
+      if (!emailCheck.valid) {
+        showToast(emailCheck.error || 'Email không hợp lệ hoặc không tồn tại.', true);
+        return;
+      }
+
+      if (el.inputLinkEmail && emailCheck.normalized) {
+        el.inputLinkEmail.value = emailCheck.normalized;
+      }
+      if (el.inputLinkPhone && phoneCheck.normalized) {
+        el.inputLinkPhone.value = phoneCheck.normalized;
+      }
+
+      await updateMyPrivateContactInCloud(state.currentUser.id, {
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized
+      });
+      state.privateInfo = {
+        ...state.privateInfo,
+        email: emailCheck.normalized,
+        phone: phoneCheck.normalized
+      };
+      if (emailCheck.normalized) state.authEmail = emailCheck.normalized;
       updateAuthUI();
-      showToast('Đã lưu thông tin Email & Số điện thoại kết nối!');
+      if (emailCheck.warning) {
+        showToast(`Đã lưu liên kết. Lưu ý: ${emailCheck.warning}`);
+      } else {
+        showToast('Đã xác thực & lưu Email / SĐT kết nối lên cơ sở dữ liệu!');
+      }
     } catch (err) {
       console.error(err);
-      showToast('Không thể lưu thông tin liên kết.', true);
+      showToast(err instanceof Error ? err.message : 'Không thể lưu thông tin liên kết.', true);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevBtnText;
+      }
     }
   }
 
@@ -761,7 +857,12 @@ import {
 
     // 1. Header Auth Button
     if (el.headerAuthLabel) {
-      el.headerAuthLabel.textContent = isLogged ? user.name.split(' ').slice(-1)[0] : 'Đăng nhập';
+      if (isLogged) {
+        const rawLast = (user.name || '').trim().split(/\s+/).slice(-1)[0] || 'Tài khoản';
+        el.headerAuthLabel.textContent = rawLast.length > 14 ? `${rawLast.slice(0, 12)}…` : rawLast;
+      } else {
+        el.headerAuthLabel.textContent = 'Đăng nhập';
+      }
     }
     if (el.headerCrownBadge) {
       el.headerCrownBadge.classList.toggle('hidden', !isAdmin);
@@ -847,7 +948,7 @@ import {
 
   async function handleCreateThread() {
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập Google để đăng bài thảo luận!');
+      showToast('Vui lòng đăng nhập tài khoản để đăng bài thảo luận!');
       switchTab('tab-account');
       return;
     }
@@ -872,13 +973,13 @@ import {
       showToast('Đã đăng bài viết mới lên bảng tin!');
     } catch (err) {
       console.error(err);
-      showToast('Không thể đăng bài viết. Vui lòng thử lại.', true);
+      showToast(err instanceof Error ? err.message : 'Không thể đăng bài viết. Vui lòng thử lại.', true);
     }
   }
 
   async function toggleLikeThread(threadId) {
     if (!state.currentUser) {
-      showToast('Đăng nhập Google để thả tim bài viết!');
+      showToast('Vui lòng đăng nhập tài khoản để thả tim bài viết!');
       switchTab('tab-account');
       return;
     }
@@ -1045,7 +1146,7 @@ import {
     e.preventDefault();
 
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập Google để bình luận!');
+      showToast('Vui lòng đăng nhập tài khoản để bình luận!');
       closeReplyModal();
       switchTab('tab-account');
       return;
@@ -1066,7 +1167,7 @@ import {
       showToast('Đã gửi phản hồi thành công!');
     } catch (err) {
       console.error(err);
-      showToast('Không thể gửi phản hồi.', true);
+      showToast(err instanceof Error ? err.message : 'Không thể gửi phản hồi.', true);
     }
   }
 
@@ -1578,7 +1679,7 @@ import {
 
   async function toggleFollowUser() {
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập Google để theo dõi thành viên!', true);
+      showToast('Vui lòng đăng nhập tài khoản để theo dõi thành viên!', true);
       closeUserProfileModal();
       switchTab('tab-account');
       return;
@@ -2013,14 +2114,14 @@ import {
   async function handleSaveProfileCustomize(e) {
     e.preventDefault();
     if (!state.currentUser) return;
-    const cleanName = (el.inputCustDisplayName?.value || '').trim();
-    if (!cleanName) {
-      showToast('Vui lòng nhập tên hiển thị.', true);
+    const nameCheck = validateDisplayName(el.inputCustDisplayName?.value || '');
+    if (!nameCheck.valid) {
+      showToast(nameCheck.error || 'Tên hiển thị không hợp lệ.', true);
       return;
     }
     try {
       await updateOwnProfileInCloud(state.currentUser.id, {
-        name: cleanName,
+        name: nameCheck.name,
         avatarUrl: state.custDraft.avatarUrl,
         nameFont: state.custDraft.nameFont,
         nameColor: state.custDraft.nameColor
@@ -2951,7 +3052,7 @@ import {
     e.preventDefault();
 
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập Google để đóng góp từ mới & nhận +1 điểm!');
+      showToast('Vui lòng đăng nhập tài khoản để đóng góp từ mới & nhận +1 điểm!');
       switchTab('tab-account');
       return;
     }
@@ -3146,7 +3247,7 @@ import {
     el.btnFavTarget?.addEventListener('click', async () => {
       if (!state.currentMatchedWord) return;
       if (!state.currentUser) {
-        showToast('Đăng nhập Google để lưu từ yêu thích lên tài khoản của bạn!');
+        showToast('Vui lòng đăng nhập tài khoản để lưu từ yêu thích!');
         switchTab('tab-account');
         return;
       }
@@ -3234,6 +3335,9 @@ import {
       showUsernameAuthNotice('');
     });
 
+    el.regPassword?.addEventListener('input', (e) => {
+      updatePasswordChecklistUI(e.target.value);
+    });
     el.formUsernameLogin?.addEventListener('submit', handleUsernameLogin);
     el.formUsernameRegister?.addEventListener('submit', handleUsernameRegister);
     el.formLinkContact?.addEventListener('submit', handleSaveContactLink);
