@@ -6,6 +6,57 @@
  * ============================================================================
  */
 
+import {
+  CUSTOM_BADGE_CATALOG,
+  PRESET_BADGE_TEMPLATES,
+  NAME_FONTS,
+  NAME_COLORS,
+  getBadgeEmblemSvg,
+  getBadgeVisualHtml,
+  renderBadgeSymbolHtml,
+  renderUserAvatarHtml,
+  getStyledNameClasses,
+  compressImageFileToDataUrl,
+  sanitizeDataImageUrl,
+  sanitizeNameFont,
+  sanitizeNameColor,
+  getUserBadges,
+  signInWithGoogle,
+  registerWithUsername,
+  signInWithUsername,
+  linkGoogleToCurrentUser,
+  getMyPrivateInfo,
+  updateMyPrivateContactInCloud,
+  updateOwnProfileInCloud,
+  signOutFirebase,
+  subscribeAuth,
+  checkIsFirebaseAdmin,
+  ensureUserProfile,
+  subscribeUsers,
+  subscribeCustomBadges,
+  subscribeFollows,
+  subscribeCustomWords,
+  subscribeThreads,
+  contributeWordToCloud,
+  createThreadInCloud,
+  toggleLikeInCloud,
+  addReplyInCloud,
+  deleteReplyInCloud,
+  togglePinThreadInCloud,
+  deleteThreadInCloud,
+  toggleFollowInCloud,
+  adminUpdateUserInCloud,
+  adminResetMonthlyPointsInCloud,
+  adminDeleteUserInCloud,
+  deleteWordInCloud,
+  migrateLegacyDataToCloud,
+  sanitizeId,
+  subscribeFavorites,
+  toggleFavoriteInCloud,
+  recordQuizAttemptInCloud,
+  tryAutoMigrateLegacyOnAdminLogin
+} from './src/firebase-client.ts';
+
 (() => {
   'use strict';
 
@@ -67,22 +118,15 @@
     return `${month}/${d.getFullYear()}`;
   }
 
-  // Helper tạo SVG Avatar mặc định chuẩn Facebook silhouette (không dùng emoji)
-  function getFacebookAvatarSvg(size = 38) {
-    return `
-      <svg class="fb-default-avatar-svg" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
-        <circle cx="18" cy="18" r="18" fill="var(--fb-avatar-bg, #e4e6eb)"/>
-        <circle cx="18" cy="13.5" r="6" fill="var(--fb-avatar-figure, #8a8d91)"/>
-        <path d="M7.5 30.5c0-5.8 4.7-10.5 10.5-10.5s10.5 4.7 10.5 10.5" fill="var(--fb-avatar-figure, #8a8d91)"/>
-      </svg>
-    `;
-  }
 
-  // Helper tạo SVG Vương miện Admin mạ vàng (không dùng emoji)
-  function getCrownSvg(size = 14) {
+
+  // Helper tạo SVG Vương miện Admin tự vẽ (không dùng emoji)
+  function getCrownSvg(size = 16) {
     return `
-      <svg class="crown-icon-svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true">
-        <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+      <svg class="crown-icon-svg" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">
+        <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+        <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
+        <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
       </svg>
     `;
   }
@@ -107,6 +151,16 @@
     `;
   }
 
+  // Helper tạo SVG Bút chỉnh sửa
+  function getPencilSvg(size = 13) {
+    return `
+      <svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20h9"/>
+        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+      </svg>
+    `;
+  }
+
   // ==========================================================================
   // STATE MANAGEMENT
   // ==========================================================================
@@ -118,22 +172,23 @@
     currentMatchedWord: null,
     theme: localStorage.getItem('app_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
 
-    // Quiz assessment
+    // 2-Phase 10-word recall practice
     quiz: {
-      mode: 'vi-to-jrai',
-      questions: [],
-      currentIndex: 0,
-      score: 0,
-      isAnswered: false
+      studyWords: [],
+      testItems: [],
+      userAnswers: {}
     },
 
-    // Authentication & Users
+    // Authentication & Users (Firebase Cloud)
     currentUser: null,
+    authEmail: '',
+    hasGoogleProvider: false,
+    privateInfo: { email: '', phone: '', authType: 'google' },
     users: [],
-    authLockout: {
-      failedCount: 0,
-      lockoutUntil: 0
-    },
+    customBadges: [],
+    followEdges: [],
+    favoriteWordIds: [],
+    favoritesUnsub: null,
 
     // Community / Threads
     threads: [],
@@ -149,7 +204,17 @@
     // Profile & Admin Edit Modals
     activeViewingUserId: null,
     activeEditingUserId: null,
-    tempEditBadges: []
+    tempEditBadges: [],
+    tempSuppressedAuto: [],
+    selectedEmblemKey: 'star',
+    mainUserBadgeImageUrl: '',
+    editingMainBadgeChipIdx: null,
+    custDraft: {
+      name: '',
+      avatarUrl: '',
+      nameFont: 'default',
+      nameColor: 'default'
+    }
   };
 
   // ==========================================================================
@@ -226,61 +291,69 @@
     browseDictionaryList: document.getElementById('browse-dictionary-list'),
 
     quizIntroScreen: document.getElementById('quiz-intro-screen'),
-    quizPlayScreen: document.getElementById('quiz-play-screen'),
+    quizStudyScreen: document.getElementById('quiz-study-screen'),
+    quizTestScreen: document.getElementById('quiz-test-screen'),
     quizResultScreen: document.getElementById('quiz-result-screen'),
     btnStartQuiz: document.getElementById('btn-start-quiz'),
-    quizQuestionCounter: document.getElementById('quiz-question-counter'),
-    quizCurrentScore: document.getElementById('quiz-current-score'),
-    quizProgressBar: document.getElementById('quiz-progress-bar'),
-    quizTargetWord: document.getElementById('quiz-target-word'),
-    quizWordType: document.getElementById('quiz-word-type'),
-    btnQuizSpeak: document.getElementById('btn-quiz-speak'),
-    quizOptionsContainer: document.getElementById('quiz-options-container'),
-    quizFeedbackBox: document.getElementById('quiz-feedback-box'),
-    quizFeedbackText: document.getElementById('quiz-feedback-text'),
-    btnQuizNext: document.getElementById('btn-quiz-next'),
+    btnShuffleStudy: document.getElementById('btn-shuffle-study'),
+    quizStudyList: document.getElementById('quiz-study-list'),
+    btnStartRecallTest: document.getElementById('btn-start-recall-test'),
+    quizFilledCounter: document.getElementById('quiz-filled-counter'),
+    quizTestList: document.getElementById('quiz-test-list'),
+    btnSubmitRecallTest: document.getElementById('btn-submit-recall-test'),
     quizFinalScore: document.getElementById('quiz-final-score'),
     quizFinalRating: document.getElementById('quiz-final-rating'),
     quizFinalMessage: document.getElementById('quiz-final-message'),
+    quizResultBreakdown: document.getElementById('quiz-result-breakdown'),
+    btnQuizRetrySame: document.getElementById('btn-quiz-retry-same'),
     btnQuizRestart: document.getElementById('btn-quiz-restart'),
 
     // Tab 5: Account & Admin
     accountGuestView: document.getElementById('account-guest-view'),
     accountLoggedView: document.getElementById('account-logged-view'),
-    authLockoutBanner: document.getElementById('auth-lockout-banner'),
-    lockoutCountdown: document.getElementById('lockout-countdown'),
-    authTabBtnLogin: document.getElementById('auth-tab-btn-login'),
-    authTabBtnRegister: document.getElementById('auth-tab-btn-register'),
-    formAuthLogin: document.getElementById('form-auth-login'),
-    loginAccountInput: document.getElementById('login-account-input'),
-    loginPasswordInput: document.getElementById('login-password-input'),
-    loginAttemptsHint: document.getElementById('login-attempts-hint'),
-    btnSubmitLogin: document.getElementById('btn-submit-login'),
-
-    formAuthRegister: document.getElementById('form-auth-register'),
-    regNameInput: document.getElementById('reg-name-input'),
-    regAccountInput: document.getElementById('reg-account-input'),
-    regPasswordInput: document.getElementById('reg-password-input'),
+    btnAuthTabGoogle: document.getElementById('btn-auth-tab-google'),
+    btnAuthTabUsername: document.getElementById('btn-auth-tab-username'),
+    authPanelGoogle: document.getElementById('auth-panel-google'),
+    authPanelUsername: document.getElementById('auth-panel-username'),
+    btnUserModeLogin: document.getElementById('btn-user-mode-login'),
+    btnUserModeRegister: document.getElementById('btn-user-mode-register'),
+    usernameAuthNotice: document.getElementById('username-auth-notice'),
+    formUsernameLogin: document.getElementById('form-username-login'),
+    loginUsername: document.getElementById('login-username'),
+    loginPassword: document.getElementById('login-password'),
+    formUsernameRegister: document.getElementById('form-username-register'),
+    regUsername: document.getElementById('reg-username'),
+    regDisplayname: document.getElementById('reg-displayname'),
+    regPassword: document.getElementById('reg-password'),
     regConfirmPassword: document.getElementById('reg-confirm-password'),
+    btnGoogleSignin: document.getElementById('btn-google-signin'),
+    btnExportLocalLegacy: document.getElementById('btn-export-local-legacy'),
 
     // Logged profile
+    profileAvatarBig: document.getElementById('profile-avatar-big'),
     profileDisplayName: document.getElementById('profile-display-name'),
     profileCrownBadge: document.getElementById('profile-crown-badge'),
+    profileBadgesRow: document.getElementById('profile-badges-row'),
     profileContactInfo: document.getElementById('profile-contact-info'),
     profileJoinDate: document.getElementById('profile-join-date'),
     statPointsMonth: document.getElementById('stat-points-month'),
     statPointsAll: document.getElementById('stat-points-all'),
     statWordsAdded: document.getElementById('stat-words-added'),
+    btnOpenProfileCustomize: document.getElementById('btn-open-profile-customize'),
     btnLogout: document.getElementById('btn-logout'),
+
+    // Contact Link Card
+    contactAuthBadge: document.getElementById('contact-auth-badge'),
+    formLinkContact: document.getElementById('form-link-contact'),
+    inputLinkEmail: document.getElementById('input-link-email'),
+    inputLinkPhone: document.getElementById('input-link-phone'),
+    btnLinkGoogleAccount: document.getElementById('btn-link-google-account'),
 
     // Admin Tools
     adminToolsCard: document.getElementById('admin-tools-card'),
     btnOpenUserManager: document.getElementById('btn-open-user-manager'),
     btnExportBackupJson: document.getElementById('btn-export-backup-json'),
     inputImportBackupFile: document.getElementById('input-import-backup-file'),
-    userAdminClaimBox: document.getElementById('user-admin-claim-box'),
-    inputAdminSecretKey: document.getElementById('input-admin-secret-key'),
-    btnSubmitAdminClaim: document.getElementById('btn-submit-admin-claim'),
 
     // Add Word Form
     formAddWord: document.getElementById('form-add-word'),
@@ -309,6 +382,7 @@
 
     adminUserModal: document.getElementById('admin-user-modal'),
     btnCloseUserModal: document.getElementById('btn-close-user-modal'),
+    btnAdminResetMonth: document.getElementById('btn-admin-reset-month'),
     adminUserListContainer: document.getElementById('admin-user-list-container'),
 
     // User Profile Modal (Click avatar anywhere)
@@ -337,13 +411,34 @@
     inputEditPointsMonth: document.getElementById('input-edit-points-month'),
     inputEditPointsAll: document.getElementById('input-edit-points-all'),
     adminEditBadgesContainer: document.getElementById('admin-edit-badges-container'),
+    mainAdminCloudBadgesQuick: document.getElementById('main-admin-cloud-badges-quick'),
+    mainBadgeEditorTitle: document.getElementById('main-badge-editor-title'),
+    adminEmblemPicker: document.getElementById('admin-emblem-picker'),
     selectPresetBadge: document.getElementById('select-preset-badge'),
+    selectBadgeColor: document.getElementById('select-badge-color'),
+    mainEditBadgeImageFile: document.getElementById('main-edit-badge-image-file'),
+    mainEditBadgeImgPreview: document.getElementById('main-edit-badge-img-preview'),
+    btnClearMainBadgeImg: document.getElementById('btn-clear-main-badge-img'),
     inputCustomBadge: document.getElementById('input-custom-badge'),
+    btnCancelMainBadgeEdit: document.getElementById('btn-cancel-main-badge-edit'),
     btnAddBadgeToUser: document.getElementById('btn-add-badge-to-user'),
     adminUserWordsCount: document.getElementById('admin-user-words-count'),
     adminUserContributedWords: document.getElementById('admin-user-contributed-words'),
     selectEditRole: document.getElementById('select-edit-role'),
-    btnCancelUserEdit: document.getElementById('btn-cancel-user-edit')
+    btnCancelUserEdit: document.getElementById('btn-cancel-user-edit'),
+
+    // Profile Customize Modal
+    profileCustomizeModal: document.getElementById('profile-customize-modal'),
+    btnCloseCustModal: document.getElementById('btn-close-cust-modal'),
+    formProfileCustomize: document.getElementById('form-profile-customize'),
+    custPreviewAvatar: document.getElementById('cust-preview-avatar'),
+    custPreviewName: document.getElementById('cust-preview-name'),
+    inputCustAvatarFile: document.getElementById('input-cust-avatar-file'),
+    btnCustResetAvatar: document.getElementById('btn-cust-reset-avatar'),
+    inputCustDisplayName: document.getElementById('input-cust-display-name'),
+    custFontPicker: document.getElementById('cust-font-picker'),
+    custColorPicker: document.getElementById('cust-color-picker'),
+    btnCancelCust: document.getElementById('btn-cancel-cust')
   };
 
   // ==========================================================================
@@ -378,390 +473,284 @@
   }
 
   // ==========================================================================
-  // AUTHENTICATION & SECURITY (Free, Zero-Cloud, Phone Friendly)
+  // AUTHENTICATION & FIREBASE REALTIME SYNC
   // ==========================================================================
-  const ADMIN_SECRET_KEY = 'JRAIFAST_ADMIN_2026';
-
-  function initUsersAndAuth() {
-    // 1. Tải danh sách người dùng từ LocalStorage
+  function hasLegacyLocalData() {
     try {
-      const storedUsers = localStorage.getItem('jraifast_users');
-      if (storedUsers) {
-        state.users = JSON.parse(storedUsers);
-      } else {
-        state.users = [];
-      }
-    } catch (e) {
-      console.error('Lỗi đọc danh sách users:', e);
-      state.users = [];
-    }
-
-    // ĐẢM BẢO TÀI KHOẢN ADMIN: tl / td123 LUÔN CÓ SẴN TRONG HỆ THỐNG
-    const adminUser = state.users.find(u => u.account === 'tl' || u.id === 'usr_admin');
-    if (adminUser) {
-      adminUser.account = 'tl';
-      adminUser.password = 'td123';
-      adminUser.role = 'admin';
-      adminUser.name = 'Quản Trị Viên (TungLam)';
-      if (!Array.isArray(adminUser.badges) || adminUser.badges.length === 0) {
-        adminUser.badges = ['👑 Admin', '🏆 Top 1 Bảng Vàng', '🎖️ 2 năm', '🌿 Chuyên gia Jrai'];
-      }
-      if (!Array.isArray(adminUser.followers)) adminUser.followers = ['usr_nay_y_ksor', 'usr_romah_hlan', 'usr_siu_blang'];
-      if (!Array.isArray(adminUser.following)) adminUser.following = ['usr_nay_y_ksor'];
-      if (!adminUser.joinedAt) adminUser.joinedAt = Date.now() - 730 * 86400000;
-    } else {
-      state.users.unshift({
-        id: 'usr_admin',
-        name: 'Quản Trị Viên (TungLam)',
-        account: 'tl',
-        phone: '0900000000',
-        password: 'td123',
-        role: 'admin',
-        pointsMonth: 18,
-        pointsAll: 95,
-        wordsAdded: 95,
-        joinedAt: Date.now() - 730 * 86400000,
-        badges: ['👑 Admin', '🏆 Top 1 Bảng Vàng', '🎖️ 2 năm', '🌿 Chuyên gia Jrai'],
-        followers: ['usr_nay_y_ksor', 'usr_romah_hlan', 'usr_siu_blang'],
-        following: ['usr_nay_y_ksor']
-      });
-    }
-
-    // Bổ sung các thành viên đóng góp mẫu nếu chưa có
-    if (!state.users.some(u => u.id === 'usr_nay_y_ksor')) {
-      state.users.push({
-        id: 'usr_nay_y_ksor',
-        name: 'Nay Y Ksor',
-        account: 'nayyksor@gmail.com',
-        phone: '0912345678',
-        password: 'password123',
-        role: 'user',
-        pointsMonth: 12,
-        pointsAll: 64,
-        wordsAdded: 64,
-        joinedAt: Date.now() - 400 * 86400000,
-        badges: ['⭐ Người đóng góp', '🎖️ 1 năm', '✍️ Dịch giả tích cực'],
-        followers: ['usr_admin', 'usr_siu_blang'],
-        following: ['usr_admin']
-      });
-    }
-    if (!state.users.some(u => u.id === 'usr_romah_hlan')) {
-      state.users.push({
-        id: 'usr_romah_hlan',
-        name: "Rơ Mah H'Lan",
-        account: 'romahhlan@gmail.com',
-        phone: '0987654321',
-        password: 'password123',
-        role: 'user',
-        pointsMonth: 9,
-        pointsAll: 47,
-        wordsAdded: 47,
-        joinedAt: Date.now() - 250 * 86400000,
-        badges: ['⭐ Người đóng góp', '🛡️ Kiểm duyệt viên'],
-        followers: ['usr_admin'],
-        following: ['usr_admin', 'usr_nay_y_ksor']
-      });
-    }
-    if (!state.users.some(u => u.id === 'usr_siu_blang')) {
-      state.users.push({
-        id: 'usr_siu_blang',
-        name: 'Siu Blang',
-        account: 'siublang@gmail.com',
-        phone: '0933221100',
-        password: 'password123',
-        role: 'user',
-        pointsMonth: 6,
-        pointsAll: 28,
-        wordsAdded: 28,
-        joinedAt: Date.now() - 100 * 86400000,
-        badges: ['⭐ Người đóng góp'],
-        followers: [],
-        following: ['usr_admin']
-      });
-    }
-
-    // Đảm bảo tất cả users có đủ trường dữ liệu an toàn
-    state.users.forEach(u => {
-      if (!Array.isArray(u.badges)) u.badges = [];
-      if (!Array.isArray(u.followers)) u.followers = [];
-      if (!Array.isArray(u.following)) u.following = [];
-      if (!u.joinedAt) u.joinedAt = Date.now() - 30 * 86400000;
-    });
-
-    saveUsers();
-
-    // 2. Tải phiên đăng nhập hiện tại
-    try {
-      const storedSession = localStorage.getItem('jraifast_session');
-      if (storedSession) {
-        const sessionUserId = JSON.parse(storedSession);
-        const matched = state.users.find(u => u.id === sessionUserId);
-        if (matched) {
-          state.currentUser = matched;
-        }
-      }
-    } catch (e) {
-      console.error('Lỗi đọc session:', e);
-    }
-
-    // 3. Tải trạng thái khóa đăng nhập (Lockout sau 5 lần nhập sai)
-    try {
-      const storedLockout = localStorage.getItem('jraifast_auth_lockout');
-      if (storedLockout) {
-        state.authLockout = JSON.parse(storedLockout);
-      }
-    } catch (e) {
-      state.authLockout = { failedCount: 0, lockoutUntil: 0 };
-    }
-
-    checkLockoutStatus();
-    updateAuthUI();
-  }
-
-  function saveUsers() {
-    try {
-      localStorage.setItem('jraifast_users', JSON.stringify(state.users));
-    } catch (e) {
-      console.error('Lỗi lưu users:', e);
-    }
-  }
-
-  function saveSession(userId) {
-    if (userId) {
-      localStorage.setItem('jraifast_session', JSON.stringify(userId));
-    } else {
-      localStorage.removeItem('jraifast_session');
-    }
-  }
-
-  function saveLockout() {
-    try {
-      localStorage.setItem('jraifast_auth_lockout', JSON.stringify(state.authLockout));
-    } catch (e) {
-      console.error('Lỗi lưu lockout:', e);
-    }
-  }
-
-  // Quản lý đếm ngược khóa đăng nhập 5 phút
-  let lockoutInterval = null;
-  function checkLockoutStatus() {
-    const now = Date.now();
-    if (state.authLockout.lockoutUntil && state.authLockout.lockoutUntil > now) {
-      const remainingSec = Math.ceil((state.authLockout.lockoutUntil - now) / 1000);
-      showLockoutBanner(remainingSec);
-      disableLoginForm(true);
-      return true;
-    } else {
-      hideLockoutBanner();
-      disableLoginForm(false);
+      const u = JSON.parse(localStorage.getItem('jraifast_users') || '[]');
+      const w = JSON.parse(localStorage.getItem('user_custom_words') || '[]');
+      const t = JSON.parse(localStorage.getItem('jraifast_threads') || '[]');
+      return (Array.isArray(u) && u.length > 0) || (Array.isArray(w) && w.length > 0) || (Array.isArray(t) && t.length > 0);
+    } catch {
       return false;
     }
   }
 
-  function showLockoutBanner(secondsRemaining) {
-    if (!el.authLockoutBanner) return;
-    el.authLockoutBanner.classList.remove('hidden');
+  function exportLegacyLocalOnly() {
+    let users = [];
+    let threads = [];
+    let customWords = [];
+    try { users = JSON.parse(localStorage.getItem('jraifast_users') || '[]'); } catch {}
+    try { threads = JSON.parse(localStorage.getItem('jraifast_threads') || '[]'); } catch {}
+    try { customWords = JSON.parse(localStorage.getItem('user_custom_words') || '[]'); } catch {}
 
-    if (lockoutInterval) clearInterval(lockoutInterval);
-
-    function updateTimer(sec) {
-      const mins = Math.floor(sec / 60);
-      const secs = sec % 60;
-      if (el.lockoutCountdown) {
-        el.lockoutCountdown.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-      }
-    }
-
-    let remaining = secondsRemaining;
-    updateTimer(remaining);
-
-    lockoutInterval = setInterval(() => {
-      remaining--;
-      if (remaining <= 0) {
-        clearInterval(lockoutInterval);
-        state.authLockout.failedCount = 0;
-        state.authLockout.lockoutUntil = 0;
-        saveLockout();
-        hideLockoutBanner();
-        disableLoginForm(false);
-        showToast('Hết thời gian khóa. Bạn có thể đăng nhập lại.');
-      } else {
-        updateTimer(remaining);
-      }
-    }, 1000);
-  }
-
-  function hideLockoutBanner() {
-    if (el.authLockoutBanner) el.authLockoutBanner.classList.add('hidden');
-    if (lockoutInterval) clearInterval(lockoutInterval);
-  }
-
-  function disableLoginForm(disabled) {
-    if (el.loginAccountInput) el.loginAccountInput.disabled = disabled;
-    if (el.loginPasswordInput) el.loginPasswordInput.disabled = disabled;
-    if (el.btnSubmitLogin) el.btnSubmitLogin.disabled = disabled;
-  }
-
-  function handleLogin(e) {
-    e.preventDefault();
-
-    if (checkLockoutStatus()) {
-      showToast('Đang bị khóa do nhập sai quá 5 lần. Vui lòng đợi!', true);
-      return;
-    }
-
-    const accountVal = cleanString(el.loginAccountInput?.value).toLowerCase();
-    const passwordVal = el.loginPasswordInput?.value || '';
-
-    if (!accountVal || !passwordVal) {
-      showToast('Vui lòng nhập tài khoản và mật khẩu.');
-      return;
-    }
-
-    // Tìm kiếm bằng Username/Email hoặc Số điện thoại
-    const matchedUser = state.users.find(u => 
-      u.account?.toLowerCase() === accountVal || 
-      u.phone === accountVal
-    );
-
-    if (!matchedUser || matchedUser.password !== passwordVal) {
-      state.authLockout.failedCount = (state.authLockout.failedCount || 0) + 1;
-      const attemptsLeft = 5 - state.authLockout.failedCount;
-
-      if (state.authLockout.failedCount >= 5) {
-        // KHÓA 5 PHÚT (5 * 60 * 1000 ms)
-        state.authLockout.lockoutUntil = Date.now() + 5 * 60 * 1000;
-        saveLockout();
-        showLockoutBanner(300);
-        disableLoginForm(true);
-        showToast('Bạn đã nhập sai quá 5 lần! Tài khoản bị khóa trong 5 phút.', true);
-      } else {
-        saveLockout();
-        if (el.loginAttemptsHint) {
-          el.loginAttemptsHint.textContent = `Sai mật khẩu! Còn lại ${attemptsLeft} lần thử`;
-          el.loginAttemptsHint.classList.add('text-danger');
-        }
-        showToast(`Sai thông tin đăng nhập! Còn ${attemptsLeft} lần thử.`, true);
-      }
-      return;
-    }
-
-    // Đăng nhập thành công -> Reset đếm sai
-    state.authLockout.failedCount = 0;
-    state.authLockout.lockoutUntil = 0;
-    saveLockout();
-
-    state.currentUser = matchedUser;
-    saveSession(matchedUser.id);
-
-    el.formAuthLogin?.reset();
-    if (el.loginAttemptsHint) {
-      el.loginAttemptsHint.textContent = 'Tối đa 5 lần thử sai';
-      el.loginAttemptsHint.classList.remove('text-danger');
-    }
-
-    updateAuthUI();
-    renderThreadsFeed();
-    renderLeaderboard();
-    showToast(`Chào mừng ${matchedUser.name}${matchedUser.role === 'admin' ? ' (Admin)' : ''}!`);
-  }
-
-  function handleRegister(e) {
-    e.preventDefault();
-
-    const name = cleanString(el.regNameInput?.value);
-    const account = cleanString(el.regAccountInput?.value);
-    const password = el.regPasswordInput?.value || '';
-    const confirmPassword = el.regConfirmPassword?.value || '';
-
-    if (!name || !account || !password) {
-      showToast('Vui lòng điền đầy đủ các thông tin bắt buộc.');
-      return;
-    }
-
-    if (password.length < 6) {
-      showToast('Mật khẩu cần có ít nhất 6 ký tự.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      showToast('Xác nhận mật khẩu không khớp. Vui lòng kiểm tra lại.', true);
-      return;
-    }
-
-    // Kiểm tra trùng email / phone
-    const isExisted = state.users.some(u => 
-      u.account?.toLowerCase() === account.toLowerCase() || 
-      u.phone === account
-    );
-
-    if (isExisted) {
-      showToast('Email hoặc Số điện thoại này đã được đăng ký!', true);
-      return;
-    }
-
-    const isPhone = /^[0-9+]{9,15}$/.test(account);
-
-    const newUser = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      name,
-      account: isPhone ? '' : account,
-      phone: isPhone ? account : '',
-      password,
-      role: 'user',
-      pointsMonth: 0,
-      pointsAll: 0,
-      wordsAdded: 0,
-      joinedAt: Date.now()
+    const payload = {
+      appName: 'JraiFast',
+      source: 'legacy-localstorage',
+      exportDate: new Date().toISOString(),
+      users: Array.isArray(users) ? users : [],
+      threads: Array.isArray(threads) ? threads : [],
+      customWords: Array.isArray(customWords) ? customWords : []
     };
 
-    state.users.push(newUser);
-    saveUsers();
-
-    state.currentUser = newUser;
-    saveSession(newUser.id);
-
-    el.formAuthRegister?.reset();
-    updateAuthUI();
-    renderThreadsFeed();
-    renderLeaderboard();
-    showToast(`Đăng ký thành công! Chào mừng ${newUser.name}.`);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jraifast_legacy_backup_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Đã xuất dữ liệu cũ ra file JSON! Hãy nạp vào trang /admin.html.');
   }
 
-  function handleLogout() {
-    state.currentUser = null;
-    saveSession(null);
-    updateAuthUI();
-    renderThreadsFeed();
-    renderLeaderboard();
-    showToast('Đã đăng xuất tài khoản.');
-  }
-
-  function handleClaimAdmin() {
-    const key = el.inputAdminSecretKey?.value?.trim();
-    if (!key) {
-      showToast('Vui lòng nhập mã bảo mật Admin.');
-      return;
+  function initUsersAndAuth() {
+    if (el.btnExportLocalLegacy) {
+      el.btnExportLocalLegacy.classList.toggle('hidden', !hasLegacyLocalData());
     }
 
-    if (key === ADMIN_SECRET_KEY) {
-      if (!state.currentUser) {
-        showToast('Vui lòng đăng nhập tài khoản trước khi kích hoạt Admin.', true);
+    subscribeAuth(async fbUser => {
+      if (typeof state.favoritesUnsub === 'function') {
+        state.favoritesUnsub();
+        state.favoritesUnsub = null;
+      }
+
+      if (!fbUser) {
+        state.currentUser = null;
+        state.authEmail = '';
+        state.hasGoogleProvider = false;
+        state.privateInfo = { email: '', phone: '', authType: 'google' };
+        state.favoriteWordIds = [];
+        updateFavButtonState();
+        updateAuthUI();
+        renderThreadsFeed();
+        renderLeaderboard();
         return;
       }
-      state.currentUser.role = 'admin';
-      const userIdx = state.users.findIndex(u => u.id === state.currentUser.id);
-      if (userIdx !== -1) {
-        state.users[userIdx].role = 'admin';
-        saveUsers();
+
+      try {
+        const [profile, isAdmin, privInfo] = await Promise.all([
+          ensureUserProfile(fbUser),
+          checkIsFirebaseAdmin(fbUser),
+          getMyPrivateInfo(sanitizeId(fbUser.uid, 'usr')).catch(() => ({ email: '', phone: '', authType: 'google' }))
+        ]);
+        const finalProfile = {
+          ...profile,
+          role: isAdmin ? 'admin' : profile.role
+        };
+        state.currentUser = finalProfile;
+        state.hasGoogleProvider = fbUser.providerData?.some(p => p.providerId === 'google.com') || false;
+        const rawEmail = fbUser.email || '';
+        state.authEmail = rawEmail.endsWith('@jraifast.local') ? (privInfo.email || '') : rawEmail;
+        state.privateInfo = privInfo;
+
+        if (el.inputLinkEmail) el.inputLinkEmail.value = privInfo.email || state.authEmail || '';
+        if (el.inputLinkPhone) el.inputLinkPhone.value = privInfo.phone || '';
+
+        state.favoritesUnsub = subscribeFavorites(finalProfile.id, favIds => {
+          state.favoriteWordIds = favIds;
+          updateFavButtonState();
+        });
+
+        if (finalProfile.role === 'admin') {
+          try {
+            const autoRes = await tryAutoMigrateLegacyOnAdminLogin();
+            if (autoRes.migrated) {
+              showToast(`Đã tự động đồng bộ dữ liệu cũ lên Firebase (${autoRes.usersCount} thành viên, ${autoRes.wordsCount} từ, ${autoRes.threadsCount} bài).`);
+              if (el.btnExportLocalLegacy) {
+                el.btnExportLocalLegacy.classList.add('hidden');
+              }
+            }
+          } catch (migErr) {
+            console.warn('Auto migration skipped:', migErr);
+          }
+        }
+
+        const existingIdx = state.users.findIndex(u => u.id === finalProfile.id);
+        if (existingIdx === -1) {
+          state.users.unshift(finalProfile);
+        } else {
+          state.users[existingIdx] = finalProfile;
+        }
+
+        updateAuthUI();
+        renderThreadsFeed();
+        renderLeaderboard();
+      } catch (err) {
+        console.error('Lỗi đồng bộ hồ sơ tài khoản:', err);
+        showToast('Không thể đồng bộ hồ sơ tài khoản.', true);
       }
-      if (el.inputAdminSecretKey) el.inputAdminSecretKey.value = '';
+    });
+
+    // Real-time cloud listeners (public non-PII collections)
+    subscribeUsers(
+      users => {
+        state.users = users;
+        if (state.currentUser) {
+          const updatedMe = users.find(u => u.id === state.currentUser.id);
+          if (updatedMe) {
+            state.currentUser = {
+              ...updatedMe,
+              role: state.currentUser.role === 'admin' ? 'admin' : updatedMe.role
+            };
+          }
+        }
+        updateAuthUI();
+        renderLeaderboard();
+        renderThreadsFeed();
+        if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
+          openUserProfileModal(state.activeViewingUserId);
+        }
+      },
+      () => {
+        /* fallback silently if offline */
+      }
+    );
+
+    subscribeCustomBadges(
+      badges => {
+        state.customBadges = badges;
+        if (state.activeEditingUserId && !el.adminUserEditModal?.classList.contains('hidden')) {
+          renderMainPresetBadgeOptions();
+          renderMainQuickCloudBadges();
+        }
+      },
+      () => {}
+    );
+
+    subscribeFollows(edges => {
+      state.followEdges = edges;
+      if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
+        openUserProfileModal(state.activeViewingUserId);
+      }
+    });
+
+    updateAuthUI();
+  }
+
+  function showUsernameAuthNotice(msg) {
+    if (!el.usernameAuthNotice) return;
+    if (!msg) {
+      el.usernameAuthNotice.classList.add('hidden');
+      el.usernameAuthNotice.textContent = '';
+      return;
+    }
+    el.usernameAuthNotice.textContent = msg;
+    el.usernameAuthNotice.classList.remove('hidden');
+  }
+
+  async function handleGoogleSignIn() {
+    try {
+      await signInWithGoogle();
+      showToast('Đăng nhập Google thành công!');
+    } catch (err) {
+      console.error('Google Sign-In error:', err);
+      showToast('Đăng nhập Google thất bại hoặc bị hủy.', true);
+    }
+  }
+
+  async function handleUsernameLogin(e) {
+    e.preventDefault();
+    showUsernameAuthNotice('');
+    const username = el.loginUsername?.value || '';
+    const password = el.loginPassword?.value || '';
+    try {
+      await signInWithUsername(username, password);
+      if (el.formUsernameLogin) el.formUsernameLogin.reset();
+      showToast('Đăng nhập thành công!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể đăng nhập.';
+      if (msg.startsWith('ADMIN_NEED_ENABLE_EMAIL_PASS:')) {
+        showUsernameAuthNotice(msg.replace('ADMIN_NEED_ENABLE_EMAIL_PASS:', '').trim());
+      } else {
+        showToast(msg, true);
+      }
+    }
+  }
+
+  async function handleUsernameRegister(e) {
+    e.preventDefault();
+    showUsernameAuthNotice('');
+    const username = el.regUsername?.value || '';
+    const displayName = el.regDisplayname?.value || '';
+    const password = el.regPassword?.value || '';
+    const confirmPw = el.regConfirmPassword?.value || '';
+    if (password !== confirmPw) {
+      showToast('Mật khẩu nhập lại chưa khớp.', true);
+      return;
+    }
+    try {
+      await registerWithUsername(username, password, displayName);
+      if (el.formUsernameRegister) el.formUsernameRegister.reset();
+      showToast('Tạo tài khoản thành công! Đã đăng nhập.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể tạo tài khoản.';
+      if (msg.startsWith('ADMIN_NEED_ENABLE_EMAIL_PASS:')) {
+        showUsernameAuthNotice(msg.replace('ADMIN_NEED_ENABLE_EMAIL_PASS:', '').trim());
+      } else {
+        showToast(msg, true);
+      }
+    }
+  }
+
+  async function handleSaveContactLink(e) {
+    e.preventDefault();
+    if (!state.currentUser) return;
+    const email = el.inputLinkEmail?.value.trim() || '';
+    const phone = el.inputLinkPhone?.value.trim() || '';
+    try {
+      await updateMyPrivateContactInCloud(state.currentUser.id, { email, phone });
+      state.privateInfo = { ...state.privateInfo, email, phone };
+      if (email) state.authEmail = email;
+      updateAuthUI();
+      showToast('Đã lưu thông tin Email & Số điện thoại kết nối!');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể lưu thông tin liên kết.', true);
+    }
+  }
+
+  async function handleLinkGoogleAccount() {
+    if (!state.currentUser) return;
+    try {
+      const linkedEmail = await linkGoogleToCurrentUser();
+      state.hasGoogleProvider = true;
+      if (linkedEmail) {
+        state.authEmail = linkedEmail;
+        state.privateInfo = { ...state.privateInfo, email: linkedEmail };
+        if (el.inputLinkEmail) el.inputLinkEmail.value = linkedEmail;
+      }
+      updateAuthUI();
+      showToast('Đã liên kết tài khoản Google thành công!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể liên kết Google.';
+      showToast(msg, true);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await signOutFirebase();
+      state.currentUser = null;
+      state.authEmail = '';
+      state.hasGoogleProvider = false;
+      state.privateInfo = { email: '', phone: '', authType: 'google' };
       updateAuthUI();
       renderThreadsFeed();
       renderLeaderboard();
-      showToast('Bạn đã kích hoạt quyền Quản trị viên (Admin) thành công!');
-    } else {
-      showToast('Mã bảo mật không đúng. Vui lòng kiểm tra lại.', true);
+      showToast('Đã đăng xuất tài khoản.');
+    } catch (err) {
+      console.error('Logout error:', err);
+      showToast('Có lỗi khi đăng xuất.', true);
     }
   }
 
@@ -778,115 +767,87 @@
       el.headerCrownBadge.classList.toggle('hidden', !isAdmin);
     }
 
+    // Community Composer Avatar
+    if (el.composerAvatar) {
+      el.composerAvatar.innerHTML = renderUserAvatarHtml(user, 38);
+    }
+
     // 2. Tab Account: Guest vs Logged
     if (el.accountGuestView) el.accountGuestView.classList.toggle('hidden', isLogged);
     if (el.accountLoggedView) el.accountLoggedView.classList.toggle('hidden', !isLogged);
 
     if (isLogged) {
-      if (el.profileDisplayName) el.profileDisplayName.textContent = user.name;
+      if (el.profileAvatarBig) {
+        el.profileAvatarBig.innerHTML = renderUserAvatarHtml(user, 56);
+      }
+      if (el.profileDisplayName) {
+        el.profileDisplayName.textContent = user.name;
+        el.profileDisplayName.className = `profile-name ${getStyledNameClasses(user)}`;
+      }
       if (el.profileCrownBadge) el.profileCrownBadge.classList.toggle('hidden', !isAdmin);
-      if (el.profileContactInfo) el.profileContactInfo.textContent = user.account || user.phone || 'Chưa cập nhật';
+
+      if (el.profileBadgesRow) {
+        const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
+        const isTop1 = sorted[0] && sorted[0].id === user.id;
+        const badges = getUserBadges(user, isTop1);
+        el.profileBadgesRow.innerHTML = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+      }
+
+      if (el.profileContactInfo) {
+        const parts = [];
+        if (user.username) parts.push(`@${user.username}`);
+        if (state.privateInfo.email || state.authEmail) parts.push(state.privateInfo.email || state.authEmail);
+        if (state.privateInfo.phone) parts.push(state.privateInfo.phone);
+        el.profileContactInfo.textContent = parts.length > 0 ? parts.join(' · ') : 'Chưa liên kết Email / SĐT';
+      }
       if (el.profileJoinDate) {
         const d = new Date(user.joinedAt || Date.now());
         el.profileJoinDate.textContent = `Gia nhập: ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
       }
 
-      if (el.statPointsMonth) el.statPointsMonth.textContent = user.pointsMonth || 0;
-      if (el.statPointsAll) el.statPointsAll.textContent = user.pointsAll || 0;
-      if (el.statWordsAdded) el.statWordsAdded.textContent = user.wordsAdded || 0;
+      if (el.contactAuthBadge) {
+        if (state.hasGoogleProvider && user.username) {
+          el.contactAuthBadge.textContent = 'Google + Tên ĐN';
+        } else if (user.username) {
+          el.contactAuthBadge.textContent = `Tên ĐN: @${user.username}`;
+        } else {
+          el.contactAuthBadge.textContent = 'Đã xác thực Google';
+        }
+      }
+      if (el.btnLinkGoogleAccount) {
+        el.btnLinkGoogleAccount.classList.toggle('hidden', state.hasGoogleProvider);
+      }
 
-      // Admin Tools Card visibility
+      if (el.statPointsMonth) el.statPointsMonth.textContent = String(user.pointsMonth || 0);
+      if (el.statPointsAll) el.statPointsAll.textContent = String(user.pointsAll || 0);
+      if (el.statWordsAdded) el.statWordsAdded.textContent = String(user.wordsAdded || 0);
+
       if (el.adminToolsCard) el.adminToolsCard.classList.toggle('hidden', !isAdmin);
-      if (el.userAdminClaimBox) el.userAdminClaimBox.classList.toggle('hidden', isAdmin);
+      renderUserWordsList();
     }
   }
 
   // ==========================================================================
-  // THREADS COMMUNITY (Discussions, Likes, Comments, Admin Moderation)
+  // THREADS COMMUNITY (Firebase Firestore Real-time)
   // ==========================================================================
   function initThreadsCommunity() {
-    try {
-      const storedThreads = localStorage.getItem('jraifast_threads');
-      if (storedThreads) {
-        state.threads = JSON.parse(storedThreads);
-      } else {
-        state.threads = [
-          {
-            id: 'thread_pinned_welcome',
-            authorId: 'usr_admin',
-            authorName: 'Quản Trị Viên (TungLam)',
-            authorRole: 'admin',
-            createdAt: Date.now() - 3600000 * 5,
-            tag: 'hỏi-đáp',
-            content: 'Chào mừng tất cả mọi người đến với không gian thảo luận JraiFast! Đây là nơi giao lưu, hỏi đáp từ vựng, ngữ pháp và chia sẻ văn hóa ngôn ngữ Jrai Tây Nguyên. Mọi người có câu hỏi hay góp ý gì hãy đăng bài tại đây nhé!',
-            likes: ['usr_nay_y_ksor', 'usr_romah_hlan'],
-            isPinned: true,
-            replies: [
-              {
-                id: 'rep_1',
-                authorId: 'usr_nay_y_ksor',
-                authorName: 'Nay Y Ksor',
-                authorRole: 'user',
-                createdAt: Date.now() - 3600000 * 3,
-                text: 'Dự án rất thiết thực và ý nghĩa! Cảm ơn bạn TungLam đã xây dựng nền tảng này.'
-              }
-            ]
-          },
-          {
-            id: 'thread_2',
-            authorId: 'usr_romah_hlan',
-            authorName: "Rơ Mah H'Lan",
-            authorRole: 'user',
-            createdAt: Date.now() - 3600000 * 12,
-            tag: 'dịch-thuật',
-            content: 'Mọi người cho mình hỏi từ "chúc ngủ ngon" trong tiếng Jrai sinh hoạt hàng ngày bà con hay nói như thế nào cho ấm cúng và tự nhiên nhất ạ?',
-            likes: ['usr_admin', 'usr_siu_blang'],
-            isPinned: false,
-            replies: [
-              {
-                id: 'rep_2',
-                authorId: 'usr_admin',
-                authorName: 'Quản Trị Viên (TungLam)',
-                authorRole: 'admin',
-                createdAt: Date.now() - 3600000 * 8,
-                text: 'Bà con Jrai hay chúc "Đĭ klăi" (Ngủ ngon) hoặc thân mật hơn là "Đĭ klăi hơ-iă" nhé bạn!'
-              }
-            ]
-          },
-          {
-            id: 'thread_3',
-            authorId: 'usr_siu_blang',
-            authorName: 'Siu Blang',
-            authorRole: 'user',
-            createdAt: Date.now() - 86400000 * 1,
-            tag: 'ngữ-pháp',
-            content: 'Ai có kinh nghiệm phát âm phụ âm ngạc bật hơi tiếng Jrai vùng Pleiku không, chia sẻ cho mình với ạ!',
-            likes: ['usr_nay_y_ksor'],
-            isPinned: false,
-            replies: []
-          }
-        ];
-        saveThreads();
+    subscribeThreads(threads => {
+      state.threads = threads;
+      renderThreadsFeed();
+      if (state.activeReplyingThreadId) {
+        const activeThread = state.threads.find(t => t.id === state.activeReplyingThreadId);
+        if (activeThread) renderReplyList(activeThread);
       }
-    } catch (e) {
-      console.error('Lỗi nạp threads:', e);
-      state.threads = [];
-    }
-
+      if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
+        openUserProfileModal(state.activeViewingUserId);
+      }
+    });
     renderThreadsFeed();
   }
 
-  function saveThreads() {
-    try {
-      localStorage.setItem('jraifast_threads', JSON.stringify(state.threads));
-    } catch (e) {
-      console.error('Lỗi lưu threads:', e);
-    }
-  }
-
-  function handleCreateThread() {
+  async function handleCreateThread() {
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập để đăng bài thảo luận!');
+      showToast('Vui lòng đăng nhập Google để đăng bài thảo luận!');
       switchTab('tab-account');
       return;
     }
@@ -904,32 +865,20 @@
       return;
     }
 
-    const newThread = {
-      id: `thread_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      authorId: state.currentUser.id,
-      authorName: state.currentUser.name,
-      authorRole: state.currentUser.role || 'user',
-      createdAt: Date.now(),
-      tag,
-      content: text,
-      likes: [],
-      isPinned: false,
-      replies: []
-    };
-
-    state.threads.unshift(newThread);
-    saveThreads();
-
-    if (el.threadsInputText) el.threadsInputText.value = '';
-    if (el.threadsCharCount) el.threadsCharCount.textContent = '0/500';
-
-    renderThreadsFeed();
-    showToast('Đã đăng bài viết mới lên bảng tin!');
+    try {
+      await createThreadInCloud(state.currentUser, tag, text);
+      if (el.threadsInputText) el.threadsInputText.value = '';
+      if (el.threadsCharCount) el.threadsCharCount.textContent = '0/500';
+      showToast('Đã đăng bài viết mới lên bảng tin!');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể đăng bài viết. Vui lòng thử lại.', true);
+    }
   }
 
-  function toggleLikeThread(threadId) {
+  async function toggleLikeThread(threadId) {
     if (!state.currentUser) {
-      showToast('Đăng nhập để thả tim bài viết!');
+      showToast('Đăng nhập Google để thả tim bài viết!');
       switchTab('tab-account');
       return;
     }
@@ -937,23 +886,16 @@
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
-    if (!Array.isArray(thread.likes)) thread.likes = [];
-
-    const userId = state.currentUser.id;
-    const idx = thread.likes.indexOf(userId);
-
-    if (idx === -1) {
-      thread.likes.push(userId);
-    } else {
-      thread.likes.splice(idx, 1);
+    try {
+      await toggleLikeInCloud(thread, state.currentUser.id);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật lượt thích.', true);
     }
-
-    saveThreads();
-    renderThreadsFeed();
   }
 
   // Admin Pin / Unpin Post
-  function togglePinThread(threadId) {
+  async function togglePinThread(threadId) {
     if (!state.currentUser || state.currentUser.role !== 'admin') {
       showToast('Chỉ Quản trị viên mới có quyền ghim bài!', true);
       return;
@@ -962,14 +904,17 @@
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
-    thread.isPinned = !thread.isPinned;
-    saveThreads();
-    renderThreadsFeed();
-    showToast(thread.isPinned ? 'Đã ghim bài viết lên đầu trang!' : 'Đã bỏ ghim bài viết.');
+    try {
+      await togglePinThreadInCloud(threadId, !thread.isPinned);
+      showToast(!thread.isPinned ? 'Đã ghim bài viết lên đầu trang!' : 'Đã bỏ ghim bài viết.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật trạng thái ghim.', true);
+    }
   }
 
   // Delete Post (Admin deletes any, user deletes own)
-  function deleteThread(threadId) {
+  async function deleteThread(threadId) {
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
@@ -982,10 +927,13 @@
     }
 
     if (confirm('Xác nhận xóa bài thảo luận này?')) {
-      state.threads = state.threads.filter(t => t.id !== threadId);
-      saveThreads();
-      renderThreadsFeed();
-      showToast('Đã xóa bài viết.');
+      try {
+        await deleteThreadInCloud(threadId);
+        showToast('Đã xóa bài viết.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa bài viết.', true);
+      }
     }
   }
 
@@ -1004,16 +952,17 @@
         </span>` : '';
       const parentAuthor = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
       const parentAuthorId = thread.authorId || (parentAuthor ? parentAuthor.id : '');
-      const parentBadges = getUserBadges(parentAuthor, false).map(b => `<span class="badge-pill-item ${b.type}">${escapeHTML(b.text)}</span>`).join('');
+      const parentBadges = getUserBadges(parentAuthor, false).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+      const parentDisplayName = parentAuthor ? parentAuthor.name : thread.authorName;
 
       el.replyModalParentPost.innerHTML = `
         <div class="thread-item-card mini">
           <div class="thread-header-row">
             <div class="thread-author-wrap">
-              <div class="user-avatar-sm" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${getFacebookAvatarSvg(32)}</div>
+              <div class="user-avatar-sm" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(parentAuthor, 32)}</div>
               <div class="thread-author-meta">
                 <div class="author-name-badge">
-                  <span class="author-name" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(thread.authorName)}</span>
+                  <span class="author-name ${getStyledNameClasses(parentAuthor)}" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
                   ${parentBadges}
                 </div>
                 <span class="thread-time-tag">${formatRelativeTime(thread.createdAt)}</span>
@@ -1057,19 +1006,18 @@
       item.className = 'reply-item-row';
       const repAuthor = state.users.find(u => u.id === rep.authorId || u.name === rep.authorName);
       const repAuthorId = rep.authorId || (repAuthor ? repAuthor.id : '');
-      const crownBadge = rep.authorRole === 'admin' ? `
-        <span class="crown-badge-gold-sm" title="Quản trị viên">
-          ${getCrownSvg(11)}
-          <span>Admin</span>
-        </span>` : '';
+      const repDisplayName = repAuthor ? repAuthor.name : rep.authorName;
+      const repBadgesHtml = repAuthor
+        ? getUserBadges(repAuthor, false).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
+        : (rep.authorRole === 'admin' ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm') : '');
       const isCanDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
 
       item.innerHTML = `
-        <div class="user-avatar-xs" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${getFacebookAvatarSvg(24)}</div>
+        <div class="user-avatar-xs" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
         <div class="reply-bubble">
           <div class="reply-header-line">
-            <span class="reply-author-name" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(rep.authorName)}</span>
-            ${crownBadge}
+            <span class="reply-author-name ${getStyledNameClasses(repAuthor)}" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
+            ${repBadgesHtml}
             <span class="reply-time">${formatRelativeTime(rep.createdAt)}</span>
             ${isCanDelete ? `<button class="btn-del-reply" title="Xóa trả lời">×</button>` : ''}
           </div>
@@ -1078,12 +1026,14 @@
       `;
 
       if (isCanDelete) {
-        item.querySelector('.btn-del-reply')?.addEventListener('click', () => {
-          thread.replies = thread.replies.filter(r => r.id !== rep.id);
-          saveThreads();
-          renderReplyList(thread);
-          renderThreadsFeed();
-          showToast('Đã xóa phản hồi.');
+        item.querySelector('.btn-del-reply')?.addEventListener('click', async () => {
+          try {
+            await deleteReplyInCloud(thread, rep.id);
+            showToast('Đã xóa phản hồi.');
+          } catch (err) {
+            console.error(err);
+            showToast('Không thể xóa phản hồi.', true);
+          }
         });
       }
 
@@ -1091,11 +1041,11 @@
     });
   }
 
-  function handleAddReply(e) {
+  async function handleAddReply(e) {
     e.preventDefault();
 
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập để bình luận!');
+      showToast('Vui lòng đăng nhập Google để bình luận!');
       closeReplyModal();
       switchTab('tab-account');
       return;
@@ -1110,25 +1060,14 @@
       return;
     }
 
-    if (!Array.isArray(thread.replies)) thread.replies = [];
-
-    const newReply = {
-      id: `rep_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      authorId: state.currentUser.id,
-      authorName: state.currentUser.name,
-      authorRole: state.currentUser.role || 'user',
-      createdAt: Date.now(),
-      text
-    };
-
-    thread.replies.push(newReply);
-    saveThreads();
-
-    if (el.replyInputText) el.replyInputText.value = '';
-
-    renderReplyList(thread);
-    renderThreadsFeed();
-    showToast('Đã gửi phản hồi thành công!');
+    try {
+      await addReplyInCloud(thread, state.currentUser, text);
+      if (el.replyInputText) el.replyInputText.value = '';
+      showToast('Đã gửi phản hồi thành công!');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể gửi phản hồi.', true);
+    }
   }
 
   function renderThreadsFeed() {
@@ -1170,8 +1109,9 @@
       const isAuthor = currentUserId === thread.authorId;
       const authorUser = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
       const authorId = thread.authorId || (authorUser ? authorUser.id : '');
+      const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
       const authorBadges = getUserBadges(authorUser, false);
-      const badgesHtml = authorBadges.map(b => `<span class="badge-pill-item ${b.type}">${escapeHTML(b.text)}</span>`).join('');
+      const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       const pinLabel = thread.isPinned ? `
         <span class="pinned-tag">
           ${getPinSvg(11)}
@@ -1181,10 +1121,10 @@
       card.id = `thread-card-${thread.id}`;
       card.innerHTML = `
         <div class="thread-card-top">
-          <div class="thread-avatar-circle" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(thread.authorName)}" style="cursor: pointer;">${getFacebookAvatarSvg(38)}</div>
+          <div class="thread-avatar-circle" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${renderUserAvatarHtml(authorUser, 38)}</div>
           <div class="thread-header-meta">
             <div class="thread-author-line">
-              <span class="thread-user-name" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(thread.authorName)}" style="cursor: pointer;">${escapeHTML(thread.authorName)}</span>
+              <span class="thread-user-name ${getStyledNameClasses(authorUser)}" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
               ${badgesHtml}
               <span class="thread-tag-badge">#${thread.tag || 'thảo-luận'}</span>
             </div>
@@ -1247,7 +1187,7 @@
 
   function escapeHTML(str) {
     if (!str) return '';
-    return str
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -1255,71 +1195,60 @@
       .replace(/'/g, '&#039;');
   }
 
-  // ==========================================================================
-  // BADGES & REPUTATION ENGINE
-  // ==========================================================================
-  function getUserBadges(user, isTop1 = false) {
-    if (!user) return [];
-    const badges = [];
-
-    if (user.role === 'admin') {
-      badges.push({ text: '👑 Admin', type: 'gold' });
-    }
-    if (isTop1) {
-      badges.push({ text: '🏆 Top 1 BXH', type: 'gold' });
-    }
-    if (Number(user.wordsAdded) >= 5) {
-      badges.push({ text: '⭐ Người đóng góp', type: 'blue' });
-    }
-
-    // Huy hiệu thâm niên tham gia
-    if (user.joinedAt) {
-      const years = (Date.now() - Number(user.joinedAt)) / (365 * 86400000);
-      if (years >= 2) {
-        badges.push({ text: '🎖️ 2 năm', type: 'purple' });
-      } else if (years >= 1) {
-        badges.push({ text: '🎖️ 1 năm', type: 'green' });
-      }
-    }
-
-    // Các huy hiệu tùy chỉnh do Admin cấp
-    if (Array.isArray(user.badges)) {
-      user.badges.forEach(b => {
-        if (!badges.some(existing => existing.text === b)) {
-          let type = 'blue';
-          if (b.includes('Top') || b.includes('Admin') || b.includes('Vàng')) type = 'gold';
-          else if (b.includes('2 năm') || b.includes('Chuyên gia')) type = 'purple';
-          else if (b.includes('1 năm') || b.includes('Kiểm duyệt')) type = 'green';
-          badges.push({ text: b, type });
-        }
-      });
-    }
-
-    return badges;
-  }
-
+  // Bespoke Hand-Drawn SVG Podium Trophy / Medals (no HTML number overlay)
   function getTrophySvg(rank) {
     if (rank === 1) {
       return `
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="#eab308">
-          <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>
+        <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+          <defs>
+            <linearGradient id="goldCupGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="55%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#ca8a04"/>
+            </linearGradient>
+          </defs>
+          <path d="M13 10H35V20C35 26.2 30.1 31 24 31C17.9 31 13 26.2 13 20V10Z" fill="url(#goldCupGrad)" stroke="#92400e" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M13 13H8C8 18.8 10.2 22.5 13.5 23.2" fill="none" stroke="#eab308" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M35 13H40C40 18.8 37.8 22.5 34.5 23.2" fill="none" stroke="#eab308" stroke-width="2.4" stroke-linecap="round"/>
+          <rect x="21.5" y="31" width="5" height="6" fill="#ca8a04"/>
+          <rect x="15" y="37" width="18" height="4.5" rx="2" fill="#92400e" stroke="#facc15" stroke-width="1"/>
+          <text x="24" y="23.5" text-anchor="middle" font-size="13" font-weight="900" fill="#78350f" font-family="system-ui, sans-serif">1</text>
         </svg>
       `;
     } else if (rank === 2) {
       return `
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="#94a3b8">
-          <circle cx="12" cy="12" r="10" stroke="#cbd5e1" stroke-width="1.5"/>
-          <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z" fill="#94a3b8" opacity="0.6"/>
+        <svg viewBox="0 0 44 44" width="34" height="34" aria-hidden="true">
+          <path d="M15 6L19 15H13L9 6H15Z" fill="#3b82f6"/>
+          <path d="M29 6L25 15H31L35 6H29Z" fill="#2563eb"/>
+          <circle cx="22" cy="25" r="13" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+          <circle cx="22" cy="25" r="9.5" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.2"/>
+          <text x="22" y="29.5" text-anchor="middle" font-size="13" font-weight="900" fill="#1e293b" font-family="system-ui, sans-serif">2</text>
         </svg>
       `;
     } else {
       return `
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="#d97706">
-          <circle cx="12" cy="12" r="10" stroke="#f59e0b" stroke-width="1.5"/>
-          <path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z" fill="#d97706" opacity="0.6"/>
+        <svg viewBox="0 0 44 44" width="34" height="34" aria-hidden="true">
+          <path d="M15 6L19 15H13L9 6H15Z" fill="#ea580c"/>
+          <path d="M29 6L25 15H31L35 6H29Z" fill="#c2410c"/>
+          <circle cx="22" cy="25" r="13" fill="#fed7aa" stroke="#9a3412" stroke-width="2"/>
+          <circle cx="22" cy="25" r="9.5" fill="#fb923c" stroke="#c2410c" stroke-width="1.2"/>
+          <text x="22" y="29.5" text-anchor="middle" font-size="13" font-weight="900" fill="#431407" font-family="system-ui, sans-serif">3</text>
         </svg>
       `;
     }
+  }
+
+  function getBestPlayerTrophySvg() {
+    return `
+      <svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true">
+        <path d="M13 10H35V20C35 26.2 30.1 31 24 31C17.9 31 13 26.2 13 20V10Z" fill="#facc15" stroke="#92400e" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M13 13H8C8 18.8 10.2 22.5 13.5 23.2" fill="none" stroke="#eab308" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M35 13H40C40 18.8 37.8 22.5 34.5 23.2" fill="none" stroke="#eab308" stroke-width="2.4" stroke-linecap="round"/>
+        <rect x="21.5" y="31" width="5" height="6" fill="#ca8a04"/>
+        <rect x="15" y="37" width="18" height="4.5" rx="2" fill="#92400e" stroke="#facc15" stroke-width="1"/>
+        <text x="24" y="23.5" text-anchor="middle" font-size="13" font-weight="900" fill="#78350f" font-family="system-ui, sans-serif">1</text>
+      </svg>
+    `;
   }
 
   // ==========================================================================
@@ -1394,34 +1323,35 @@
         if (!user) return `
           <div class="lb-glass-trophy-block ${rankClass}">
             <div class="lb-trophy-icon-wrap">
-              <span class="trophy-svg-badge">${getTrophySvg(rankNum)}</span>
-              <span class="trophy-rank-digit">${rankNum}</span>
+              ${getTrophySvg(rankNum)}
             </div>
-            <span class="lb-podium-user-name">Trống</span>
+            <div class="lb-podium-avatar">${renderUserAvatarHtml(null, rankNum === 1 ? 40 : 34)}</div>
+            <div class="lb-podium-name-row">
+              <span class="lb-podium-user-name">Chưa có</span>
+            </div>
+            <div class="lb-podium-badges-row"></div>
             <span class="lb-podium-points-pill">0 pts</span>
+            <span class="lb-podium-words-label">0 từ</span>
           </div>
         `;
 
         const score = Number(user[scoreKey]) || 0;
         const words = Number(user.wordsAdded) || 0;
-        const crown = user.role === 'admin' ? `
-          <span class="crown-badge-gold-sm" title="Quản trị viên">
-            ${getCrownSvg(11)}
-          </span>` : '';
+        const userBadges = getUserBadges(user, rankNum === 1).slice(0, 3);
+        const badgesHtml = userBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
 
         return `
           <div class="lb-glass-trophy-block ${rankClass}" data-user-id="${user.id}" title="Bấm để xem hồ sơ ${escapeHTML(user.name)}">
             <div class="lb-trophy-icon-wrap">
-              <span class="trophy-svg-badge">${getTrophySvg(rankNum)}</span>
-              <span class="trophy-rank-digit">${rankNum}</span>
+              ${getTrophySvg(rankNum)}
             </div>
-            <div style="margin-bottom: 6px;">
-              ${getFacebookAvatarSvg(rankNum === 1 ? 40 : 34)}
+            <div class="lb-podium-avatar">
+              ${renderUserAvatarHtml(user, rankNum === 1 ? 40 : 34)}
             </div>
-            <div style="display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%;">
-              <span class="lb-podium-user-name">${escapeHTML(user.name)}</span>
-              ${crown}
+            <div class="lb-podium-name-row">
+              <span class="lb-podium-user-name ${getStyledNameClasses(user)}">${escapeHTML(user.name)}</span>
             </div>
+            <div class="lb-podium-badges-row">${badgesHtml}</div>
             <span class="lb-podium-points-pill">${score} pts</span>
             <span class="lb-podium-words-label">${words} từ đóng góp</span>
           </div>
@@ -1435,23 +1365,17 @@
       `;
     }
 
-    // 2. RENDER BEST PLAYER SHOWCASE CARD (NHƯ HÌNH GIAO DIỆN MẪU)
+    // 2. RENDER BEST PLAYER SHOWCASE CARD
     if (el.lbBestPlayerCard) {
       if (top1) {
         const top1Score = Number(top1[scoreKey]) || 0;
-        const crown = top1.role === 'admin' ? `
-          <span class="crown-badge-gold-sm" title="Quản trị viên">
-            ${getCrownSvg(11)}
-            <span>Admin</span>
-          </span>` : '';
+        const top1Badges = getUserBadges(top1, true).slice(0, 4);
+        const top1BadgesHtml = top1Badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
 
         el.lbBestPlayerCard.innerHTML = `
           <div class="bp-left-col" data-user-id="${top1.id}" title="Xem hồ sơ người dẫn đầu" style="cursor: pointer;">
             <div class="bp-trophy-emblem">
-              <svg viewBox="0 0 24 24" width="36" height="36" fill="#eab308">
-                <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>
-              </svg>
-              <span class="bp-trophy-rank-digit">1</span>
+              ${getBestPlayerTrophySvg()}
             </div>
             <div class="bp-text-meta">
               <span class="bp-headline">NGƯỜI XUẤT SẮC NHẤT</span>
@@ -1459,11 +1383,11 @@
             </div>
           </div>
           <div class="bp-name-pill" data-user-id="${top1.id}" title="Bấm xem hồ sơ" style="cursor: pointer;">
-            <div style="width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: flex;">
-              ${getFacebookAvatarSvg(24)}
+            <div style="width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: flex; flex-shrink: 0;">
+              ${renderUserAvatarHtml(top1, 24)}
             </div>
-            <span>${escapeHTML(top1.name)}</span>
-            ${crown}
+            <span class="bp-name-text ${getStyledNameClasses(top1)}">${escapeHTML(top1.name)}</span>
+            <span class="lb-row-badges">${top1BadgesHtml}</span>
           </div>
         `;
         el.lbBestPlayerCard.classList.remove('hidden');
@@ -1481,18 +1405,24 @@
         const myScore = Number(state.currentUser[scoreKey]) || 0;
 
         if (el.myRankNumber) el.myRankNumber.textContent = `#${formattedMyRank}`;
-        if (el.myRankName) el.myRankName.textContent = state.currentUser.name;
+        if (el.myRankName) {
+          el.myRankName.textContent = state.currentUser.name;
+          el.myRankName.className = `my-rank-name ${getStyledNameClasses(state.currentUser)}`;
+        }
         if (el.myRankDetail) {
           el.myRankDetail.textContent = `${myScore} điểm cống hiến · Đã đóng góp ${state.currentUser.wordsAdded || 0} từ`;
         }
       } else {
         if (el.myRankNumber) el.myRankNumber.textContent = '#--';
-        if (el.myRankName) el.myRankName.textContent = 'Chưa đăng nhập';
+        if (el.myRankName) {
+          el.myRankName.textContent = 'Chưa đăng nhập';
+          el.myRankName.className = 'my-rank-name';
+        }
         if (el.myRankDetail) el.myRankDetail.textContent = 'Đăng nhập để nhận điểm và ghi danh bảng vàng';
       }
     }
 
-    // 4. RENDER GLASS RANK LIST TABLE (01, 02, 03... TƯƠNG TỰ HÌNH ẢNH)
+    // 4. RENDER GLASS RANK LIST TABLE (01, 02, 03...)
     if (el.lbRankListItems) {
       el.lbRankListItems.innerHTML = '';
 
@@ -1508,7 +1438,7 @@
         const rankStr = rankPos < 10 ? `0${rankPos}` : `${rankPos}`;
         const isMe = state.currentUser && state.currentUser.id === u.id;
         const badges = getUserBadges(u, rankPos === 1);
-        const badgesHtml = badges.map(b => `<span class="badge-pill-item ${b.type}">${escapeHTML(b.text)}</span>`).join('');
+        const badgesHtml = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
 
         const row = document.createElement('div');
         row.className = `lb-glass-row ${isMe ? 'is-me' : ''}`;
@@ -1518,10 +1448,10 @@
         row.innerHTML = `
           <span class="lb-row-rank">${rankStr}</span>
           <div class="lb-row-user-col">
-            <div class="lb-row-avatar">${getFacebookAvatarSvg(28)}</div>
+            <div class="lb-row-avatar">${renderUserAvatarHtml(u, 28)}</div>
             <div class="lb-row-name-wrap">
-              <span class="lb-row-name">${escapeHTML(u.name)}</span>
-              ${badgesHtml}
+              <span class="lb-row-name ${getStyledNameClasses(u)}">${escapeHTML(u.name)}</span>
+              <span class="lb-row-badges">${badgesHtml}</span>
             </div>
           </div>
           <span class="lb-row-points">${Number(u[scoreKey]) || 0} pts</span>
@@ -1542,10 +1472,11 @@
     state.activeViewingUserId = userId;
 
     if (el.modalProfileAvatar) {
-      el.modalProfileAvatar.innerHTML = getFacebookAvatarSvg(58);
+      el.modalProfileAvatar.innerHTML = renderUserAvatarHtml(user, 58);
     }
     if (el.modalProfileName) {
       el.modalProfileName.textContent = user.name;
+      el.modalProfileName.className = `up-name ${getStyledNameClasses(user)}`;
     }
 
     // Top 1 user ID hiện tại
@@ -1556,7 +1487,7 @@
 
     if (el.modalProfileBadges) {
       const badges = getUserBadges(user, isTop1);
-      el.modalProfileBadges.innerHTML = badges.map(b => `<span class="badge-pill-item ${b.type}">${escapeHTML(b.text)}</span>`).join('');
+      el.modalProfileBadges.innerHTML = badges.map(b => renderBadgeSymbolHtml(b)).join('');
     }
 
     if (el.modalProfileJoined) {
@@ -1564,11 +1495,11 @@
       el.modalProfileJoined.textContent = `Gia nhập: ${joinStr}`;
     }
 
-    // Số liệu người theo dõi / đang theo dõi / điểm / từ
-    const followers = Array.isArray(user.followers) ? user.followers : [];
-    const following = Array.isArray(user.following) ? user.following : [];
-    if (el.modalProfileFollowers) el.modalProfileFollowers.textContent = followers.length;
-    if (el.modalProfileFollowing) el.modalProfileFollowing.textContent = following.length;
+    // Số liệu người theo dõi / đang theo dõi từ bảng follows trên Firebase
+    const followerUids = state.followEdges.filter(e => e.targetUid === user.id).map(e => e.followerUid);
+    const followingUids = state.followEdges.filter(e => e.followerUid === user.id).map(e => e.targetUid);
+    if (el.modalProfileFollowers) el.modalProfileFollowers.textContent = followerUids.length;
+    if (el.modalProfileFollowing) el.modalProfileFollowing.textContent = followingUids.length;
     if (el.modalProfilePoints) el.modalProfilePoints.textContent = user.pointsAll || 0;
     if (el.modalProfileWords) el.modalProfileWords.textContent = user.wordsAdded || 0;
 
@@ -1581,9 +1512,9 @@
         el.btnToggleFollowUser.disabled = true;
       } else {
         el.btnToggleFollowUser.disabled = false;
-        const isFollowing = state.currentUser && followers.includes(state.currentUser.id);
+        const isFollowing = Boolean(state.currentUser && followerUids.includes(state.currentUser.id));
         el.btnToggleFollowUser.classList.toggle('following', isFollowing);
-        el.btnToggleFollowUser.innerHTML = isFollowing ? '<span>✓ Đang theo dõi</span>' : '<span>+ Theo dõi</span>';
+        el.btnToggleFollowUser.textContent = isFollowing ? 'Đang theo dõi' : '+ Theo dõi';
       }
     }
 
@@ -1614,13 +1545,19 @@
             </div>
             <p class="post-preview-text">${escapeHTML(post.content)}</p>
             <div class="post-preview-stats">
-              <span>❤️ ${(post.likes || []).length} lượt thích</span>
-              <span>💬 ${(post.replies || []).length} bình luận</span>
+              <span class="post-stat-pill">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                <span>${(post.likes || []).length} thích</span>
+              </span>
+              <span class="post-stat-pill">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                <span>${(post.replies || []).length} bình luận</span>
+              </span>
             </div>
           `;
           item.addEventListener('click', () => {
             closeUserProfileModal();
-            switchTab('tab-threads');
+            switchTab('tab-community');
             setTimeout(() => {
               const targetCard = document.getElementById(`thread-card-${post.id}`);
               if (targetCard) targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1639,9 +1576,9 @@
     state.activeViewingUserId = null;
   }
 
-  function toggleFollowUser() {
+  async function toggleFollowUser() {
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập để theo dõi thành viên!', true);
+      showToast('Vui lòng đăng nhập Google để theo dõi thành viên!', true);
       closeUserProfileModal();
       switchTab('tab-account');
       return;
@@ -1653,31 +1590,139 @@
     const target = state.users.find(u => u.id === targetUserId);
     if (!target) return;
 
-    if (!Array.isArray(target.followers)) target.followers = [];
-    if (!Array.isArray(state.currentUser.following)) state.currentUser.following = [];
+    const isFollowing = state.followEdges.some(
+      e => e.followerUid === state.currentUser.id && e.targetUid === target.id
+    );
 
-    const isFollowing = target.followers.includes(state.currentUser.id);
-    if (isFollowing) {
-      target.followers = target.followers.filter(id => id !== state.currentUser.id);
-      state.currentUser.following = state.currentUser.following.filter(id => id !== target.id);
-      showToast(`Đã hủy theo dõi ${target.name}.`);
-    } else {
-      target.followers.push(state.currentUser.id);
-      state.currentUser.following.push(target.id);
-      showToast(`Đã theo dõi ${target.name}!`);
+    try {
+      await toggleFollowInCloud(state.currentUser.id, target.id, isFollowing);
+      showToast(isFollowing ? `Đã hủy theo dõi ${target.name}.` : `Đã theo dõi ${target.name}!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật theo dõi.', true);
     }
-
-    // Cập nhật current user trong danh sách users
-    const curIdx = state.users.findIndex(u => u.id === state.currentUser.id);
-    if (curIdx !== -1) state.users[curIdx] = state.currentUser;
-
-    saveUsers();
-    openUserProfileModal(targetUserId);
   }
 
   // ==========================================================================
   // ADMIN USER SCORE, BADGES & CONTRIBUTIONS EDIT MODAL
   // ==========================================================================
+  function renderMainPresetBadgeOptions() {
+    if (!el.selectPresetBadge) return;
+    const prev = el.selectPresetBadge.value;
+    el.selectPresetBadge.innerHTML = '<option value="">-- Chọn danh hiệu có sẵn --</option>';
+
+    const seen = new Set();
+    state.customBadges.forEach(b => {
+      const k = b.label.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        const opt = document.createElement('option');
+        opt.value = b.label;
+        opt.textContent = `[Cloud] ${b.label}`;
+        opt.dataset.icon = b.icon;
+        opt.dataset.color = b.color;
+        if (b.imageUrl) opt.dataset.imageUrl = b.imageUrl;
+        el.selectPresetBadge.appendChild(opt);
+      }
+    });
+
+    PRESET_BADGE_TEMPLATES.forEach(tpl => {
+      const k = tpl.label.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        const opt = document.createElement('option');
+        opt.value = tpl.label;
+        opt.textContent = tpl.label;
+        opt.dataset.icon = tpl.icon;
+        opt.dataset.color = tpl.color;
+        el.selectPresetBadge.appendChild(opt);
+      }
+    });
+    el.selectPresetBadge.value = prev;
+  }
+
+  function renderMainQuickCloudBadges() {
+    if (!el.mainAdminCloudBadgesQuick) return;
+    el.mainAdminCloudBadgesQuick.innerHTML = '';
+
+    const items = [
+      ...state.customBadges,
+      ...PRESET_BADGE_TEMPLATES.filter(t => !state.customBadges.some(c => c.label.toLowerCase() === t.label.toLowerCase())).slice(0, 6)
+    ];
+
+    items.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'quick-cloud-badge-btn';
+      btn.innerHTML = `${getBadgeVisualHtml(item, 16)}<span>+ ${escapeHTML(item.label)}</span>`;
+      btn.addEventListener('click', () => {
+        const exists = state.tempEditBadges.some(b => b.label.toLowerCase() === item.label.toLowerCase());
+        if (!exists) {
+          state.tempEditBadges.push({
+            icon: item.icon,
+            label: item.label,
+            color: item.color,
+            ...(item.imageUrl ? { imageUrl: item.imageUrl } : {})
+          });
+          renderAdminEditBadges();
+          showToast(`Đã gắn "${item.label}"!`);
+        } else {
+          showToast('Thành viên đã có danh hiệu này rồi.');
+        }
+      });
+      el.mainAdminCloudBadgesQuick.appendChild(btn);
+    });
+  }
+
+  function renderMainBadgeImagePreview() {
+    const hasImg = Boolean(state.mainUserBadgeImageUrl);
+    el.btnClearMainBadgeImg?.classList.toggle('hidden', !hasImg);
+    if (!el.mainEditBadgeImgPreview) return;
+    if (!hasImg) {
+      el.mainEditBadgeImgPreview.classList.add('hidden');
+      el.mainEditBadgeImgPreview.innerHTML = '';
+    } else {
+      el.mainEditBadgeImgPreview.classList.remove('hidden');
+      el.mainEditBadgeImgPreview.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gold', imageUrl: state.mainUserBadgeImageUrl, label: 'Ảnh' }, 18)}<span>Ảnh đã tải</span>`;
+    }
+  }
+
+  function resetMainBadgeChipEditor() {
+    state.editingMainBadgeChipIdx = null;
+    state.mainUserBadgeImageUrl = '';
+    state.selectedEmblemKey = 'star';
+    if (el.mainBadgeEditorTitle) el.mainBadgeEditorTitle.textContent = 'Chọn biểu tượng tự vẽ hoặc tải ảnh huy hiệu:';
+    if (el.selectPresetBadge) el.selectPresetBadge.value = '';
+    if (el.inputCustomBadge) el.inputCustomBadge.value = '';
+    if (el.btnAddBadgeToUser) el.btnAddBadgeToUser.textContent = '+ Thêm danh hiệu';
+    el.btnCancelMainBadgeEdit?.classList.add('hidden');
+    renderMainBadgeImagePreview();
+    renderAdminEmblemPicker();
+  }
+
+  function renderAdminEmblemPicker() {
+    if (!el.adminEmblemPicker) return;
+    const chosenColor = el.selectBadgeColor?.value || 'gold';
+    el.adminEmblemPicker.innerHTML = '';
+
+    CUSTOM_BADGE_CATALOG.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `emblem-pick-btn ${state.selectedEmblemKey === item.key && !state.mainUserBadgeImageUrl ? 'active' : ''}`;
+      btn.setAttribute('data-emblem-key', item.key);
+      btn.setAttribute('title', item.name);
+      btn.setAttribute('aria-label', item.name);
+      btn.innerHTML = getBadgeEmblemSvg(item.key, chosenColor, 24);
+      btn.addEventListener('click', () => {
+        state.selectedEmblemKey = item.key;
+        state.mainUserBadgeImageUrl = '';
+        renderMainBadgeImagePreview();
+        renderAdminEmblemPicker();
+      });
+      el.adminEmblemPicker.appendChild(btn);
+    });
+  }
+
   function openAdminEditUserModal(userId) {
     if (!state.currentUser || state.currentUser.role !== 'admin') {
       showToast('Chỉ Quản trị viên mới được chỉnh sửa điểm & danh sách!', true);
@@ -1687,16 +1732,25 @@
     const target = state.users.find(u => u.id === userId);
     if (!target) return;
 
+    const isMonthly = state.activeLbPeriod === 'month';
+    const scoreKey = isMonthly ? 'pointsMonth' : 'pointsAll';
+    const sorted = [...state.users].sort((a, b) => (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0));
+    const isTop1 = sorted[0] && sorted[0].id === target.id;
+
     state.activeEditingUserId = userId;
-    state.tempEditBadges = Array.isArray(target.badges) ? [...target.badges] : [];
+    state.tempSuppressedAuto = Array.isArray(target.suppressedAutoBadges) ? [...target.suppressedAutoBadges] : [];
+    state.tempEditBadges = getUserBadges(target, isTop1).map(b => ({ ...b }));
 
     if (el.adminEditUserId) el.adminEditUserId.value = target.id;
     if (el.adminEditTargetName) el.adminEditTargetName.textContent = target.name;
     if (el.adminEditMonthLabel) el.adminEditMonthLabel.textContent = getCurrentMonthDisplay();
-    if (el.inputEditPointsMonth) el.inputEditPointsMonth.value = target.pointsMonth ?? 0;
-    if (el.inputEditPointsAll) el.inputEditPointsAll.value = target.pointsAll ?? 0;
+    if (el.inputEditPointsMonth) el.inputEditPointsMonth.value = String(target.pointsMonth ?? 0);
+    if (el.inputEditPointsAll) el.inputEditPointsAll.value = String(target.pointsAll ?? 0);
     if (el.selectEditRole) el.selectEditRole.value = target.role || 'user';
 
+    resetMainBadgeChipEditor();
+    renderMainPresetBadgeOptions();
+    renderMainQuickCloudBadges();
     renderAdminEditBadges();
     renderAdminUserContributedWords(target);
 
@@ -1707,6 +1761,8 @@
     if (el.adminUserEditModal) el.adminUserEditModal.classList.add('hidden');
     state.activeEditingUserId = null;
     state.tempEditBadges = [];
+    state.tempSuppressedAuto = [];
+    resetMainBadgeChipEditor();
   }
 
   function renderAdminEditBadges() {
@@ -1714,7 +1770,7 @@
     el.adminEditBadgesContainer.innerHTML = '';
 
     if (state.tempEditBadges.length === 0) {
-      el.adminEditBadgesContainer.innerHTML = '<span style="font-size: 0.74rem; color: var(--text-muted);">(Chưa có huy hiệu tùy chỉnh)</span>';
+      el.adminEditBadgesContainer.innerHTML = '<span style="font-size: 0.74rem; color: var(--text-muted);">(Chưa có danh hiệu)</span>';
       return;
     }
 
@@ -1722,11 +1778,30 @@
       const chip = document.createElement('span');
       chip.className = 'admin-badge-chip';
       chip.innerHTML = `
-        <span>${escapeHTML(badge)}</span>
-        <button type="button" class="btn-remove-badge-chip" data-idx="${idx}" title="Xóa huy hiệu">×</button>
+        ${getBadgeVisualHtml(badge, 18)}
+        <span>${escapeHTML(badge.label)}</span>
+        <button type="button" class="btn-edit-badge-chip" data-idx="${idx}" title="Sửa tên / ảnh danh hiệu">✎</button>
+        <button type="button" class="btn-remove-badge-chip" data-idx="${idx}" title="Xóa danh hiệu">×</button>
       `;
+      chip.querySelector('.btn-edit-badge-chip')?.addEventListener('click', () => {
+        state.editingMainBadgeChipIdx = idx;
+        state.selectedEmblemKey = badge.icon || 'star';
+        state.mainUserBadgeImageUrl = sanitizeDataImageUrl(badge.imageUrl, 120000);
+        if (el.mainBadgeEditorTitle) el.mainBadgeEditorTitle.textContent = `Đang sửa danh hiệu: ${badge.label}`;
+        if (el.inputCustomBadge) el.inputCustomBadge.value = badge.label;
+        if (el.selectBadgeColor) el.selectBadgeColor.value = badge.color || 'gold';
+        if (el.btnAddBadgeToUser) el.btnAddBadgeToUser.textContent = 'Cập nhật danh hiệu';
+        el.btnCancelMainBadgeEdit?.classList.remove('hidden');
+        renderMainBadgeImagePreview();
+        renderAdminEmblemPicker();
+        el.inputCustomBadge?.focus();
+      });
       chip.querySelector('.btn-remove-badge-chip')?.addEventListener('click', () => {
-        state.tempEditBadges.splice(idx, 1);
+        const removed = state.tempEditBadges.splice(idx, 1)[0];
+        if (removed && removed.autoKey && !state.tempSuppressedAuto.includes(removed.autoKey)) {
+          state.tempSuppressedAuto.push(removed.autoKey);
+        }
+        if (state.editingMainBadgeChipIdx === idx) resetMainBadgeChipEditor();
         renderAdminEditBadges();
       });
       el.adminEditBadgesContainer.appendChild(chip);
@@ -1736,32 +1811,62 @@
   function handleAddBadgeToUser() {
     const preset = el.selectPresetBadge?.value?.trim();
     const custom = el.inputCustomBadge?.value?.trim();
-    const badgeText = custom || preset;
+    const badgeLabel = (custom || preset || '').slice(0, 40);
+    const chosenColor = el.selectBadgeColor?.value || 'gold';
+    const chosenIcon = state.selectedEmblemKey || 'star';
 
-    if (!badgeText) {
-      showToast('Vui lòng chọn hoặc nhập tên huy hiệu.');
+    if (!badgeLabel) {
+      showToast('Vui lòng chọn hoặc nhập tên danh hiệu.');
       return;
     }
 
-    if (!state.tempEditBadges.includes(badgeText)) {
-      state.tempEditBadges.push(badgeText);
+    const nextBadge = {
+      icon: chosenIcon,
+      label: badgeLabel,
+      color: chosenColor,
+      ...(state.mainUserBadgeImageUrl ? { imageUrl: state.mainUserBadgeImageUrl } : {})
+    };
+
+    if (state.editingMainBadgeChipIdx !== null && state.tempEditBadges[state.editingMainBadgeChipIdx]) {
+      const oldBadge = state.tempEditBadges[state.editingMainBadgeChipIdx];
+      if (oldBadge.autoKey && !state.tempSuppressedAuto.includes(oldBadge.autoKey)) {
+        state.tempSuppressedAuto.push(oldBadge.autoKey);
+      }
+      state.tempEditBadges[state.editingMainBadgeChipIdx] = nextBadge;
       renderAdminEditBadges();
+      resetMainBadgeChipEditor();
+      showToast(`Đã cập nhật danh hiệu "${badgeLabel}".`);
+      return;
     }
 
-    if (el.selectPresetBadge) el.selectPresetBadge.value = '';
-    if (el.inputCustomBadge) el.inputCustomBadge.value = '';
+    const exists = state.tempEditBadges.some(b => b.label.toLowerCase() === badgeLabel.toLowerCase());
+    if (!exists) {
+      state.tempEditBadges.push(nextBadge);
+      const lower = badgeLabel.toLowerCase();
+      if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
+      if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
+      if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
+      if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');
+      if (lower.includes('admin')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_admin');
+      renderAdminEditBadges();
+      showToast(`Đã thêm danh hiệu "${badgeLabel}".`);
+    } else {
+      showToast('Thành viên đã có danh hiệu này rồi.');
+    }
+
+    resetMainBadgeChipEditor();
   }
 
   function renderAdminUserContributedWords(targetUser) {
     if (!el.adminUserContributedWords) return;
     el.adminUserContributedWords.innerHTML = '';
 
-    const words = state.customWords.filter(w => 
-      w.contributedByUserId === targetUser.id || 
+    const words = state.customWords.filter(w =>
+      w.contributedByUserId === targetUser.id ||
       w.contributedBy === targetUser.name
     );
 
-    if (el.adminUserWordsCount) el.adminUserWordsCount.textContent = words.length;
+    if (el.adminUserWordsCount) el.adminUserWordsCount.textContent = String(words.length);
 
     if (words.length === 0) {
       el.adminUserContributedWords.innerHTML = '<p class="empty-list-notice">Thành viên này chưa đóng góp từ nào.</p>';
@@ -1778,30 +1883,17 @@
         </button>
       `;
 
-      row.querySelector('.btn-del-contrib-word')?.addEventListener('click', () => {
+      row.querySelector('.btn-del-contrib-word')?.addEventListener('click', async () => {
         if (confirm(`Admin xác nhận xóa từ "${w.tiengViet}" của thành viên ${targetUser.name}?`)) {
-          // Xóa từ khỏi kho từ điển
-          state.customWords = state.customWords.filter(item => item.id !== w.id);
-          saveCustomWords();
-          mergeDictionaries();
-
-          // Giảm số từ và điểm của user
-          targetUser.wordsAdded = Math.max(0, (Number(targetUser.wordsAdded) || 1) - 1);
-          targetUser.pointsMonth = Math.max(0, (Number(targetUser.pointsMonth) || 1) - 1);
-          targetUser.pointsAll = Math.max(0, (Number(targetUser.pointsAll) || 1) - 1);
-
-          if (el.inputEditPointsMonth) el.inputEditPointsMonth.value = targetUser.pointsMonth;
-          if (el.inputEditPointsAll) el.inputEditPointsAll.value = targetUser.pointsAll;
-
-          const uIdx = state.users.findIndex(u => u.id === targetUser.id);
-          if (uIdx !== -1) {
-            state.users[uIdx] = targetUser;
-            saveUsers();
+          try {
+            await deleteWordInCloud(w.id, targetUser);
+            if (el.inputEditPointsMonth) el.inputEditPointsMonth.value = String(Math.max(0, (Number(targetUser.pointsMonth) || 1) - 1));
+            if (el.inputEditPointsAll) el.inputEditPointsAll.value = String(Math.max(0, (Number(targetUser.pointsAll) || 1) - 1));
+            showToast(`Đã xóa từ "${w.tiengViet}" và giảm 1 điểm cống hiến cho ${targetUser.name}.`);
+          } catch (err) {
+            console.error(err);
+            showToast('Không thể xóa từ vựng.', true);
           }
-
-          renderAdminUserContributedWords(targetUser);
-          renderLeaderboard();
-          showToast(`Đã xóa từ "${w.tiengViet}" và giảm 1 điểm cống hiến cho ${targetUser.name}.`);
         }
       });
 
@@ -1809,7 +1901,7 @@
     });
   }
 
-  function handleAdminSaveUser(e) {
+  async function handleAdminSaveUser(e) {
     e.preventDefault();
 
     const userId = state.activeEditingUserId;
@@ -1818,30 +1910,127 @@
     const user = state.users.find(u => u.id === userId);
     if (!user) return;
 
-    const newPointsMonth = Math.max(0, parseInt(el.inputEditPointsMonth?.value) || 0);
-    const newPointsAll = Math.max(0, parseInt(el.inputEditPointsAll?.value) || 0);
-    const newRole = el.selectEditRole?.value || 'user';
+    const newPointsMonth = Math.max(0, parseInt(el.inputEditPointsMonth?.value, 10) || 0);
+    const newPointsAll = Math.max(0, parseInt(el.inputEditPointsAll?.value, 10) || 0);
+    const newRole = el.selectEditRole?.value === 'admin' ? 'admin' : 'user';
+    const customBadges = state.tempEditBadges
+      .filter(b => !b.isAuto)
+      .map(b => ({
+        icon: b.icon,
+        label: b.label,
+        color: b.color,
+        ...(b.imageUrl ? { imageUrl: b.imageUrl } : {})
+      }));
 
-    user.pointsMonth = newPointsMonth;
-    user.pointsAll = newPointsAll;
-    user.role = newRole;
-    user.badges = [...state.tempEditBadges];
-
-    if (state.currentUser && state.currentUser.id === user.id) {
-      state.currentUser = user;
+    try {
+      await adminUpdateUserInCloud(userId, {
+        pointsMonth: newPointsMonth,
+        pointsAll: newPointsAll,
+        role: newRole,
+        badges: customBadges,
+        suppressedAutoBadges: [...state.tempSuppressedAuto]
+      });
+      closeAdminEditUserModal();
+      showToast(`Đã cập nhật điểm & danh hiệu cho ${user.name}!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể lưu thay đổi lên Firebase.', true);
     }
+  }
 
-    saveUsers();
-    closeAdminEditUserModal();
-    updateAuthUI();
-    renderThreadsFeed();
-    renderLeaderboard();
-
-    if (state.activeViewingUserId === user.id) {
-      openUserProfileModal(user.id);
+  // ==========================================================================
+  // PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, FONT, COLOR)
+  // ==========================================================================
+  function renderCustPreview() {
+    if (el.custPreviewAvatar) {
+      el.custPreviewAvatar.innerHTML = renderUserAvatarHtml({
+        name: state.custDraft.name || 'Thành viên',
+        avatarUrl: state.custDraft.avatarUrl
+      }, 56);
     }
+    if (el.custPreviewName) {
+      el.custPreviewName.textContent = state.custDraft.name || 'Tên người dùng';
+      el.custPreviewName.className = `cust-preview-name ${getStyledNameClasses(state.custDraft)}`;
+    }
+  }
 
-    showToast(`Đã cập nhật điểm & huy hiệu cho ${user.name}!`);
+  function renderCustFontPicker() {
+    if (!el.custFontPicker) return;
+    el.custFontPicker.innerHTML = '';
+    NAME_FONTS.forEach(f => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cust-font-chip uname-font-${f.key} ${state.custDraft.nameFont === f.key ? 'active' : ''}`;
+      btn.textContent = f.label;
+      btn.addEventListener('click', () => {
+        state.custDraft.nameFont = f.key;
+        renderCustFontPicker();
+        renderCustPreview();
+      });
+      el.custFontPicker.appendChild(btn);
+    });
+  }
+
+  function renderCustColorPicker() {
+    if (!el.custColorPicker) return;
+    el.custColorPicker.innerHTML = '';
+    NAME_COLORS.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cust-color-swatch ${state.custDraft.nameColor === c.key ? 'active' : ''}`;
+      btn.innerHTML = `
+        <span class="swatch-dot" style="background: ${c.swatch};"></span>
+        <span>${escapeHTML(c.label)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        state.custDraft.nameColor = c.key;
+        renderCustColorPicker();
+        renderCustPreview();
+      });
+      el.custColorPicker.appendChild(btn);
+    });
+  }
+
+  function openProfileCustomizeModal() {
+    if (!state.currentUser) return;
+    state.custDraft = {
+      name: state.currentUser.name || '',
+      avatarUrl: sanitizeDataImageUrl(state.currentUser.avatarUrl, 200000),
+      nameFont: sanitizeNameFont(state.currentUser.nameFont),
+      nameColor: sanitizeNameColor(state.currentUser.nameColor)
+    };
+    if (el.inputCustDisplayName) el.inputCustDisplayName.value = state.custDraft.name;
+    renderCustFontPicker();
+    renderCustColorPicker();
+    renderCustPreview();
+    el.profileCustomizeModal?.classList.remove('hidden');
+  }
+
+  function closeProfileCustomizeModal() {
+    el.profileCustomizeModal?.classList.add('hidden');
+  }
+
+  async function handleSaveProfileCustomize(e) {
+    e.preventDefault();
+    if (!state.currentUser) return;
+    const cleanName = (el.inputCustDisplayName?.value || '').trim();
+    if (!cleanName) {
+      showToast('Vui lòng nhập tên hiển thị.', true);
+      return;
+    }
+    try {
+      await updateOwnProfileInCloud(state.currentUser.id, {
+        name: cleanName,
+        avatarUrl: state.custDraft.avatarUrl,
+        nameFont: state.custDraft.nameFont,
+        nameColor: state.custDraft.nameColor
+      });
+      closeProfileCustomizeModal();
+      showToast('Đã lưu tùy chỉnh hồ sơ lên Firebase!');
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : 'Không thể lưu hồ sơ.', true);
+    }
   }
 
   function initUserProfileAndAdminEdit() {
@@ -1858,17 +2047,99 @@
       }
     });
 
+    // Profile customization modal listeners
+    el.btnOpenProfileCustomize?.addEventListener('click', openProfileCustomizeModal);
+    el.btnCloseCustModal?.addEventListener('click', closeProfileCustomizeModal);
+    el.btnCancelCust?.addEventListener('click', closeProfileCustomizeModal);
+    el.profileCustomizeModal?.addEventListener('click', (e) => {
+      if (e.target === el.profileCustomizeModal) closeProfileCustomizeModal();
+    });
+    el.inputCustDisplayName?.addEventListener('input', (e) => {
+      state.custDraft.name = e.target.value;
+      renderCustPreview();
+    });
+    el.inputCustAvatarFile?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        state.custDraft.avatarUrl = await compressImageFileToDataUrl(file, 160, 0.8);
+        renderCustPreview();
+        showToast('Đã chọn ảnh đại diện mới! Bấm "Lưu hồ sơ" để áp dụng.');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Không thể xử lý ảnh.', true);
+      } finally {
+        e.target.value = '';
+      }
+    });
+    el.btnCustResetAvatar?.addEventListener('click', () => {
+      state.custDraft.avatarUrl = '';
+      renderCustPreview();
+    });
+    el.formProfileCustomize?.addEventListener('submit', handleSaveProfileCustomize);
+
     // Admin user edit modal listeners
     el.btnCloseEditModal?.addEventListener('click', closeAdminEditUserModal);
     el.btnCancelUserEdit?.addEventListener('click', closeAdminEditUserModal);
     el.adminUserEditModal?.addEventListener('click', (e) => {
       if (e.target === el.adminUserEditModal) closeAdminEditUserModal();
     });
+    el.selectBadgeColor?.addEventListener('change', renderAdminEmblemPicker);
+    el.selectPresetBadge?.addEventListener('change', (e) => {
+      const opt = e.target.selectedOptions?.[0];
+      if (!opt || !opt.value) return;
+      if (opt.dataset.icon) state.selectedEmblemKey = opt.dataset.icon;
+      if (opt.dataset.color && el.selectBadgeColor) el.selectBadgeColor.value = opt.dataset.color;
+      state.mainUserBadgeImageUrl = opt.dataset.imageUrl || '';
+      renderMainBadgeImagePreview();
+      renderAdminEmblemPicker();
+    });
+    el.mainEditBadgeImageFile?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        state.mainUserBadgeImageUrl = await compressImageFileToDataUrl(file, 64, 0.85);
+        renderMainBadgeImagePreview();
+        renderAdminEmblemPicker();
+        showToast('Đã tải ảnh cho danh hiệu!');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Không thể xử lý ảnh.', true);
+      } finally {
+        e.target.value = '';
+      }
+    });
+    el.btnClearMainBadgeImg?.addEventListener('click', () => {
+      state.mainUserBadgeImageUrl = '';
+      renderMainBadgeImagePreview();
+      renderAdminEmblemPicker();
+    });
+    el.btnCancelMainBadgeEdit?.addEventListener('click', resetMainBadgeChipEditor);
     el.btnAddBadgeToUser?.addEventListener('click', handleAddBadgeToUser);
     el.formAdminEditUser?.addEventListener('submit', handleAdminSaveUser);
 
-    // Global click delegation for [data-user-id]
+    // Stepper buttons (-5, -1, +1, +5) for Leaderboard points
+    el.formAdminEditUser?.querySelectorAll('.btn-score-step').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-target');
+        const delta = parseInt(btn.getAttribute('data-delta'), 10) || 0;
+        const input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+        const current = Math.max(0, parseInt(input.value, 10) || 0);
+        input.value = String(Math.max(0, current + delta));
+      });
+    });
+
+    // Global click delegation for [data-user-id] and [data-badge-title]
     document.addEventListener('click', (e) => {
+      const badgeEl = e.target.closest('.badge-symbol-only[data-badge-title]');
+      if (badgeEl) {
+        const title = badgeEl.getAttribute('data-badge-title');
+        if (title) {
+          e.stopPropagation();
+          showToast(`Danh hiệu: ${title}`);
+          return;
+        }
+      }
+
       const trigger = e.target.closest('[data-user-id]');
       if (trigger) {
         if (e.target.closest('button:not([data-user-id]), a')) return;
@@ -1889,15 +2160,32 @@
     el.btnCloseUserModal?.addEventListener('click', () => {
       if (el.adminUserModal) el.adminUserModal.classList.add('hidden');
     });
+    el.adminUserModal?.addEventListener('click', (e) => {
+      if (e.target === el.adminUserModal) el.adminUserModal.classList.add('hidden');
+    });
+
+    // Reset monthly leaderboard points
+    el.btnAdminResetMonth?.addEventListener('click', async () => {
+      if (!state.currentUser || state.currentUser.role !== 'admin') return;
+      if (confirm('Đặt lại điểm tháng của toàn bộ thành viên về 0? (Điểm vĩnh viễn được giữ nguyên)')) {
+        try {
+          await adminResetMonthlyPointsInCloud(state.users);
+          if (el.adminUserModal && !el.adminUserModal.classList.contains('hidden')) {
+            openUserManagerModal();
+          }
+          showToast('Đã đặt lại điểm tháng của toàn bộ bảng xếp hạng về 0.');
+        } catch (err) {
+          console.error(err);
+          showToast('Không thể đặt lại điểm tháng.', true);
+        }
+      }
+    });
 
     // Export JSON Backup
     el.btnExportBackupJson?.addEventListener('click', exportBackupJSON);
 
     // Import JSON Backup
     el.inputImportBackupFile?.addEventListener('change', handleImportBackupJSON);
-
-    // Secret claim admin
-    el.btnSubmitAdminClaim?.addEventListener('click', handleClaimAdmin);
   }
 
   function openUserManagerModal() {
@@ -1909,25 +2197,27 @@
     if (!el.adminUserListContainer) return;
     el.adminUserListContainer.innerHTML = '';
 
-    state.users.forEach(user => {
+    const isMonthly = state.activeLbPeriod === 'month';
+    const scoreKey = isMonthly ? 'pointsMonth' : 'pointsAll';
+    const sortedUsers = [...state.users].sort((a, b) => (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0));
+
+    sortedUsers.forEach((user, idx) => {
       const row = document.createElement('div');
       row.className = 'user-item-row';
       const isSelf = user.id === state.currentUser.id;
-      const crown = user.role === 'admin' ? `
-        <span class="crown-badge-gold-sm">
-          ${getCrownSvg(11)}
-          <span>Admin</span>
-        </span>` : '<span class="role-tag">Thành viên</span>';
+      const crown = user.role === 'admin'
+        ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm')
+        : '<span class="role-tag">Thành viên</span>';
 
       row.innerHTML = `
         <div class="user-meta-left" data-user-id="${user.id}" title="Xem hồ sơ" style="cursor: pointer;">
-          <div class="user-row-name">${escapeHTML(user.name)} ${crown}</div>
-          <span class="user-row-contact">${escapeHTML(user.account || user.phone || '')}</span>
+          <div class="user-row-name">#${idx + 1} <span class="${getStyledNameClasses(user)}">${escapeHTML(user.name)}</span> ${crown}</div>
           <span class="user-row-stats">Điểm tháng: ${user.pointsMonth || 0} · Vĩnh viễn: ${user.pointsAll || 0} · ${user.wordsAdded || 0} từ</span>
         </div>
         <div class="user-row-actions">
-          <button class="btn-user-action-sm edit" data-action="edit-user" title="Sửa điểm, huy hiệu & từ">
-            ✏️ Sửa điểm
+          <button class="btn-user-action-sm edit" data-action="edit-user" title="Sửa điểm, danh hiệu & từ">
+            ${getPencilSvg(12)}
+            <span>Sửa BXH</span>
           </button>
           ${!isSelf ? `
             <button class="btn-user-action-sm ${user.role === 'admin' ? '' : 'promote'}" data-action="toggle-admin">
@@ -1946,23 +2236,34 @@
       });
 
       if (!isSelf) {
-        row.querySelector('[data-action="toggle-admin"]')?.addEventListener('click', () => {
-          user.role = user.role === 'admin' ? 'user' : 'admin';
-          saveUsers();
-          openUserManagerModal();
-          updateAuthUI();
-          renderThreadsFeed();
-          renderLeaderboard();
-          showToast(`Đã cập nhật quyền của ${user.name}`);
+        row.querySelector('[data-action="toggle-admin"]')?.addEventListener('click', async () => {
+          const nextRole = user.role === 'admin' ? 'user' : 'admin';
+          try {
+            await adminUpdateUserInCloud(user.id, {
+              pointsMonth: user.pointsMonth || 0,
+              pointsAll: user.pointsAll || 0,
+              role: nextRole,
+              badges: (user.badges || []).filter(b => !b.isAuto),
+              suppressedAutoBadges: user.suppressedAutoBadges || []
+            });
+            showToast(`Đã cập nhật quyền của ${user.name}`);
+            openUserManagerModal();
+          } catch (err) {
+            console.error(err);
+            showToast('Không thể cập nhật quyền.', true);
+          }
         });
 
-        row.querySelector('[data-action="delete-user"]')?.addEventListener('click', () => {
+        row.querySelector('[data-action="delete-user"]')?.addEventListener('click', async () => {
           if (confirm(`Xác nhận xóa tài khoản "${user.name}"?`)) {
-            state.users = state.users.filter(u => u.id !== user.id);
-            saveUsers();
-            openUserManagerModal();
-            renderLeaderboard();
-            showToast(`Đã xóa tài khoản "${user.name}".`);
+            try {
+              await adminDeleteUserInCloud(user.id);
+              showToast(`Đã xóa tài khoản "${user.name}".`);
+              openUserManagerModal();
+            } catch (err) {
+              console.error(err);
+              showToast('Không thể xóa tài khoản.', true);
+            }
           }
         });
       }
@@ -1973,131 +2274,60 @@
     if (el.adminUserModal) el.adminUserModal.classList.remove('hidden');
   }
 
-  // Sao lưu toàn bộ dữ liệu ra file JSON
+  // Sao lưu toàn bộ dữ liệu Cloud ra file JSON
   function exportBackupJSON() {
     const backupData = {
       appName: 'JraiFast',
-      version: '2.1.0',
+      version: '3.0.0',
       exportDate: new Date().toISOString(),
       users: state.users,
       threads: state.threads,
       customWords: state.customWords
     };
 
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData, null, 2));
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const dlAnchorElem = document.createElement('a');
-    dlAnchorElem.setAttribute('href', dataStr);
+    dlAnchorElem.setAttribute('href', url);
     dlAnchorElem.setAttribute('download', `jraifast_backup_${Date.now()}.json`);
     dlAnchorElem.click();
-    showToast('Đã tải xuống file sao lưu JSON an toàn!');
+    URL.revokeObjectURL(url);
+    showToast('Đã tải xuống file sao lưu JSON từ Firebase!');
   }
 
-  // Khôi phục dữ liệu từ file JSON
+  // Khôi phục dữ liệu từ file JSON lên Firebase
   function handleImportBackupJSON(e) {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = function (event) {
+    reader.onload = async function (event) {
       try {
         const imported = JSON.parse(event.target.result);
-        if (Array.isArray(imported.users)) {
-          state.users = imported.users;
-          saveUsers();
-        }
-        if (Array.isArray(imported.threads)) {
-          state.threads = imported.threads;
-          saveThreads();
-        }
-        if (Array.isArray(imported.customWords)) {
-          state.customWords = imported.customWords;
-          saveCustomWords();
-          mergeDictionaries();
-        }
-
-        updateAuthUI();
-        renderThreadsFeed();
-        renderLeaderboard();
-        showToast('Khôi phục toàn bộ dữ liệu thành công!');
+        const res = await migrateLegacyDataToCloud({
+          users: Array.isArray(imported.users) ? imported.users : [],
+          threads: Array.isArray(imported.threads) ? imported.threads : [],
+          customWords: Array.isArray(imported.customWords) ? imported.customWords : []
+        });
+        showToast(`Đã nạp lên Firebase: ${res.usersCount} thành viên, ${res.wordsCount} từ, ${res.threadsCount} bài!`);
       } catch (err) {
         console.error('Lỗi nhập backup:', err);
-        showToast('File JSON không hợp lệ hoặc bị lỗi định dạng!', true);
+        showToast('File JSON không hợp lệ hoặc bị lỗi khi đồng bộ!', true);
+      } finally {
+        e.target.value = '';
       }
     };
     reader.readAsText(file);
   }
 
   // ==========================================================================
-  // DATA LOADING & PERSISTENCE
+  // DATA LOADING & FIREBASE CUSTOM WORDS SUBSCRIPTION
   // ==========================================================================
   function loadCustomWords() {
-    try {
-      const stored = localStorage.getItem('user_custom_words');
-      if (stored) {
-        state.customWords = JSON.parse(stored);
-        // Backfill contributedByUserId if missing
-        state.customWords.forEach(w => {
-          if (!w.contributedByUserId) {
-            const author = state.users.find(u => u.name === w.contributedBy);
-            if (author) w.contributedByUserId = author.id;
-          }
-        });
-      } else {
-        state.customWords = [
-          {
-            id: 1710000001,
-            tiengViet: 'Hoa dã quỳ',
-            tiengJrai: 'Bha bơlan',
-            loaiTu: 'Thực vật',
-            viDuViet: 'Mùa hoa dã quỳ nở vàng rực Tây Nguyên.',
-            viDuJrai: 'Kơyan bha bơlan pơtơm blei kơpal Jrai.',
-            amThanhViet: '',
-            amThanhJrai: 'bha bolan',
-            isUserAdded: true,
-            contributedBy: 'Nay Y Ksor',
-            contributedByUserId: 'usr_nay_y_ksor'
-          },
-          {
-            id: 1710000002,
-            tiengViet: 'Cơm lam',
-            tiengJrai: 'Tơbei dâng',
-            loaiTu: 'Ẩm thực',
-            viDuViet: 'Món cơm lam nướng ống tre thơm lừng.',
-            viDuJrai: 'Pơnang tơbei dâng chơ-uh sang mơmơih.',
-            amThanhViet: '',
-            amThanhJrai: 'tobei dang',
-            isUserAdded: true,
-            contributedBy: "Rơ Mah H'Lan",
-            contributedByUserId: 'usr_romah_hlan'
-          },
-          {
-            id: 1710000003,
-            tiengViet: "Đàn T'rưng",
-            tiengJrai: "T'rưng",
-            loaiTu: 'Nhạc cụ',
-            viDuViet: "Âm thanh đàn T'rưng rộn ràng buôn làng.",
-            viDuJrai: "Rơgơi tơ-ring t'rưng buôn plơi.",
-            amThanhViet: '',
-            amThanhJrai: 'trung',
-            isUserAdded: true,
-            contributedBy: 'Siu Blang',
-            contributedByUserId: 'usr_siu_blang'
-          }
-        ];
-        saveCustomWords();
-      }
-    } catch (e) {
-      console.error('Lỗi khi đọc LocalStorage:', e);
-      state.customWords = [];
-    }
-  }
-
-  function saveCustomWords() {
-    try {
-      localStorage.setItem('user_custom_words', JSON.stringify(state.customWords));
-    } catch (e) {
-      console.error('Lỗi khi lưu LocalStorage:', e);
-    }
+    subscribeCustomWords(words => {
+      state.customWords = words;
+      mergeDictionaries();
+    });
   }
 
   function mergeDictionaries() {
@@ -2255,6 +2485,20 @@
 
   const debouncedSearch = debounce(performSearch, 180);
 
+  function updateFavButtonState() {
+    if (!el.btnFavTarget) return;
+    const word = state.currentMatchedWord;
+    if (!word || !state.currentUser) {
+      el.btnFavTarget.classList.remove('fav-active');
+      el.btnFavTarget.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    const cleanId = sanitizeId(String(word.id || word.tiengViet), 'fav');
+    const isFav = state.favoriteWordIds.includes(cleanId);
+    el.btnFavTarget.classList.toggle('fav-active', isFav);
+    el.btnFavTarget.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+  }
+
   function displayDetailedResult(wordObj) {
     state.currentMatchedWord = wordObj;
     el.resultPlaceholder?.classList.add('hidden');
@@ -2277,10 +2521,13 @@
     } else {
       el.resultExampleBox?.classList.add('hidden');
     }
+
+    updateFavButtonState();
   }
 
   function displayNotFound(query) {
     state.currentMatchedWord = null;
+    updateFavButtonState();
     el.resultPlaceholder?.classList.add('hidden');
     el.detailedResultCard?.classList.remove('hidden');
 
@@ -2451,7 +2698,7 @@
 
   const debouncedBrowse = debounce(renderBrowseList, 200);
 
-  // Quiz assessment logic
+  // 2-Phase 10-word recall practice logic
   function shuffleArray(arr) {
     const array = [...arr];
     for (let i = array.length - 1; i > 0; i--) {
@@ -2461,173 +2708,250 @@
     return array;
   }
 
-  function startQuiz() {
-    if (state.dictionary.length < 4) {
-      showToast('Cần ít nhất 4 từ vựng trong từ điển để thực hiện bài test.');
+  function showQuizScreen(screenName) {
+    el.quizIntroScreen?.classList.toggle('active', screenName === 'intro');
+    el.quizStudyScreen?.classList.toggle('active', screenName === 'study');
+    el.quizTestScreen?.classList.toggle('active', screenName === 'test');
+    el.quizResultScreen?.classList.toggle('active', screenName === 'result');
+  }
+
+  function startStudyQuiz() {
+    if (state.dictionary.length === 0) {
+      showToast('Kho từ vựng đang trống, vui lòng chờ đồng bộ dữ liệu.');
       return;
     }
 
-    const modeInput = document.querySelector('input[name="quiz-mode"]:checked');
-    state.quiz.mode = modeInput ? modeInput.value : 'vi-to-jrai';
-    state.quiz.currentIndex = 0;
-    state.quiz.score = 0;
-    state.quiz.isAnswered = false;
+    const picked = shuffleArray(state.dictionary).slice(0, Math.min(10, state.dictionary.length));
+    state.quiz.studyWords = picked;
+    state.quiz.testItems = [];
+    state.quiz.userAnswers = {};
 
-    const shuffled = shuffleArray(state.dictionary);
-    const selected10 = shuffled.slice(0, Math.min(10, shuffled.length));
+    renderStudyWordList();
+    showQuizScreen('study');
+  }
 
-    state.quiz.questions = selected10.map(correctWord => {
-      const isViToJrai = state.quiz.mode === 'vi-to-jrai';
-      const questionWord = isViToJrai ? correctWord.tiengViet : correctWord.tiengJrai;
-      const correctAnswer = isViToJrai ? correctWord.tiengJrai : correctWord.tiengViet;
+  function renderStudyWordList() {
+    if (!el.quizStudyList) return;
+    el.quizStudyList.innerHTML = '';
 
-      const otherWords = state.dictionary.filter(w => w.id !== correctWord.id);
-      const wrongShuffled = shuffleArray(otherWords).slice(0, 3);
-      const wrongAnswers = wrongShuffled.map(w => isViToJrai ? w.tiengJrai : w.tiengViet);
+    state.quiz.studyWords.forEach((word, index) => {
+      const card = document.createElement('div');
+      card.className = 'quiz-study-card';
+      const numStr = String(index + 1).padStart(2, '0');
 
-      const allAnswers = shuffleArray([correctAnswer, ...wrongAnswers]);
+      card.innerHTML = `
+        <div class="quiz-card-head">
+          <div class="quiz-card-num-group">
+            <span class="quiz-num-badge">#${numStr}</span>
+            <span class="quiz-pos-label">${escapeHTML(word.loaiTu || 'Từ vựng')}</span>
+          </div>
+          <button type="button" class="inline-audio-btn btn-study-speak" aria-label="Phát âm" title="Nghe phát âm">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+          </button>
+        </div>
+        <div class="quiz-study-pair">
+          <div class="quiz-pair-box">
+            <span class="quiz-pair-lang">Tiếng Việt</span>
+            <span class="quiz-pair-word">${escapeHTML(word.tiengViet)}</span>
+          </div>
+          <div class="quiz-pair-box">
+            <span class="quiz-pair-lang">Tiếng Jrai</span>
+            <span class="quiz-pair-word is-jrai">${escapeHTML(word.tiengJrai)}</span>
+          </div>
+        </div>
+      `;
 
+      const speakBtn = card.querySelector('.btn-study-speak');
+      speakBtn?.addEventListener('click', () => {
+        pronounce(word.tiengJrai, word.amThanhJrai, 'vi-VN', speakBtn);
+      });
+
+      el.quizStudyList.appendChild(card);
+    });
+  }
+
+  function startRecallTest() {
+    if (!state.quiz.studyWords || state.quiz.studyWords.length === 0) {
+      startStudyQuiz();
+      return;
+    }
+
+    // Xáo trộn thứ tự khi kiểm tra & ẩn ngẫu nhiên nghĩa Tiếng Việt hoặc Tiếng Jrai cho từng từ
+    const shuffledForTest = shuffleArray(state.quiz.studyWords);
+    state.quiz.testItems = shuffledForTest.map((word, idx) => {
+      const hideSide = Math.random() < 0.5 ? 'vi' : 'jrai';
       return {
-        wordObj: correctWord,
-        questionWord,
-        correctAnswer,
-        options: allAnswers
+        index: idx,
+        word,
+        hideSide,
+        givenLangLabel: hideSide === 'vi' ? 'Tiếng Jrai' : 'Tiếng Việt',
+        givenWord: hideSide === 'vi' ? word.tiengJrai : word.tiengViet,
+        expectedLangLabel: hideSide === 'vi' ? 'Nghĩa Tiếng Việt' : 'Từ Tiếng Jrai',
+        expectedWord: hideSide === 'vi' ? word.tiengViet : word.tiengJrai
       };
     });
+    state.quiz.userAnswers = {};
 
-    el.quizIntroScreen?.classList.remove('active');
-    el.quizResultScreen?.classList.remove('active');
-    el.quizPlayScreen?.classList.add('active');
-
-    renderQuizQuestion();
+    renderRecallTestList();
+    updateRecallFilledCounter();
+    showQuizScreen('test');
   }
 
-  function renderQuizQuestion() {
-    const q = state.quiz.questions[state.quiz.currentIndex];
-    if (!q) return;
-
-    state.quiz.isAnswered = false;
-
-    if (el.quizQuestionCounter) {
-      el.quizQuestionCounter.textContent = `Câu ${state.quiz.currentIndex + 1} / ${state.quiz.questions.length}`;
-    }
-    if (el.quizCurrentScore) {
-      el.quizCurrentScore.textContent = `Điểm: ${state.quiz.score}`;
-    }
-    if (el.quizProgressBar) {
-      const progressPercent = ((state.quiz.currentIndex) / state.quiz.questions.length) * 100;
-      el.quizProgressBar.style.width = `${progressPercent}%`;
-    }
-    if (el.quizTargetWord) {
-      el.quizTargetWord.textContent = q.questionWord;
-    }
-    if (el.quizWordType) {
-      el.quizWordType.textContent = q.wordObj.loaiTu || 'Từ vựng';
-    }
-
-    el.quizFeedbackBox?.classList.add('hidden');
-
-    if (el.quizOptionsContainer) {
-      el.quizOptionsContainer.innerHTML = '';
-      q.options.forEach((optText, idx) => {
-        const btn = document.createElement('button');
-        btn.className = 'option-item-btn';
-        btn.textContent = `${String.fromCharCode(65 + idx)}. ${optText}`;
-        btn.addEventListener('click', () => handleQuizAnswer(optText, btn, q.correctAnswer));
-        el.quizOptionsContainer.appendChild(btn);
-      });
-    }
+  function updateRecallFilledCounter() {
+    if (!el.quizFilledCounter) return;
+    const total = state.quiz.testItems.length;
+    const filled = state.quiz.testItems.filter(item => {
+      const val = state.quiz.userAnswers[item.index] || '';
+      return val.trim().length > 0;
+    }).length;
+    el.quizFilledCounter.textContent = `${filled} / ${total} đã điền`;
   }
 
-  function handleQuizAnswer(selectedOption, clickedBtn, correctAnswer) {
-    if (state.quiz.isAnswered) return;
-    state.quiz.isAnswered = true;
+  function renderRecallTestList() {
+    if (!el.quizTestList) return;
+    el.quizTestList.innerHTML = '';
 
-    const allOptionBtns = el.quizOptionsContainer?.querySelectorAll('.option-item-btn');
-    const isCorrect = selectedOption === correctAnswer;
+    state.quiz.testItems.forEach((item, idx) => {
+      const card = document.createElement('div');
+      card.className = 'quiz-test-card';
+      const numStr = String(idx + 1).padStart(2, '0');
 
-    if (isCorrect) {
-      state.quiz.score += 1;
-      clickedBtn.classList.add('correct');
-      if (el.quizFeedbackText) {
-        el.quizFeedbackText.className = 'feedback-message correct';
-        el.quizFeedbackText.textContent = 'Chính xác';
-      }
-    } else {
-      clickedBtn.classList.add('wrong');
-      allOptionBtns?.forEach(btn => {
-        if (btn.textContent.includes(correctAnswer)) {
-          btn.classList.add('correct');
-        }
+      card.innerHTML = `
+        <div class="quiz-card-head">
+          <div class="quiz-card-num-group">
+            <span class="quiz-num-badge">#${numStr}</span>
+            <span class="quiz-pos-label">${escapeHTML(item.word.loaiTu || 'Từ vựng')}</span>
+          </div>
+          <button type="button" class="inline-audio-btn btn-test-speak" aria-label="Phát âm từ gợi ý" title="Nghe phát âm">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="quiz-test-prompt-row">
+          <div class="quiz-test-given">
+            <span class="quiz-pair-lang">${item.givenLangLabel}</span>
+            <span class="quiz-pair-word ${item.hideSide === 'vi' ? 'is-jrai' : ''}">${escapeHTML(item.givenWord)}</span>
+          </div>
+        </div>
+
+        <div class="quiz-input-wrap">
+          <label class="quiz-input-label" for="quiz-recall-input-${idx}">Điền ${item.expectedLangLabel} còn thiếu:</label>
+          <input
+            type="text"
+            id="quiz-recall-input-${idx}"
+            class="quiz-answer-input"
+            placeholder="Nhập ${item.expectedLangLabel.toLowerCase()}..."
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+        </div>
+      `;
+
+      const speakBtn = card.querySelector('.btn-test-speak');
+      speakBtn?.addEventListener('click', () => {
+        pronounce(item.givenWord, item.hideSide === 'vi' ? item.word.amThanhJrai : '', 'vi-VN', speakBtn);
       });
-      if (el.quizFeedbackText) {
-        el.quizFeedbackText.className = 'feedback-message wrong';
-        el.quizFeedbackText.textContent = `Đáp án đúng: "${correctAnswer}"`;
+
+      const inputEl = card.querySelector('.quiz-answer-input');
+      inputEl?.addEventListener('input', (e) => {
+        state.quiz.userAnswers[item.index] = e.target.value;
+        updateRecallFilledCounter();
+      });
+
+      el.quizTestList.appendChild(card);
+    });
+  }
+
+  function normalizeQuizAnswer(str) {
+    if (!str) return '';
+    return str
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+      .normalize('NFC');
+  }
+
+  function submitRecallTest() {
+    const items = state.quiz.testItems;
+    if (!items || items.length === 0) return;
+
+    let score = 0;
+    if (el.quizResultBreakdown) el.quizResultBreakdown.innerHTML = '';
+
+    items.forEach((item, idx) => {
+      const rawUserAnswer = (state.quiz.userAnswers[item.index] || '').trim();
+      const normUser = normalizeQuizAnswer(rawUserAnswer);
+      const normExpected = normalizeQuizAnswer(item.expectedWord);
+      const isCorrect = normUser.length > 0 && normUser === normExpected;
+      if (isCorrect) score += 1;
+
+      if (el.quizResultBreakdown) {
+        const resCard = document.createElement('div');
+        resCard.className = `quiz-result-item ${isCorrect ? 'is-correct' : 'is-wrong'}`;
+        const numStr = String(idx + 1).padStart(2, '0');
+        resCard.innerHTML = `
+          <div class="quiz-res-top">
+            <span class="quiz-res-prompt">#${numStr} · ${escapeHTML(item.givenWord)} (${item.givenLangLabel})</span>
+            <span class="quiz-res-status">${isCorrect ? 'Đúng' : 'Sai'}</span>
+          </div>
+          <div class="quiz-res-detail">
+            <span>Bạn điền: <strong>${rawUserAnswer ? escapeHTML(rawUserAnswer) : '(Bỏ trống)'}</strong></span>
+            ${!isCorrect ? `<span>Đáp án đúng (${item.expectedLangLabel}): <strong>${escapeHTML(item.expectedWord)}</strong></span>` : ''}
+          </div>
+        `;
+        el.quizResultBreakdown.appendChild(resCard);
       }
-    }
-
-    if (el.quizCurrentScore) {
-      el.quizCurrentScore.textContent = `Điểm: ${state.quiz.score}`;
-    }
-
-    allOptionBtns?.forEach(btn => {
-      btn.disabled = true;
     });
 
-    el.quizFeedbackBox?.classList.remove('hidden');
-
-    if (el.btnQuizNext) {
-      if (state.quiz.currentIndex === state.quiz.questions.length - 1) {
-        el.btnQuizNext.textContent = 'Xem Kết Quả';
-      } else {
-        el.btnQuizNext.textContent = 'Tiếp Tục';
-      }
-    }
-  }
-
-  function nextQuizQuestion() {
-    state.quiz.currentIndex += 1;
-    if (state.quiz.currentIndex >= state.quiz.questions.length) {
-      finishQuiz();
-    } else {
-      renderQuizQuestion();
-    }
-  }
-
-  function finishQuiz() {
-    el.quizPlayScreen?.classList.remove('active');
-    el.quizResultScreen?.classList.add('active');
-
-    const total = state.quiz.questions.length;
-    const score = state.quiz.score;
-
+    const total = items.length;
     if (el.quizFinalScore) el.quizFinalScore.textContent = `${score} / ${total}`;
 
     let rating = 'Hoàn thành';
-    let message = 'Bạn đã hoàn tất bài kiểm tra ghi nhớ.';
-    if (score === 10) {
-      rating = 'Xuất Sắc (10/10)';
-      message = 'Bạn đạt điểm tối đa.';
-    } else if (score >= 8) {
+    let message = 'Bạn đã hoàn tất bài kiểm tra 10 từ.';
+    if (score === total) {
+      rating = 'Xuất Sắc';
+      message = 'Bạn đã ghi nhớ chính xác tuyệt đối toàn bộ 10 từ!';
+    } else if (score >= Math.ceil(total * 0.8)) {
       rating = 'Rất Tốt';
-      message = 'Khả năng ghi nhớ từ vựng Jrai của bạn rất chuẩn xác.';
-    } else if (score >= 5) {
+      message = 'Khả năng ghi nhớ nghĩa Việt — Jrai của bạn rất vững.';
+    } else if (score >= Math.ceil(total * 0.5)) {
       rating = 'Đạt Yêu Cầu';
-      message = 'Bạn đã nắm được phần lớn từ vựng cơ bản.';
+      message = 'Bạn đã nhớ được phần lớn bộ từ, hãy làm lại để đạt điểm tối đa.';
     } else {
-      rating = 'Cần Cố Gắng';
-      message = 'Hãy tiếp tục tra cứu và làm lại để củng cố phản xạ.';
+      rating = 'Cần Luyện Thêm';
+      message = 'Hãy ôn lại 10 từ này rồi kiểm tra lại một lần nữa nhé.';
     }
 
     if (el.quizFinalRating) el.quizFinalRating.textContent = rating;
     if (el.quizFinalMessage) el.quizFinalMessage.textContent = message;
+
+    if (state.currentUser) {
+      recordQuizAttemptInCloud(state.currentUser.id, score, total).catch(err => {
+        console.warn('Không thể lưu lịch sử luyện tập:', err);
+      });
+    }
+
+    showQuizScreen('result');
   }
 
   // ==========================================================================
-  // ADD WORD (EARN +1 POINT FOR LEADERBOARD)
+  // ADD WORD (EARN +1 POINT FOR LEADERBOARD ON FIREBASE)
   // ==========================================================================
-  function handleAddWord(e) {
+  async function handleAddWord(e) {
     e.preventDefault();
+
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập Google để đóng góp từ mới & nhận +1 điểm!');
+      switchTab('tab-account');
+      return;
+    }
 
     const vi = cleanString(el.inputNewVi?.value);
     const jrai = cleanString(el.inputNewJrai?.value);
@@ -2641,71 +2965,52 @@
       return;
     }
 
-    const newWord = {
-      id: Date.now(),
-      tiengViet: vi,
-      tiengJrai: jrai,
-      loaiTu: type,
-      viDuViet: exVi,
-      viDuJrai: exJrai,
-      amThanhViet: '',
-      amThanhJrai: audioJrai,
-      isUserAdded: true,
-      contributedBy: state.currentUser ? state.currentUser.name : 'Vô danh',
-      contributedByUserId: state.currentUser ? state.currentUser.id : null
-    };
+    try {
+      await contributeWordToCloud(state.currentUser, {
+        tiengViet: vi,
+        tiengJrai: jrai,
+        loaiTu: type,
+        viDuViet: exVi,
+        viDuJrai: exJrai,
+        amThanhJrai: audioJrai
+      });
 
-    state.customWords.unshift(newWord);
-    saveCustomWords();
-    mergeDictionaries();
+      showToast(`+1 Điểm Bảng Vàng! Đã đồng bộ từ "${vi}".`);
+      el.formAddWord?.reset();
 
-    // +1 ĐIỂM CHO TÀI KHOẢN (NẾU ĐÃ ĐĂNG NHẬP)
-    if (state.currentUser) {
-      state.currentUser.pointsMonth = (Number(state.currentUser.pointsMonth) || 0) + 1;
-      state.currentUser.pointsAll = (Number(state.currentUser.pointsAll) || 0) + 1;
-      state.currentUser.wordsAdded = (Number(state.currentUser.wordsAdded) || 0) + 1;
-
-      const userIdx = state.users.findIndex(u => u.id === state.currentUser.id);
-      if (userIdx !== -1) {
-        state.users[userIdx] = state.currentUser;
-        saveUsers();
-      }
-
-      updateAuthUI();
-      renderLeaderboard();
-      showToast(`+1 Điểm Bảng Vàng! Đã lưu từ "${vi}".`);
-    } else {
-      showToast(`Đã lưu từ "${vi}". Đăng nhập để nhận +1 điểm cống hiến!`);
+      setTimeout(() => {
+        switchTab('tab-translate');
+        if (el.searchInput) {
+          state.direction = 'vi-jrai';
+          if (el.sourceLangLabel) el.sourceLangLabel.textContent = 'Tiếng Việt';
+          if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
+          el.searchInput.value = vi;
+          performSearch(vi);
+        }
+      }, 450);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể lưu từ mới lên Firebase.', true);
     }
-
-    el.formAddWord?.reset();
-
-    setTimeout(() => {
-      switchTab('tab-translate');
-      if (el.searchInput) {
-        state.direction = 'vi-jrai';
-        if (el.sourceLangLabel) el.sourceLangLabel.textContent = 'Tiếng Việt';
-        if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
-        el.searchInput.value = vi;
-        performSearch(vi);
-      }
-    }, 450);
   }
 
   function renderUserWordsList() {
     if (!el.userWordsList) return;
-    if (el.userWordsCount) el.userWordsCount.textContent = state.customWords.length;
+    const myWords = state.currentUser
+      ? state.customWords.filter(w => w.contributedByUserId === state.currentUser.id)
+      : state.customWords;
 
+    if (el.userWordsCount) el.userWordsCount.textContent = myWords.length;
     el.userWordsList.innerHTML = '';
 
-    if (state.customWords.length === 0) {
+    if (myWords.length === 0) {
       el.userWordsList.innerHTML = `
-        <p class="empty-list-notice">Chưa có từ nào được thêm thủ công.</p>
+        <p class="empty-list-notice">Bạn chưa đóng góp từ nào.</p>
       `;
       return;
     }
 
-    state.customWords.forEach(word => {
+    myWords.forEach(word => {
       const item = document.createElement('div');
       item.className = 'custom-word-row';
       item.innerHTML = `
@@ -2726,20 +3031,32 @@
     });
   }
 
-  function deleteUserWord(wordId) {
-    state.customWords = state.customWords.filter(w => w.id !== wordId);
-    saveCustomWords();
-    mergeDictionaries();
-    showToast('Đã xóa từ.');
+  async function deleteUserWord(wordId) {
+    if (!state.currentUser) return;
+    const isAdmin = state.currentUser.role === 'admin';
+    try {
+      await deleteWordInCloud(wordId, isAdmin ? state.currentUser : null);
+      showToast('Đã xóa từ khỏi từ điển.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể xóa từ này.', true);
+    }
   }
 
-  function clearAllUserWords() {
-    if (state.customWords.length === 0) return;
-    if (confirm('Xác nhận xóa toàn bộ từ bạn đã tự thêm?')) {
-      state.customWords = [];
-      saveCustomWords();
-      mergeDictionaries();
-      showToast('Đã xóa toàn bộ từ tự thêm.');
+  async function clearAllUserWords() {
+    if (!state.currentUser) return;
+    const myWords = state.customWords.filter(w => w.contributedByUserId === state.currentUser.id);
+    if (myWords.length === 0) return;
+    if (confirm('Xác nhận xóa toàn bộ từ bạn đã đóng góp?')) {
+      try {
+        for (const w of myWords) {
+          await deleteWordInCloud(w.id, null);
+        }
+        showToast('Đã xóa các từ bạn đã đóng góp.');
+      } catch (err) {
+        console.error(err);
+        showToast('Có lỗi khi xóa từ.', true);
+      }
     }
   }
 
@@ -2823,9 +3140,22 @@
       }
     });
 
-    el.btnFavTarget?.addEventListener('click', () => {
+    el.btnFavTarget?.addEventListener('click', async () => {
       if (!state.currentMatchedWord) return;
-      showToast('Đã lưu vào mục yêu thích.');
+      if (!state.currentUser) {
+        showToast('Đăng nhập Google để lưu từ yêu thích lên tài khoản của bạn!');
+        switchTab('tab-account');
+        return;
+      }
+      const cleanId = sanitizeId(String(state.currentMatchedWord.id || state.currentMatchedWord.tiengViet), 'fav');
+      const isFav = state.favoriteWordIds.includes(cleanId);
+      try {
+        const added = await toggleFavoriteInCloud(state.currentUser.id, state.currentMatchedWord, isFav);
+        showToast(added ? 'Đã lưu từ vào mục yêu thích trên tài khoản.' : 'Đã bỏ lưu khỏi mục yêu thích.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể cập nhật mục yêu thích.', true);
+      }
     });
 
     el.quickTagsContainer?.addEventListener('click', (e) => {
@@ -2866,37 +3196,48 @@
     el.browseFilterInput?.addEventListener('input', debouncedBrowse);
     el.browseCategorySelect?.addEventListener('change', renderBrowseList);
 
-    el.btnStartQuiz?.addEventListener('click', startQuiz);
-    el.btnQuizNext?.addEventListener('click', nextQuizQuestion);
-    el.btnQuizRestart?.addEventListener('click', () => {
-      el.quizResultScreen?.classList.remove('active');
-      el.quizIntroScreen?.classList.add('active');
+    el.btnStartQuiz?.addEventListener('click', startStudyQuiz);
+    el.btnShuffleStudy?.addEventListener('click', startStudyQuiz);
+    el.btnStartRecallTest?.addEventListener('click', startRecallTest);
+    el.btnSubmitRecallTest?.addEventListener('click', submitRecallTest);
+    el.btnQuizRetrySame?.addEventListener('click', startRecallTest);
+    el.btnQuizRestart?.addEventListener('click', startStudyQuiz);
+
+    // 5. Account, Username Auth, Google Link & Contact Info
+    el.btnAuthTabGoogle?.addEventListener('click', () => {
+      el.btnAuthTabGoogle?.classList.add('active');
+      el.btnAuthTabUsername?.classList.remove('active');
+      el.authPanelGoogle?.classList.remove('hidden');
+      el.authPanelUsername?.classList.add('hidden');
+    });
+    el.btnAuthTabUsername?.addEventListener('click', () => {
+      el.btnAuthTabUsername?.classList.add('active');
+      el.btnAuthTabGoogle?.classList.remove('active');
+      el.authPanelUsername?.classList.remove('hidden');
+      el.authPanelGoogle?.classList.add('hidden');
+    });
+    el.btnUserModeLogin?.addEventListener('click', () => {
+      el.btnUserModeLogin?.classList.add('active');
+      el.btnUserModeRegister?.classList.remove('active');
+      el.formUsernameLogin?.classList.remove('hidden');
+      el.formUsernameRegister?.classList.add('hidden');
+      showUsernameAuthNotice('');
+    });
+    el.btnUserModeRegister?.addEventListener('click', () => {
+      el.btnUserModeRegister?.classList.add('active');
+      el.btnUserModeLogin?.classList.remove('active');
+      el.formUsernameRegister?.classList.remove('hidden');
+      el.formUsernameLogin?.classList.add('hidden');
+      showUsernameAuthNotice('');
     });
 
-    el.btnQuizSpeak?.addEventListener('click', () => {
-      const q = state.quiz.questions[state.quiz.currentIndex];
-      if (q) {
-        pronounce(q.questionWord, q.wordObj.amThanhJrai, 'vi-VN', el.btnQuizSpeak);
-      }
-    });
+    el.formUsernameLogin?.addEventListener('submit', handleUsernameLogin);
+    el.formUsernameRegister?.addEventListener('submit', handleUsernameRegister);
+    el.formLinkContact?.addEventListener('submit', handleSaveContactLink);
+    el.btnLinkGoogleAccount?.addEventListener('click', handleLinkGoogleAccount);
 
-    // 5. Account & Auth
-    el.authTabBtnLogin?.addEventListener('click', () => {
-      el.authTabBtnLogin?.classList.add('active');
-      el.authTabBtnRegister?.classList.remove('active');
-      el.formAuthLogin?.classList.remove('hidden');
-      el.formAuthRegister?.classList.add('hidden');
-    });
-
-    el.authTabBtnRegister?.addEventListener('click', () => {
-      el.authTabBtnRegister?.classList.add('active');
-      el.authTabBtnLogin?.classList.remove('active');
-      el.formAuthRegister?.classList.remove('hidden');
-      el.formAuthLogin?.classList.add('hidden');
-    });
-
-    el.formAuthLogin?.addEventListener('submit', handleLogin);
-    el.formAuthRegister?.addEventListener('submit', handleRegister);
+    el.btnGoogleSignin?.addEventListener('click', handleGoogleSignIn);
+    el.btnExportLocalLegacy?.addEventListener('click', exportLegacyLocalOnly);
     el.btnLogout?.addEventListener('click', handleLogout);
 
     // Add Word Form

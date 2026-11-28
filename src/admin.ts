@@ -1,0 +1,1288 @@
+import {
+  type AppUser,
+  type BadgeObj,
+  type CustomBadgeDef,
+  type CustomWord,
+  type ThreadPost,
+  CUSTOM_BADGE_CATALOG,
+  PRESET_BADGE_TEMPLATES,
+  getBadgeEmblemSvg,
+  getBadgeVisualHtml,
+  renderBadgeSymbolHtml,
+  renderUserAvatarHtml,
+  getStyledNameClasses,
+  compressImageFileToDataUrl,
+  sanitizeDataImageUrl,
+  getUserBadges,
+  escapeHtml,
+  signInWithGoogle,
+  signOutFirebase,
+  subscribeAuth,
+  checkIsFirebaseAdmin,
+  ensureUserProfile,
+  subscribeUsers,
+  subscribeCustomBadges,
+  subscribeCustomWords,
+  subscribeThreads,
+  createCustomBadgeInCloud,
+  updateCustomBadgeInCloud,
+  deleteCustomBadgeInCloud,
+  adminUpdateUserInCloud,
+  adminResetMonthlyPointsInCloud,
+  adminDeleteUserInCloud,
+  deleteWordInCloud,
+  adminUpdateWordInCloud,
+  togglePinThreadInCloud,
+  deleteThreadInCloud,
+  deleteReplyInCloud,
+  migrateLegacyDataToCloud,
+  tryAutoMigrateLegacyOnAdminLogin
+} from './firebase-client';
+import type { Unsubscribe } from 'firebase/firestore';
+
+interface AdminState {
+  currentAdminUid: string | null;
+  currentAdminEmail: string | null;
+  users: AppUser[];
+  customBadges: CustomBadgeDef[];
+  customWords: CustomWord[];
+  threads: ThreadPost[];
+  lbPeriod: 'month' | 'all';
+  editingUserId: string | null;
+  tempBadges: BadgeObj[];
+  tempSuppressedAuto: string[];
+  selectedEmblemKey: string;
+  userBadgeImageUrl: string;
+  editingBadgeChipIdx: number | null;
+  studioEditingBadgeId: string | null;
+  studioSelectedEmblem: string;
+  studioImageUrl: string;
+  editingWordId: string | null;
+  unsubs: Unsubscribe[];
+}
+
+const state: AdminState = {
+  currentAdminUid: null,
+  currentAdminEmail: null,
+  users: [],
+  customBadges: [],
+  customWords: [],
+  threads: [],
+  lbPeriod: 'month',
+  editingUserId: null,
+  tempBadges: [],
+  tempSuppressedAuto: [],
+  selectedEmblemKey: 'star',
+  userBadgeImageUrl: '',
+  editingBadgeChipIdx: null,
+  studioEditingBadgeId: null,
+  studioSelectedEmblem: 'star',
+  studioImageUrl: '',
+  editingWordId: null,
+  unsubs: []
+};
+
+function getEl<T extends HTMLElement>(id: string): T | null {
+  return document.getElementById(id) as T | null;
+}
+
+function showToast(msg: string, isError = false): void {
+  const box = getEl<HTMLDivElement>('toast-container');
+  if (!box) return;
+  const div = document.createElement('div');
+  div.className = `toast ${isError ? 'toast-error' : ''}`;
+  div.textContent = msg;
+  box.appendChild(div);
+  setTimeout(() => div.remove(), 3200);
+}
+
+function formatDate(ts: number): string {
+  if (!ts) return '--';
+  const d = new Date(ts);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+}
+
+// ============================================================================
+// THEME
+// ============================================================================
+function initTheme(): void {
+  const saved = localStorage.getItem('app_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', saved);
+  getEl<HTMLButtonElement>('btn-admin-theme')?.addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('app_theme', next);
+  });
+}
+
+// ============================================================================
+// LOCALSTORAGE SCAN & MIGRATION
+// ============================================================================
+function readLegacyLocalData(): {
+  users: Array<Record<string, unknown>>;
+  customWords: Array<Record<string, unknown>>;
+  threads: Array<Record<string, unknown>>;
+} {
+  let users: Array<Record<string, unknown>> = [];
+  let customWords: Array<Record<string, unknown>> = [];
+  let threads: Array<Record<string, unknown>> = [];
+  try {
+    const rawU = localStorage.getItem('jraifast_users');
+    if (rawU) users = JSON.parse(rawU);
+  } catch { /* ignore */ }
+  try {
+    const rawW = localStorage.getItem('user_custom_words');
+    if (rawW) customWords = JSON.parse(rawW);
+  } catch { /* ignore */ }
+  try {
+    const rawT = localStorage.getItem('jraifast_threads');
+    if (rawT) threads = JSON.parse(rawT);
+  } catch { /* ignore */ }
+  return {
+    users: Array.isArray(users) ? users : [],
+    customWords: Array.isArray(customWords) ? customWords : [],
+    threads: Array.isArray(threads) ? threads : []
+  };
+}
+
+function scanLocalStorageCounts(): void {
+  const data = readLegacyLocalData();
+  const uEl = getEl('local-users-count');
+  const wEl = getEl('local-words-count');
+  const tEl = getEl('local-threads-count');
+  if (uEl) uEl.textContent = String(data.users.length);
+  if (wEl) wEl.textContent = String(data.customWords.length);
+  if (tEl) tEl.textContent = String(data.threads.length);
+}
+
+function showMigrationStatus(boxId: string, msg: string, isError = false): void {
+  const box = getEl<HTMLDivElement>(boxId);
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.remove('hidden', 'is-error');
+  if (isError) box.classList.add('is-error');
+}
+
+async function handleMigrateLocalNow(): Promise<void> {
+  const btn = getEl<HTMLButtonElement>('btn-migrate-local-now');
+  const data = readLegacyLocalData();
+  if (data.users.length === 0 && data.customWords.length === 0 && data.threads.length === 0) {
+    showMigrationStatus('local-migrate-result', 'Không tìm thấy dữ liệu cũ nào trong trình duyệt này.', true);
+    return;
+  }
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Đang đồng bộ lên Firebase...';
+  }
+  try {
+    const res = await migrateLegacyDataToCloud(data);
+    localStorage.setItem('jraifast_legacy_migrated_v1', '1');
+    showMigrationStatus(
+      'local-migrate-result',
+      `Đã đồng bộ thành công: ${res.usersCount} thành viên, ${res.wordsCount} từ đóng góp, ${res.threadsCount} bài thảo luận!`
+    );
+    showToast('Chuyển dữ liệu lên Firebase thành công!');
+  } catch (err) {
+    console.error(err);
+    showMigrationStatus('local-migrate-result', 'Đồng bộ thất bại. Vui lòng kiểm tra kết nối mạng hoặc quyền Admin.', true);
+    showToast('Có lỗi khi đồng bộ dữ liệu.', true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Chuyển ngay dữ liệu từ trình duyệt lên Firebase';
+    }
+  }
+}
+
+function handleImportJsonFile(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      const parsed = JSON.parse(String(ev.target?.result || '{}'));
+      const res = await migrateLegacyDataToCloud({
+        users: Array.isArray(parsed.users) ? parsed.users : [],
+        customWords: Array.isArray(parsed.customWords) ? parsed.customWords : [],
+        threads: Array.isArray(parsed.threads) ? parsed.threads : []
+      });
+      showMigrationStatus(
+        'json-migrate-result',
+        `Đã nạp từ file JSON lên Firebase: ${res.usersCount} thành viên, ${res.wordsCount} từ, ${res.threadsCount} bài viết!`
+      );
+      showToast('Nhập dữ liệu từ file JSON thành công!');
+    } catch (err) {
+      console.error(err);
+      showMigrationStatus('json-migrate-result', 'File JSON không hợp lệ hoặc xảy ra lỗi khi đẩy lên Firebase.', true);
+      showToast('File JSON không hợp lệ!', true);
+    } finally {
+      input.value = '';
+    }
+  };
+  reader.readAsText(file);
+}
+
+function handleExportCloudJson(): void {
+  const payload = {
+    appName: 'JraiFast',
+    source: 'firebase-cloud',
+    exportDate: new Date().toISOString(),
+    users: state.users,
+    customWords: state.customWords,
+    threads: state.threads
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `jraifast_firebase_backup_${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Đã tải xuống bản sao lưu toàn bộ Firebase!');
+}
+
+// ============================================================================
+// RENDER KPI & LISTS
+// ============================================================================
+function renderKpis(): void {
+  const uCount = getEl('kpi-users-count');
+  const wCount = getEl('kpi-words-count');
+  const tCount = getEl('kpi-threads-count');
+  const topScore = getEl('kpi-top-score');
+  const topName = getEl('kpi-top-name');
+
+  if (uCount) uCount.textContent = String(state.users.length);
+  if (wCount) wCount.textContent = String(state.customWords.length);
+  if (tCount) tCount.textContent = String(state.threads.length);
+
+  const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
+  if (sorted.length > 0) {
+    if (topScore) topScore.textContent = `${sorted[0].pointsMonth || 0} pts`;
+    if (topName) topName.textContent = sorted[0].name;
+  } else {
+    if (topScore) topScore.textContent = '0 pts';
+    if (topName) topName.textContent = 'Chưa có dữ liệu';
+  }
+}
+
+function renderAdminUsersList(): void {
+  const listEl = getEl('admin-users-list');
+  if (!listEl) return;
+
+  const q = (getEl<HTMLInputElement>('admin-user-search')?.value || '').trim().toLowerCase();
+  const scoreKey = state.lbPeriod === 'month' ? 'pointsMonth' : 'pointsAll';
+
+  const sorted = [...state.users]
+    .sort((a, b) => {
+      const diff = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
+      if (diff !== 0) return diff;
+      const wDiff = (Number(b.wordsAdded) || 0) - (Number(a.wordsAdded) || 0);
+      if (wDiff !== 0) return wDiff;
+      return (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0);
+    });
+
+  const top1Id = sorted[0]?.id;
+  const filtered = sorted.filter(u => !q || u.name.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q));
+
+  listEl.innerHTML = '';
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<p class="empty-notice">Không tìm thấy thành viên nào.</p>';
+    return;
+  }
+
+  filtered.forEach(user => {
+    const rankPos = sorted.findIndex(x => x.id === user.id) + 1;
+    const rankStr = String(rankPos).padStart(2, '0');
+    const badgesHtml = getUserBadges(user, user.id === top1Id)
+      .map(b => renderBadgeSymbolHtml(b, 'sm'))
+      .join('');
+    const isSelf = state.currentAdminUid === user.uid;
+
+    const row = document.createElement('div');
+    row.className = 'admin-list-row';
+    row.innerHTML = `
+      <div class="row-main-info">
+        <span class="rank-num-box">#${rankStr}</span>
+        <div class="avatar-circle-sm">${renderUserAvatarHtml(user, 34)}</div>
+        <div class="row-text-stack">
+          <div class="row-title-line">
+            <span class="${getStyledNameClasses(user)}">${escapeHtml(user.name)}</span>
+            ${badgesHtml}
+            <span class="role-pill ${user.role === 'admin' ? 'is-admin' : ''}">${user.role === 'admin' ? 'Admin' : 'Thành viên'}</span>
+            ${user.username ? `<span class="role-pill">@${escapeHtml(user.username)}</span>` : ''}
+          </div>
+          <span class="row-sub-line">
+            Tháng: <strong>${user.pointsMonth}</strong> pts · Vĩnh viễn: <strong>${user.pointsAll}</strong> pts · Đóng góp: <strong>${user.wordsAdded}</strong> từ · Gia nhập ${formatDate(user.joinedAt)}
+          </span>
+        </div>
+      </div>
+      <div class="row-actions-group">
+        <button type="button" class="btn-sm-action accent" data-act="edit">Sửa BXH &amp; Danh hiệu</button>
+        ${!isSelf ? `<button type="button" class="btn-sm-action danger" data-act="delete">Xóa</button>` : '<span class="role-pill">Bạn</span>'}
+      </div>
+    `;
+
+    row.querySelector('[data-act="edit"]')?.addEventListener('click', () => openEditUserModal(user.uid));
+    row.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
+      if (!confirm(`Xóa tài khoản "${user.name}" khỏi Firebase?`)) return;
+      try {
+        await adminDeleteUserInCloud(user.uid);
+        showToast(`Đã xóa "${user.name}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa tài khoản.', true);
+      }
+    });
+
+    listEl.appendChild(row);
+  });
+}
+
+function renderAdminWordsList(): void {
+  const listEl = getEl('admin-words-list');
+  const countEl = getEl('admin-words-filtered-count');
+  if (!listEl) return;
+
+  const q = (getEl<HTMLInputElement>('admin-word-search')?.value || '').trim().toLowerCase();
+  const filtered = state.customWords.filter(w =>
+    !q ||
+    w.tiengViet.toLowerCase().includes(q) ||
+    w.tiengJrai.toLowerCase().includes(q) ||
+    w.contributedBy.toLowerCase().includes(q)
+  );
+
+  if (countEl) countEl.textContent = `${filtered.length} từ`;
+  listEl.innerHTML = '';
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<p class="empty-notice">Chưa có từ vựng đóng góp nào khớp tìm kiếm.</p>';
+    return;
+  }
+
+  filtered.forEach(w => {
+    const row = document.createElement('div');
+    row.className = 'admin-list-row';
+    row.innerHTML = `
+      <div class="row-main-info">
+        <div class="row-text-stack">
+          <div class="row-title-line">
+            <span>${escapeHtml(w.tiengViet)}</span>
+            <span style="color: var(--accent);">→ ${escapeHtml(w.tiengJrai)}</span>
+            <span class="role-pill">${escapeHtml(w.loaiTu)}</span>
+          </div>
+          <span class="row-sub-line">
+            Đóng góp bởi: <strong>${escapeHtml(w.contributedBy)}</strong>
+            ${w.viDuViet ? ` · VD: "${escapeHtml(w.viDuViet)}"` : ''}
+          </span>
+        </div>
+      </div>
+      <div class="row-actions-group">
+        <button type="button" class="btn-sm-action accent" data-act="edit-word">Sửa</button>
+        <button type="button" class="btn-sm-action danger" data-act="delete-word">Xóa từ</button>
+      </div>
+    `;
+
+    row.querySelector('[data-act="edit-word"]')?.addEventListener('click', () => openEditWordModal(w));
+    row.querySelector('[data-act="delete-word"]')?.addEventListener('click', async () => {
+      const contributor = state.users.find(u => u.uid === w.contributedByUserId || u.name === w.contributedBy) || null;
+      const msg = contributor
+        ? `Xóa từ "${w.tiengViet}" và trừ 1 điểm đóng góp của ${contributor.name}?`
+        : `Xác nhận xóa từ "${w.tiengViet}" khỏi từ điển?`;
+      if (!confirm(msg)) return;
+      try {
+        await deleteWordInCloud(w.id, contributor);
+        showToast(`Đã xóa từ "${w.tiengViet}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa từ vựng.', true);
+      }
+    });
+
+    listEl.appendChild(row);
+  });
+}
+
+function renderAdminThreadsList(): void {
+  const listEl = getEl('admin-threads-list');
+  if (!listEl) return;
+
+  const q = (getEl<HTMLInputElement>('admin-thread-search')?.value || '').trim().toLowerCase();
+  const tagFilter = getEl<HTMLSelectElement>('admin-thread-tag-filter')?.value || 'all';
+
+  const sorted = [...state.threads].sort((a, b) => {
+    if (a.isPinned && !b.isPinned) return -1;
+    if (!a.isPinned && b.isPinned) return 1;
+    return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+  });
+
+  const filtered = sorted.filter(t => {
+    const matchTag = tagFilter === 'all' || t.tag === tagFilter;
+    const matchQ = !q || t.content.toLowerCase().includes(q) || t.authorName.toLowerCase().includes(q);
+    return matchTag && matchQ;
+  });
+
+  listEl.innerHTML = '';
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<p class="empty-notice">Không có bài thảo luận nào.</p>';
+    return;
+  }
+
+  filtered.forEach(thread => {
+    const card = document.createElement('div');
+    card.className = `mod-thread-card ${thread.isPinned ? 'is-pinned' : ''}`;
+    const replies = Array.isArray(thread.replies) ? thread.replies : [];
+
+    const threadAuthor = state.users.find(u => u.uid === thread.authorUid);
+    card.innerHTML = `
+      <div class="mod-thread-head">
+        <div class="row-text-stack">
+          <div class="row-title-line">
+            <span class="${getStyledNameClasses(threadAuthor)}">${escapeHtml(threadAuthor?.name || thread.authorName)}</span>
+            <span class="role-pill">#${escapeHtml(thread.tag)}</span>
+            ${thread.isPinned ? '<span class="role-pill is-admin">Đã ghim</span>' : ''}
+          </div>
+          <span class="row-sub-line">${formatDate(thread.createdAt)} · ${thread.likesCount} thích · ${replies.length} trả lời</span>
+        </div>
+        <div class="row-actions-group">
+          <button type="button" class="btn-sm-action accent" data-act="pin">${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}</button>
+          <button type="button" class="btn-sm-action danger" data-act="delete">Xóa bài</button>
+        </div>
+      </div>
+      <div class="mod-thread-body">${escapeHtml(thread.content)}</div>
+      ${replies.length > 0 ? '<div class="mod-replies-box"></div>' : ''}
+    `;
+
+    card.querySelector('[data-act="pin"]')?.addEventListener('click', async () => {
+      try {
+        await togglePinThreadInCloud(thread.id, !thread.isPinned);
+        showToast(thread.isPinned ? 'Đã bỏ ghim bài viết.' : 'Đã ghim bài viết lên đầu.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể cập nhật trạng thái ghim.', true);
+      }
+    });
+
+    card.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
+      if (!confirm('Xác nhận xóa bài viết này và toàn bộ bình luận?')) return;
+      try {
+        await deleteThreadInCloud(thread.id);
+        showToast('Đã xóa bài thảo luận.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa bài viết.', true);
+      }
+    });
+
+    const repliesBox = card.querySelector('.mod-replies-box');
+    if (repliesBox) {
+      replies.forEach(rep => {
+        const repRow = document.createElement('div');
+        repRow.className = 'mod-reply-row';
+        repRow.innerHTML = `
+          <span><strong>${escapeHtml(rep.authorName)}:</strong> ${escapeHtml(rep.text)}</span>
+          <button type="button" class="btn-sm-action danger" style="height: 26px; padding: 0 8px;">Xóa</button>
+        `;
+        repRow.querySelector('button')?.addEventListener('click', async () => {
+          try {
+            await deleteReplyInCloud(thread, rep.id);
+            showToast('Đã xóa bình luận.');
+          } catch (err) {
+            console.error(err);
+            showToast('Không thể xóa bình luận.', true);
+          }
+        });
+        repliesBox.appendChild(repRow);
+      });
+    }
+
+    listEl.appendChild(card);
+  });
+}
+
+// ============================================================================
+// BADGE STUDIO (GLOBAL PRESETS & CLOUD CUSTOM BADGES)
+// ============================================================================
+function renderBadgeStudioPreview(): void {
+  const previewEl = getEl('badge-lib-preview');
+  const label = getEl<HTMLInputElement>('badge-lib-label')?.value.trim() || 'Tên huy hiệu';
+  const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+  const clearBtn = getEl('btn-badge-lib-clear-img');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !state.studioImageUrl);
+  if (!previewEl) return;
+
+  previewEl.innerHTML = `
+    ${getBadgeVisualHtml({ icon: state.studioSelectedEmblem, color, imageUrl: state.studioImageUrl, label }, 20)}
+    <span>${escapeHtml(label)}</span>
+  `;
+}
+
+function renderBadgeStudioEmblemPicker(): void {
+  const picker = getEl('badge-lib-emblem-picker');
+  const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+  if (!picker) return;
+  picker.innerHTML = '';
+
+  CUSTOM_BADGE_CATALOG.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `emblem-pick-btn ${state.studioSelectedEmblem === item.key && !state.studioImageUrl ? 'active' : ''}`;
+    btn.title = item.name;
+    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 22);
+    btn.addEventListener('click', () => {
+      state.studioSelectedEmblem = item.key;
+      state.studioImageUrl = '';
+      renderBadgeStudioEmblemPicker();
+      renderBadgeStudioPreview();
+    });
+    picker.appendChild(btn);
+  });
+}
+
+function resetBadgeStudioForm(): void {
+  state.studioEditingBadgeId = null;
+  state.studioSelectedEmblem = 'star';
+  state.studioImageUrl = '';
+  const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
+  const lblInp = getEl<HTMLInputElement>('badge-lib-label');
+  const colSel = getEl<HTMLSelectElement>('badge-lib-color');
+  const heading = getEl('badge-studio-heading');
+  const saveBtn = getEl('btn-badge-lib-save');
+  const cancelBtn = getEl('btn-badge-lib-cancel');
+  if (idInp) idInp.value = '';
+  if (lblInp) lblInp.value = '';
+  if (colSel) colSel.value = 'gold';
+  if (heading) heading.textContent = 'Tạo & Sửa Huy Hiệu Mới';
+  if (saveBtn) saveBtn.textContent = '+ Tạo huy hiệu lên Cloud';
+  cancelBtn?.classList.add('hidden');
+  renderBadgeStudioEmblemPicker();
+  renderBadgeStudioPreview();
+}
+
+function loadBadgeIntoStudio(b: { id?: string; label: string; icon: string; color: string; imageUrl?: string }, isEdit = true): void {
+  state.studioEditingBadgeId = isEdit && b.id ? b.id : null;
+  state.studioSelectedEmblem = b.icon || 'star';
+  state.studioImageUrl = sanitizeDataImageUrl(b.imageUrl, 120000);
+  const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
+  const lblInp = getEl<HTMLInputElement>('badge-lib-label');
+  const colSel = getEl<HTMLSelectElement>('badge-lib-color');
+  const heading = getEl('badge-studio-heading');
+  const saveBtn = getEl('btn-badge-lib-save');
+  const cancelBtn = getEl('btn-badge-lib-cancel');
+
+  if (idInp) idInp.value = state.studioEditingBadgeId || '';
+  if (lblInp) lblInp.value = b.label;
+  if (colSel) colSel.value = b.color || 'gold';
+  if (heading) heading.textContent = isEdit ? `Đang sửa: ${b.label}` : 'Nhân bản & Sửa Huy Hiệu';
+  if (saveBtn) saveBtn.textContent = isEdit ? 'Lưu cập nhật huy hiệu' : '+ Lưu thành huy hiệu mới';
+  if (isEdit) cancelBtn?.classList.remove('hidden');
+  else cancelBtn?.classList.add('hidden');
+
+  renderBadgeStudioEmblemPicker();
+  renderBadgeStudioPreview();
+  lblInp?.focus();
+}
+
+function renderPresetBadgesGrid(): void {
+  const grid = getEl('admin-preset-badges-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  PRESET_BADGE_TEMPLATES.forEach(tpl => {
+    const card = document.createElement('div');
+    card.className = 'preset-badge-card';
+    card.innerHTML = `
+      <div class="preset-badge-left">
+        ${getBadgeEmblemSvg(tpl.icon, tpl.color, 22)}
+        <span class="preset-badge-label" title="${escapeHtml(tpl.label)}">${escapeHtml(tpl.label)}</span>
+      </div>
+      <button type="button" class="btn-sm-action accent" title="Chuyển sang khung tạo để sửa tên/ảnh">Sửa mẫu</button>
+    `;
+    card.querySelector('button')?.addEventListener('click', () => {
+      loadBadgeIntoStudio(tpl, false);
+      showToast(`Đã nạp mẫu "${tpl.label}" vào khung thiết kế!`);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function renderCustomBadgesLibrary(): void {
+  const listEl = getEl('admin-custom-badges-list');
+  const countEl = getEl('admin-custom-badges-count');
+  if (countEl) countEl.textContent = `${state.customBadges.length} huy hiệu`;
+  if (!listEl) return;
+
+  listEl.innerHTML = '';
+  if (state.customBadges.length === 0) {
+    listEl.innerHTML = '<p class="empty-notice">Chưa có huy hiệu tùy chỉnh nào trên Cloud. Hãy tạo ở khung phía trên!</p>';
+    return;
+  }
+
+  state.customBadges.forEach(b => {
+    const row = document.createElement('div');
+    row.className = 'admin-list-row';
+    row.innerHTML = `
+      <div class="row-main-info">
+        ${getBadgeVisualHtml(b, 28)}
+        <div class="row-text-stack">
+          <div class="row-title-line">
+            <span>${escapeHtml(b.label)}</span>
+            <span class="role-pill">${b.imageUrl ? 'Ảnh tải lên' : escapeHtml(b.icon)}</span>
+          </div>
+          <span class="row-sub-line">Ngày tạo: ${formatDate(b.createdAt || 0)}</span>
+        </div>
+      </div>
+      <div class="row-actions-group">
+        <button type="button" class="btn-sm-action accent" data-act="edit-lib-badge">Đổi tên / Ảnh</button>
+        <button type="button" class="btn-sm-action danger" data-act="del-lib-badge">Xóa</button>
+      </div>
+    `;
+    row.querySelector('[data-act="edit-lib-badge"]')?.addEventListener('click', () => {
+      loadBadgeIntoStudio(b, true);
+    });
+    row.querySelector('[data-act="del-lib-badge"]')?.addEventListener('click', async () => {
+      if (!confirm(`Xóa huy hiệu "${b.label}" khỏi kho Cloud?`)) return;
+      try {
+        await deleteCustomBadgeInCloud(b.id);
+        if (state.studioEditingBadgeId === b.id) resetBadgeStudioForm();
+        showToast(`Đã xóa huy hiệu "${b.label}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa huy hiệu.', true);
+      }
+    });
+    listEl.appendChild(row);
+  });
+}
+
+// ============================================================================
+// EDIT USER MODAL
+// ============================================================================
+function renderPresetBadgeSelectOptions(): void {
+  const sel = getEl<HTMLSelectElement>('edit-preset-badge');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">-- Chọn danh hiệu có sẵn --</option>';
+
+  const seen = new Set<string>();
+  state.customBadges.forEach(b => {
+    const key = b.label.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      const opt = document.createElement('option');
+      opt.value = b.label;
+      opt.textContent = `[Cloud] ${b.label}`;
+      opt.dataset.icon = b.icon;
+      opt.dataset.color = b.color;
+      if (b.imageUrl) opt.dataset.imageUrl = b.imageUrl;
+      sel.appendChild(opt);
+    }
+  });
+
+  PRESET_BADGE_TEMPLATES.forEach(tpl => {
+    const key = tpl.label.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      const opt = document.createElement('option');
+      opt.value = tpl.label;
+      opt.textContent = tpl.label;
+      opt.dataset.icon = tpl.icon;
+      opt.dataset.color = tpl.color;
+      sel.appendChild(opt);
+    }
+  });
+  sel.value = prev;
+}
+
+function renderQuickCloudBadgesForUser(): void {
+  const wrap = getEl('edit-cloud-badges-quick');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  const items: Array<{ label: string; icon: string; color: string; imageUrl?: string }> = [
+    ...state.customBadges,
+    ...PRESET_BADGE_TEMPLATES.filter(t => !state.customBadges.some(c => c.label.toLowerCase() === t.label.toLowerCase())).slice(0, 6)
+  ];
+
+  items.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quick-cloud-badge-btn';
+    btn.innerHTML = `${getBadgeVisualHtml(item, 16)}<span>+ ${escapeHtml(item.label)}</span>`;
+    btn.addEventListener('click', () => {
+      if (!state.tempBadges.some(b => b.label.toLowerCase() === item.label.toLowerCase())) {
+        state.tempBadges.push({
+          icon: item.icon,
+          label: item.label,
+          color: item.color,
+          ...(item.imageUrl ? { imageUrl: item.imageUrl } : {})
+        });
+        renderEditBadgeChips();
+        showToast(`Đã gắn "${item.label}"!`);
+      } else {
+        showToast('Thành viên đã có danh hiệu này.');
+      }
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function renderEditUserBadgeImagePreview(): void {
+  const prev = getEl('edit-badge-img-preview');
+  const clearBtn = getEl('btn-clear-edit-badge-img');
+  const hasImg = Boolean(state.userBadgeImageUrl);
+  clearBtn?.classList.toggle('hidden', !hasImg);
+  if (!prev) return;
+  if (!hasImg) {
+    prev.classList.add('hidden');
+    prev.innerHTML = '';
+  } else {
+    prev.classList.remove('hidden');
+    prev.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gold', imageUrl: state.userBadgeImageUrl, label: 'Ảnh' }, 20)}<span>Ảnh đã tải</span>`;
+  }
+}
+
+function resetUserBadgeChipEditor(): void {
+  state.editingBadgeChipIdx = null;
+  state.userBadgeImageUrl = '';
+  state.selectedEmblemKey = 'star';
+  const titleEl = getEl('edit-badge-editor-title');
+  const customInp = getEl<HTMLInputElement>('edit-custom-badge');
+  const presetSel = getEl<HTMLSelectElement>('edit-preset-badge');
+  const addBtn = getEl('btn-add-badge');
+  const cancelBtn = getEl('btn-cancel-badge-chip-edit');
+  if (titleEl) titleEl.textContent = 'Thêm hoặc chỉnh sửa danh hiệu';
+  if (customInp) customInp.value = '';
+  if (presetSel) presetSel.value = '';
+  if (addBtn) addBtn.textContent = '+ Thêm';
+  cancelBtn?.classList.add('hidden');
+  renderEditUserBadgeImagePreview();
+  renderEmblemPicker();
+}
+
+function renderEmblemPicker(): void {
+  const picker = getEl('edit-emblem-picker');
+  const color = getEl<HTMLSelectElement>('edit-badge-color')?.value || 'gold';
+  if (!picker) return;
+  picker.innerHTML = '';
+
+  CUSTOM_BADGE_CATALOG.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `emblem-pick-btn ${state.selectedEmblemKey === item.key && !state.userBadgeImageUrl ? 'active' : ''}`;
+    btn.title = item.name;
+    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 24);
+    btn.addEventListener('click', () => {
+      state.selectedEmblemKey = item.key;
+      state.userBadgeImageUrl = '';
+      renderEditUserBadgeImagePreview();
+      renderEmblemPicker();
+    });
+    picker.appendChild(btn);
+  });
+}
+
+function renderEditBadgeChips(): void {
+  const wrap = getEl('edit-badges-chips');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  if (state.tempBadges.length === 0) {
+    wrap.innerHTML = '<span style="font-size: 0.76rem; color: var(--text-muted);">(Chưa có danh hiệu)</span>';
+    return;
+  }
+
+  state.tempBadges.forEach((b, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'admin-badge-chip';
+    chip.innerHTML = `
+      ${getBadgeVisualHtml(b, 18)}
+      <span>${escapeHtml(b.label)}</span>
+      <button type="button" class="btn-edit-chip" data-chip-act="edit" title="Đổi tên / ảnh danh hiệu">✎</button>
+      <button type="button" class="btn-remove-chip" data-chip-act="remove" title="Gỡ danh hiệu">×</button>
+    `;
+    chip.querySelector('[data-chip-act="edit"]')?.addEventListener('click', () => {
+      state.editingBadgeChipIdx = idx;
+      state.selectedEmblemKey = b.icon || 'star';
+      state.userBadgeImageUrl = sanitizeDataImageUrl(b.imageUrl, 120000);
+      const titleEl = getEl('edit-badge-editor-title');
+      const customInp = getEl<HTMLInputElement>('edit-custom-badge');
+      const colSel = getEl<HTMLSelectElement>('edit-badge-color');
+      const addBtn = getEl('btn-add-badge');
+      const cancelBtn = getEl('btn-cancel-badge-chip-edit');
+      if (titleEl) titleEl.textContent = `Đang sửa danh hiệu: ${b.label}`;
+      if (customInp) customInp.value = b.label;
+      if (colSel) colSel.value = b.color || 'gold';
+      if (addBtn) addBtn.textContent = 'Cập nhật';
+      cancelBtn?.classList.remove('hidden');
+      renderEditUserBadgeImagePreview();
+      renderEmblemPicker();
+      customInp?.focus();
+    });
+    chip.querySelector('[data-chip-act="remove"]')?.addEventListener('click', () => {
+      const removed = state.tempBadges.splice(idx, 1)[0];
+      if (removed?.autoKey && !state.tempSuppressedAuto.includes(removed.autoKey)) {
+        state.tempSuppressedAuto.push(removed.autoKey);
+      }
+      if (state.editingBadgeChipIdx === idx) resetUserBadgeChipEditor();
+      renderEditBadgeChips();
+    });
+    wrap.appendChild(chip);
+  });
+}
+
+function openEditUserModal(uid: string): void {
+  const user = state.users.find(u => u.uid === uid);
+  if (!user) return;
+
+  const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
+  const isTop1 = sorted[0]?.uid === user.uid;
+
+  state.editingUserId = uid;
+  state.tempSuppressedAuto = [...(user.suppressedAutoBadges || [])];
+  state.tempBadges = getUserBadges(user, isTop1).map(b => ({ ...b }));
+
+  const nameInput = getEl<HTMLInputElement>('edit-user-name');
+  const mInput = getEl<HTMLInputElement>('edit-points-month');
+  const aInput = getEl<HTMLInputElement>('edit-points-all');
+  const wInput = getEl<HTMLInputElement>('edit-words-added');
+  const roleSelect = getEl<HTMLSelectElement>('edit-user-role');
+
+  if (nameInput) nameInput.value = user.name;
+  if (mInput) mInput.value = String(user.pointsMonth || 0);
+  if (aInput) aInput.value = String(user.pointsAll || 0);
+  if (wInput) wInput.value = String(user.wordsAdded || 0);
+  if (roleSelect) roleSelect.value = user.role;
+
+  resetUserBadgeChipEditor();
+  renderPresetBadgeSelectOptions();
+  renderQuickCloudBadgesForUser();
+  renderEditBadgeChips();
+  getEl('admin-edit-user-modal')?.classList.remove('hidden');
+}
+
+function closeEditUserModal(): void {
+  state.editingUserId = null;
+  resetUserBadgeChipEditor();
+  getEl('admin-edit-user-modal')?.classList.add('hidden');
+}
+
+function openEditWordModal(word: CustomWord): void {
+  state.editingWordId = word.id;
+  const vi = getEl<HTMLInputElement>('edit-word-vi');
+  const jrai = getEl<HTMLInputElement>('edit-word-jrai');
+  const type = getEl<HTMLInputElement>('edit-word-type');
+  const exVi = getEl<HTMLInputElement>('edit-word-ex-vi');
+  const exJrai = getEl<HTMLInputElement>('edit-word-ex-jrai');
+
+  if (vi) vi.value = word.tiengViet;
+  if (jrai) jrai.value = word.tiengJrai;
+  if (type) type.value = word.loaiTu;
+  if (exVi) exVi.value = word.viDuViet || '';
+  if (exJrai) exJrai.value = word.viDuJrai || '';
+  getEl('admin-edit-word-modal')?.classList.remove('hidden');
+}
+
+function closeEditWordModal(): void {
+  state.editingWordId = null;
+  getEl('admin-edit-word-modal')?.classList.add('hidden');
+}
+
+// ============================================================================
+// REALTIME SUBSCRIPTIONS & AUTH LIFECYCLE
+// ============================================================================
+function clearSubscriptions(): void {
+  state.unsubs.forEach(u => u());
+  state.unsubs = [];
+}
+
+function startAdminSubscriptions(): void {
+  clearSubscriptions();
+  state.unsubs.push(
+    subscribeUsers(users => {
+      state.users = users;
+      renderKpis();
+      renderAdminUsersList();
+      renderAdminThreadsList();
+    }),
+    subscribeCustomBadges(badges => {
+      state.customBadges = badges;
+      renderCustomBadgesLibrary();
+      renderPresetBadgeSelectOptions();
+      renderQuickCloudBadgesForUser();
+    }),
+    subscribeCustomWords(words => {
+      state.customWords = words;
+      renderKpis();
+      renderAdminWordsList();
+    }),
+    subscribeThreads(threads => {
+      state.threads = threads;
+      renderKpis();
+      renderAdminThreadsList();
+    })
+  );
+}
+
+function initTabs(): void {
+  document.querySelectorAll<HTMLButtonElement>('[data-admin-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-admin-tab');
+      if (!target) return;
+      document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.admin-tab-panel').forEach(p => {
+        p.classList.toggle('active', p.id === target);
+      });
+    });
+  });
+}
+
+function bindEvents(): void {
+  getEl('btn-admin-google-login')?.addEventListener('click', async () => {
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      console.error(err);
+      showToast('Đăng nhập Google thất bại hoặc đã bị hủy.', true);
+    }
+  });
+
+  const handleSignOut = async () => {
+    await signOutFirebase();
+    clearSubscriptions();
+    showToast('Đã đăng xuất khỏi Cổng Quản Trị.');
+  };
+  getEl('btn-admin-logout')?.addEventListener('click', handleSignOut);
+  getEl('btn-gate-switch-account')?.addEventListener('click', async () => {
+    await signOutFirebase();
+    try {
+      await signInWithGoogle();
+    } catch {
+      /* cancelled */
+    }
+  });
+
+  // Migration & Backup
+  getEl('btn-rescan-local')?.addEventListener('click', () => {
+    scanLocalStorageCounts();
+    showToast('Đã quét lại dữ liệu cục bộ.');
+  });
+  getEl('btn-migrate-local-now')?.addEventListener('click', handleMigrateLocalNow);
+  getEl('admin-import-json-file')?.addEventListener('change', handleImportJsonFile);
+  getEl('btn-export-cloud-json')?.addEventListener('click', handleExportCloudJson);
+
+  // Leaderboard & Users
+  getEl('admin-lb-month')?.addEventListener('click', () => {
+    state.lbPeriod = 'month';
+    getEl('admin-lb-month')?.classList.add('active');
+    getEl('admin-lb-all')?.classList.remove('active');
+    renderAdminUsersList();
+  });
+  getEl('admin-lb-all')?.addEventListener('click', () => {
+    state.lbPeriod = 'all';
+    getEl('admin-lb-all')?.classList.add('active');
+    getEl('admin-lb-month')?.classList.remove('active');
+    renderAdminUsersList();
+  });
+  getEl('admin-user-search')?.addEventListener('input', renderAdminUsersList);
+  getEl('btn-admin-reset-month')?.addEventListener('click', async () => {
+    if (!confirm('Đặt lại điểm tháng của toàn bộ thành viên về 0? (Điểm vĩnh viễn được giữ nguyên)')) return;
+    try {
+      await adminResetMonthlyPointsInCloud(state.users);
+      showToast('Đã đặt lại điểm tháng về 0.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể đặt lại điểm tháng.', true);
+    }
+  });
+
+  // Words & Threads filters
+  getEl('admin-word-search')?.addEventListener('input', renderAdminWordsList);
+  getEl('admin-thread-search')?.addEventListener('input', renderAdminThreadsList);
+  getEl('admin-thread-tag-filter')?.addEventListener('change', renderAdminThreadsList);
+
+  // Badge Studio Events
+  renderPresetBadgesGrid();
+  renderBadgeStudioEmblemPicker();
+  renderBadgeStudioPreview();
+  getEl('badge-lib-label')?.addEventListener('input', renderBadgeStudioPreview);
+  getEl('badge-lib-color')?.addEventListener('change', () => {
+    renderBadgeStudioEmblemPicker();
+    renderBadgeStudioPreview();
+  });
+  getEl<HTMLInputElement>('badge-lib-image-file')?.addEventListener('change', async e => {
+    const inp = e.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    try {
+      state.studioImageUrl = await compressImageFileToDataUrl(file, 64, 0.85);
+      renderBadgeStudioEmblemPicker();
+      renderBadgeStudioPreview();
+      showToast('Đã tải ảnh huy hiệu!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể xử lý ảnh.', true);
+    } finally {
+      inp.value = '';
+    }
+  });
+  getEl('btn-badge-lib-clear-img')?.addEventListener('click', () => {
+    state.studioImageUrl = '';
+    renderBadgeStudioEmblemPicker();
+    renderBadgeStudioPreview();
+  });
+  getEl('btn-badge-lib-cancel')?.addEventListener('click', resetBadgeStudioForm);
+  getEl<HTMLFormElement>('form-badge-studio')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const label = getEl<HTMLInputElement>('badge-lib-label')?.value.trim() || '';
+    const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+    if (!label) {
+      showToast('Vui lòng nhập tên huy hiệu.', true);
+      return;
+    }
+    try {
+      if (state.studioEditingBadgeId) {
+        await updateCustomBadgeInCloud(state.studioEditingBadgeId, {
+          label,
+          icon: state.studioSelectedEmblem,
+          color,
+          imageUrl: state.studioImageUrl
+        });
+        showToast(`Đã cập nhật huy hiệu "${label}"!`);
+      } else {
+        await createCustomBadgeInCloud(state.currentAdminUid || 'admin', {
+          label,
+          icon: state.studioSelectedEmblem,
+          color,
+          imageUrl: state.studioImageUrl
+        });
+        showToast(`Đã tạo huy hiệu "${label}" lên Cloud!`);
+      }
+      resetBadgeStudioForm();
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể lưu huy hiệu lên Firebase.', true);
+    }
+  });
+
+  // Edit User Modal
+  getEl('btn-close-edit-user')?.addEventListener('click', closeEditUserModal);
+  getEl('btn-cancel-edit-user')?.addEventListener('click', closeEditUserModal);
+  getEl('edit-badge-color')?.addEventListener('change', renderEmblemPicker);
+  getEl<HTMLSelectElement>('edit-preset-badge')?.addEventListener('change', e => {
+    const sel = e.target as HTMLSelectElement;
+    const opt = sel.selectedOptions?.[0];
+    if (!opt || !opt.value) return;
+    if (opt.dataset.icon) state.selectedEmblemKey = opt.dataset.icon;
+    if (opt.dataset.color) {
+      const colSel = getEl<HTMLSelectElement>('edit-badge-color');
+      if (colSel) colSel.value = opt.dataset.color;
+    }
+    state.userBadgeImageUrl = opt.dataset.imageUrl || '';
+    renderEditUserBadgeImagePreview();
+    renderEmblemPicker();
+  });
+  getEl<HTMLInputElement>('edit-badge-image-file')?.addEventListener('change', async e => {
+    const inp = e.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    try {
+      state.userBadgeImageUrl = await compressImageFileToDataUrl(file, 64, 0.85);
+      renderEditUserBadgeImagePreview();
+      renderEmblemPicker();
+      showToast('Đã tải ảnh cho danh hiệu!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể xử lý ảnh.', true);
+    } finally {
+      inp.value = '';
+    }
+  });
+  getEl('btn-clear-edit-badge-img')?.addEventListener('click', () => {
+    state.userBadgeImageUrl = '';
+    renderEditUserBadgeImagePreview();
+    renderEmblemPicker();
+  });
+  getEl('btn-cancel-badge-chip-edit')?.addEventListener('click', resetUserBadgeChipEditor);
+  getEl('btn-add-badge')?.addEventListener('click', () => {
+    const custom = getEl<HTMLInputElement>('edit-custom-badge')?.value.trim() || '';
+    const preset = getEl<HTMLSelectElement>('edit-preset-badge')?.value.trim() || '';
+    const label = (custom || preset).slice(0, 40);
+    const color = getEl<HTMLSelectElement>('edit-badge-color')?.value || 'gold';
+    if (!label) {
+      showToast('Vui lòng chọn hoặc nhập tên danh hiệu.');
+      return;
+    }
+
+    const nextBadge: BadgeObj = {
+      icon: state.selectedEmblemKey,
+      label,
+      color,
+      ...(state.userBadgeImageUrl ? { imageUrl: state.userBadgeImageUrl } : {})
+    };
+
+    if (state.editingBadgeChipIdx !== null && state.tempBadges[state.editingBadgeChipIdx]) {
+      const targetOld = state.tempBadges[state.editingBadgeChipIdx];
+      if (targetOld.autoKey && !state.tempSuppressedAuto.includes(targetOld.autoKey)) {
+        state.tempSuppressedAuto.push(targetOld.autoKey);
+      }
+      state.tempBadges[state.editingBadgeChipIdx] = nextBadge;
+      renderEditBadgeChips();
+      resetUserBadgeChipEditor();
+      showToast(`Đã cập nhật danh hiệu "${label}".`);
+      return;
+    }
+
+    if (!state.tempBadges.some(b => b.label.toLowerCase() === label.toLowerCase())) {
+      state.tempBadges.push(nextBadge);
+      const lower = label.toLowerCase();
+      if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
+      if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
+      if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
+      if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');
+      if (lower.includes('admin')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_admin');
+      renderEditBadgeChips();
+    } else {
+      showToast('Thành viên đã có danh hiệu này rồi.');
+    }
+    resetUserBadgeChipEditor();
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.btn-step').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-target');
+      const delta = parseInt(btn.getAttribute('data-delta') || '0', 10);
+      const inp = targetId ? getEl<HTMLInputElement>(targetId) : null;
+      if (!inp) return;
+      inp.value = String(Math.max(0, (parseInt(inp.value || '0', 10) || 0) + delta));
+    });
+  });
+
+  getEl<HTMLFormElement>('form-edit-user')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!state.editingUserId) return;
+    const name = (getEl<HTMLInputElement>('edit-user-name')?.value || '').trim();
+    const pointsMonth = Math.max(0, parseInt(getEl<HTMLInputElement>('edit-points-month')?.value || '0', 10) || 0);
+    const pointsAll = Math.max(0, parseInt(getEl<HTMLInputElement>('edit-points-all')?.value || '0', 10) || 0);
+    const wordsAdded = Math.max(0, parseInt(getEl<HTMLInputElement>('edit-words-added')?.value || '0', 10) || 0);
+    const role = getEl<HTMLSelectElement>('edit-user-role')?.value === 'admin' ? 'admin' : 'user';
+    const customBadges = state.tempBadges.filter(b => !b.isAuto);
+
+    try {
+      await adminUpdateUserInCloud(state.editingUserId, {
+        name,
+        pointsMonth,
+        pointsAll,
+        wordsAdded,
+        role,
+        badges: customBadges,
+        suppressedAutoBadges: state.tempSuppressedAuto
+      });
+      closeEditUserModal();
+      showToast('Đã lưu cập nhật thành viên lên Firebase!');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể lưu cập nhật thành viên.', true);
+    }
+  });
+
+  // Edit Word Modal
+  getEl('btn-close-edit-word')?.addEventListener('click', closeEditWordModal);
+  getEl('btn-cancel-edit-word')?.addEventListener('click', closeEditWordModal);
+  getEl<HTMLFormElement>('form-edit-word')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!state.editingWordId) return;
+    try {
+      await adminUpdateWordInCloud(state.editingWordId, {
+        tiengViet: getEl<HTMLInputElement>('edit-word-vi')?.value.trim() || '',
+        tiengJrai: getEl<HTMLInputElement>('edit-word-jrai')?.value.trim() || '',
+        loaiTu: getEl<HTMLInputElement>('edit-word-type')?.value.trim() || 'Từ vựng',
+        viDuViet: getEl<HTMLInputElement>('edit-word-ex-vi')?.value.trim() || '',
+        viDuJrai: getEl<HTMLInputElement>('edit-word-ex-jrai')?.value.trim() || ''
+      });
+      closeEditWordModal();
+      showToast('Đã cập nhật từ vựng trên Firebase!');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật từ vựng.', true);
+    }
+  });
+}
+
+function bootstrap(): void {
+  initTheme();
+  initTabs();
+  bindEvents();
+  scanLocalStorageCounts();
+
+  subscribeAuth(async fbUser => {
+    const authGate = getEl('admin-auth-gate');
+    const dashboard = getEl('admin-dashboard');
+    const userPill = getEl('admin-user-pill');
+    const logoutBtn = getEl('btn-admin-logout');
+    const deniedBox = getEl('gate-denied-box');
+    const deniedActions = getEl('gate-denied-actions');
+    const loginBtn = getEl('btn-admin-google-login');
+
+    if (!fbUser) {
+      state.currentAdminUid = null;
+      state.currentAdminEmail = null;
+      clearSubscriptions();
+      authGate?.classList.remove('hidden');
+      dashboard?.classList.add('hidden');
+      userPill?.classList.add('hidden');
+      logoutBtn?.classList.add('hidden');
+      deniedBox?.classList.add('hidden');
+      deniedActions?.classList.add('hidden');
+      loginBtn?.classList.remove('hidden');
+      return;
+    }
+
+    const isAdmin = await checkIsFirebaseAdmin(fbUser);
+    if (!isAdmin) {
+      state.currentAdminUid = null;
+      clearSubscriptions();
+      authGate?.classList.remove('hidden');
+      dashboard?.classList.add('hidden');
+      userPill?.classList.remove('hidden');
+      if (userPill) userPill.textContent = fbUser.email || 'Chưa cấp quyền';
+      logoutBtn?.classList.remove('hidden');
+      loginBtn?.classList.add('hidden');
+      deniedActions?.classList.remove('hidden');
+      if (deniedBox) {
+        deniedBox.textContent = `Tài khoản ${fbUser.email || ''} hiện chưa có quyền Quản trị viên. Vui lòng đăng nhập bằng tài khoản Google quản trị (dtlamm630@gmail.com).`;
+        deniedBox.classList.remove('hidden');
+      }
+      return;
+    }
+
+    await ensureUserProfile(fbUser);
+    state.currentAdminUid = fbUser.uid;
+    state.currentAdminEmail = fbUser.email || '';
+
+    authGate?.classList.add('hidden');
+    dashboard?.classList.remove('hidden');
+    userPill?.classList.remove('hidden');
+    if (userPill) userPill.textContent = fbUser.email || fbUser.displayName || 'Admin';
+    logoutBtn?.classList.remove('hidden');
+
+    try {
+      const autoRes = await tryAutoMigrateLegacyOnAdminLogin();
+      if (autoRes.migrated) {
+        showMigrationStatus(
+          'local-migrate-result',
+          `Đã tự động đồng bộ dữ liệu cũ từ trình duyệt lên Firebase: ${autoRes.usersCount} thành viên, ${autoRes.wordsCount} từ, ${autoRes.threadsCount} bài!`
+        );
+        showToast('Đã tự động đẩy dữ liệu cũ lên Firebase!');
+      }
+    } catch (err) {
+      console.warn('Auto migration check failed:', err);
+    }
+
+    scanLocalStorageCounts();
+    startAdminSubscriptions();
+  });
+}
+
+bootstrap();

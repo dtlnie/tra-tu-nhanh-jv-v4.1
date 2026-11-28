@@ -1,0 +1,1829 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  linkWithPopup,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  signOut,
+  onAuthStateChanged,
+  type User as FirebaseUser
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  serverTimestamp,
+  writeBatch,
+  type Unsubscribe
+} from 'firebase/firestore';
+import firebaseConfig from '../firebase-applet-config.json';
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export const ROOT_ADMIN_EMAIL = 'dtlamm630@gmail.com';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write'
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map(provider => ({
+          providerId: provider.providerId,
+          email: provider.email
+        })) || []
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export async function testConnection(): Promise<boolean> {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+    return false;
+  }
+}
+
+void testConnection();
+
+// ============================================================================
+// SHARED DATA TYPES & SANITIZERS
+// ============================================================================
+export type NameFontKey = 'default' | 'serif' | 'mono' | 'display' | 'script';
+export type NameColorKey =
+  | 'default'
+  | 'sky'
+  | 'emerald'
+  | 'gold'
+  | 'rose'
+  | 'violet'
+  | 'gradient-sunset'
+  | 'gradient-ocean';
+
+export const NAME_FONTS: { key: NameFontKey; label: string }[] = [
+  { key: 'default', label: 'Mặc định (Hiện đại)' },
+  { key: 'serif', label: 'Cổ điển (Serif)' },
+  { key: 'display', label: 'Nổi bật (Đậm)' },
+  { key: 'mono', label: 'Kỹ thuật (Mono)' },
+  { key: 'script', label: 'Nghệ thuật (Mềm)' }
+];
+
+export const NAME_COLORS: { key: NameColorKey; label: string; swatch: string }[] = [
+  { key: 'default', label: 'Mặc định', swatch: '#64748b' },
+  { key: 'sky', label: 'Xanh dương', swatch: '#0284c7' },
+  { key: 'emerald', label: 'Ngọc lục', swatch: '#059669' },
+  { key: 'gold', label: 'Vàng kim', swatch: '#d97706' },
+  { key: 'rose', label: 'Đỏ hồng', swatch: '#e11d48' },
+  { key: 'violet', label: 'Tím hoàng gia', swatch: '#7c3aed' },
+  { key: 'gradient-sunset', label: 'Gradient Hoàng hôn', swatch: 'linear-gradient(135deg, #f97316, #ec4899)' },
+  { key: 'gradient-ocean', label: 'Gradient Đại dương', swatch: 'linear-gradient(135deg, #06b6d4, #6366f1)' }
+];
+
+export interface BadgeObj {
+  icon: string;
+  label: string;
+  color: string;
+  imageUrl?: string;
+  isAuto?: boolean;
+  autoKey?: string;
+}
+
+export interface CustomBadgeDef {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  imageUrl?: string;
+  createdBy: string;
+  createdAt?: number;
+}
+
+export interface AppUser {
+  id: string;
+  uid: string;
+  username?: string;
+  name: string;
+  avatarUrl?: string;
+  nameFont?: NameFontKey;
+  nameColor?: NameColorKey;
+  role: 'user' | 'admin';
+  pointsMonth: number;
+  pointsAll: number;
+  wordsAdded: number;
+  joinedAt: number;
+  badges: BadgeObj[];
+  suppressedAutoBadges: string[];
+  followers?: string[];
+  following?: string[];
+  account?: string;
+  phone?: string;
+}
+
+export interface CustomWord {
+  id: string;
+  tiengViet: string;
+  tiengJrai: string;
+  loaiTu: string;
+  viDuViet: string;
+  viDuJrai: string;
+  amThanhViet?: string;
+  amThanhJrai: string;
+  isUserAdded?: boolean;
+  contributedBy: string;
+  contributedByUserId: string;
+  createdAt?: number;
+}
+
+export interface ThreadReply {
+  id: string;
+  authorId: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: 'user' | 'admin';
+  text: string;
+  createdAt: number;
+}
+
+export interface ThreadPost {
+  id: string;
+  authorId: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: 'user' | 'admin';
+  tag: string;
+  content: string;
+  isPinned: boolean;
+  likesCount: number;
+  repliesCount: number;
+  likes: string[];
+  replies: ThreadReply[];
+  createdAt: number;
+}
+
+export function sanitizeId(raw: string, fallbackPrefix = 'id'): string {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 120);
+  return cleaned || `${fallbackPrefix}_${Date.now()}`;
+}
+
+export function escapeHtml(str: string | null | undefined): string {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+export function timestampToMillis(val: unknown): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (val && typeof val === 'object' && 'toMillis' in val && typeof (val as { toMillis: () => number }).toMillis === 'function') {
+    return (val as { toMillis: () => number }).toMillis();
+  }
+  return Date.now();
+}
+
+// ============================================================================
+// CUSTOM HAND-DRAWN SVG BADGE CATALOG (SHARED BY MAIN APP & ADMIN PORTAL)
+// ============================================================================
+export const BADGE_COLOR_THEMES: Record<
+  string,
+  { bg: string; stroke: string; fill: string; accent: string; text: string }
+> = {
+  gold: { bg: '#fef3c7', stroke: '#b45309', fill: '#facc15', accent: '#dc2626', text: '#78350f' },
+  blue: { bg: '#dbeafe', stroke: '#1d4ed8', fill: '#3b82f6', accent: '#93c5fd', text: '#1e3a8a' },
+  green: { bg: '#dcfce7', stroke: '#15803d', fill: '#22c55e', accent: '#86efac', text: '#14532d' },
+  purple: { bg: '#f3e8ff', stroke: '#7e22ce', fill: '#a855f7', accent: '#d8b4fe', text: '#581c87' },
+  rose: { bg: '#ffe4e6', stroke: '#be123c', fill: '#f43f5e', accent: '#fda4af', text: '#881337' }
+};
+
+export function sanitizeDataImageUrl(url: unknown, maxLen = 200000): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > maxLen) return '';
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function sanitizeNameFont(val: unknown): NameFontKey {
+  const valid: NameFontKey[] = ['default', 'serif', 'mono', 'display', 'script'];
+  return valid.includes(val as NameFontKey) ? (val as NameFontKey) : 'default';
+}
+
+export function sanitizeNameColor(val: unknown): NameColorKey {
+  const valid: NameColorKey[] = ['default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean'];
+  return valid.includes(val as NameColorKey) ? (val as NameColorKey) : 'default';
+}
+
+export async function compressImageFileToDataUrl(
+  file: File,
+  maxDim = 160,
+  quality = 0.8
+): Promise<string> {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không thể đọc hình ảnh.'));
+      el.src = objectUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = maxDim;
+    canvas.height = maxDim;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+
+    // Center crop square for crisp avatar & badge emblem
+    const side = Math.min(img.width, img.height);
+    const sx = Math.max(0, (img.width - side) / 2);
+    const sy = Math.max(0, (img.height - side) / 2);
+    ctx.clearRect(0, 0, maxDim, maxDim);
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, maxDim, maxDim);
+
+    let out = canvas.toDataURL('image/webp', quality);
+    if (!out.startsWith('data:image/webp')) {
+      out = canvas.toDataURL('image/png');
+    }
+    if (out.length > 180000) {
+      out = canvas.toDataURL('image/jpeg', 0.72);
+    }
+    const safe = sanitizeDataImageUrl(out, 195000);
+    if (!safe) throw new Error('Ảnh quá lớn sau khi nén, vui lòng chọn ảnh nhẹ hơn.');
+    return safe;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export function getFacebookAvatarSvg(size = 38): string {
+  return `
+    <svg class="fb-default-avatar-svg" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
+      <circle cx="18" cy="18" r="18" fill="var(--fb-avatar-bg, #e4e6eb)"/>
+      <circle cx="18" cy="13.5" r="6" fill="var(--fb-avatar-figure, #8a8d91)"/>
+      <path d="M7.5 30.5c0-5.8 4.7-10.5 10.5-10.5s10.5 4.7 10.5 10.5" fill="var(--fb-avatar-figure, #8a8d91)"/>
+    </svg>
+  `;
+}
+
+export function renderUserAvatarHtml(
+  user: Pick<AppUser, 'name' | 'avatarUrl'> | null | undefined,
+  size = 38
+): string {
+  const safeImg = sanitizeDataImageUrl(user?.avatarUrl, 200000);
+  if (safeImg) {
+    return `<img class="user-custom-avatar-img" src="${safeImg}" width="${size}" height="${size}" alt="${escapeHtml(user?.name || 'Avatar')}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;display:block;" />`;
+  }
+  return getFacebookAvatarSvg(size);
+}
+
+export function getStyledNameClasses(
+  user: Pick<AppUser, 'nameFont' | 'nameColor'> | null | undefined
+): string {
+  const font = sanitizeNameFont(user?.nameFont);
+  const color = sanitizeNameColor(user?.nameColor);
+  return `uname-font-${font} uname-color-${color}`;
+}
+
+export const CUSTOM_BADGE_CATALOG = [
+  { key: 'crown', name: 'Vương miện' },
+  { key: 'trophy', name: 'Cúp quán quân' },
+  { key: 'star', name: 'Ngôi sao đóng góp' },
+  { key: 'year1', name: 'Huy chương 1 năm' },
+  { key: 'year2', name: 'Khiên 2 năm' },
+  { key: 'leaf', name: 'Lá rừng Tây Nguyên' },
+  { key: 'shield', name: 'Khiên kiểm duyệt' },
+  { key: 'quill', name: 'Bút lông dịch giả' },
+  { key: 'flame', name: 'Ngọn lửa nhiệt huyết' },
+  { key: 'diamond', name: 'Kim cương danh dự' },
+  { key: 'medal', name: 'Huy chương danh dự' },
+  { key: 'book', name: 'Sách từ điển vàng' },
+  { key: 'compass', name: 'La bàn khám phá' },
+  { key: 'spark', name: 'Tia sáng ngôn ngữ' }
+];
+
+export const PRESET_BADGE_TEMPLATES: Array<{ label: string; icon: string; color: string }> = [
+  { label: 'Top 1 Bảng Vàng', icon: 'trophy', color: 'gold' },
+  { label: 'Người đóng góp', icon: 'star', color: 'blue' },
+  { label: '1 năm đồng hành', icon: 'year1', color: 'green' },
+  { label: '2 năm đồng hành', icon: 'year2', color: 'purple' },
+  { label: 'Chuyên gia Jrai', icon: 'leaf', color: 'green' },
+  { label: 'Kiểm duyệt viên', icon: 'shield', color: 'purple' },
+  { label: 'Dịch giả tích cực', icon: 'quill', color: 'blue' },
+  { label: 'Ngọn lửa Tây Nguyên', icon: 'flame', color: 'rose' },
+  { label: 'Đại sứ văn hóa Jrai', icon: 'medal', color: 'gold' },
+  { label: 'Thành viên tiên phong', icon: 'compass', color: 'blue' },
+  { label: 'Bậc thầy luyện từ', icon: 'book', color: 'gold' },
+  { label: 'Sáng tạo cộng đồng', icon: 'spark', color: 'purple' }
+];
+
+export function getBadgeEmblemSvg(iconKey = 'star', colorKey = 'gold', size = 20): string {
+  const t = BADGE_COLOR_THEMES[colorKey] || BADGE_COLOR_THEMES.gold;
+  let artwork = '';
+
+  switch (iconKey) {
+    case 'crown':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M7.5 21.5L6.5 12L11.8 15.5L16 8.5L20.2 15.5L25.5 12L24.5 21.5H7.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <rect x="8" y="22.5" width="16" height="2.4" rx="1.2" fill="${t.stroke}"/>
+        <circle cx="16" cy="16.8" r="1.7" fill="${t.accent}"/>
+      `;
+      break;
+    case 'trophy':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M10.5 9H21.5V14.5C21.5 17.5 19 20 16 20C13 20 10.5 17.5 10.5 14.5V9Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4"/>
+        <path d="M10.5 10.5H7.8C7.8 13.5 9 15.2 10.7 15.6" fill="none" stroke="${t.stroke}" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M21.5 10.5H24.2C24.2 13.5 23 15.2 21.3 15.6" fill="none" stroke="${t.stroke}" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M16 20V23.2M12 24.2H20" stroke="${t.stroke}" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="16" cy="14" r="1.6" fill="${t.accent}"/>
+      `;
+      break;
+    case 'year1':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M9 19.5C7 16.5 7.5 11.5 11 9.5M23 19.5C25 16.5 24.5 11.5 21 9.5" fill="none" stroke="${t.fill}" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="16" cy="15.5" r="6.5" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.3"/>
+        <path d="M14.3 13.2L16.3 11.8V19.2M14.2 19.2H18.2" fill="none" stroke="#ffffff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+      break;
+    case 'year2':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M9 9.5L16 7L23 9.5V16.5C23 20.8 19.8 23.7 16 25C12.2 23.7 9 20.8 9 16.5V9.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M13.5 13.5C13.5 12.1 14.6 11.2 16 11.2C17.4 11.2 18.4 12.1 18.4 13.3C18.4 14.8 16.6 15.8 13.8 18.8H18.6" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+      break;
+    case 'leaf':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M8.5 23.5C8.5 14 14.5 8 24 8C24 17.5 18 23.5 8.5 23.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M8.5 23.5L19.5 12.5M14 18H18.5M16 16V12" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+      `;
+      break;
+    case 'shield':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M9.5 9L16 6.8L22.5 9V16.2C22.5 20.4 19.6 23.5 16 25C12.4 23.5 9.5 20.4 9.5 16.2V9Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4"/>
+        <path d="M12.5 16L15 18.5L19.8 13.2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      `;
+      break;
+    case 'quill':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M23.5 7.5C17.5 8 12.5 12 11 18.5L8.5 23.5L13.5 21C19.5 19.5 23 14.2 23.5 7.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M8.5 23.5L19.5 11.5" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+      `;
+      break;
+    case 'flame':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M16 6.5C16 6.5 22.5 12 22.5 17.5C22.5 21.4 19.6 24.5 16 24.5C12.4 24.5 9.5 21.4 9.5 17.5C9.5 14.5 11.2 12 12.6 10.6C12.8 12.6 14 13.6 14 13.6C14 10.5 16 6.5 16 6.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M16 15.2C17.8 17 18.5 18.6 18.5 20.2C18.5 21.7 17.4 22.8 16 22.8C14.6 22.8 13.5 21.7 13.5 20.2C13.5 18.6 14.3 17 16 15.2Z" fill="${t.accent}"/>
+      `;
+      break;
+    case 'diamond':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <polygon points="11,9.5 21,9.5 25,14.5 16,24.5 7,14.5" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <polyline points="7,14.5 25,14.5" stroke="#ffffff" stroke-width="1.2"/>
+        <polyline points="11,9.5 16,24.5 21,9.5" fill="none" stroke="${t.accent}" stroke-width="1.2"/>
+      `;
+      break;
+    case 'medal':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M11.5 6.5L14.5 13H10.5L8 6.5H11.5Z" fill="${t.accent}"/>
+        <path d="M20.5 6.5L17.5 13H21.5L24 6.5H20.5Z" fill="${t.stroke}"/>
+        <circle cx="16" cy="18" r="6.2" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4"/>
+        <circle cx="16" cy="18" r="2.6" fill="#ffffff"/>
+      `;
+      break;
+    case 'book':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M8.5 9.5C11 9.5 14 10.2 16 11.8C18 10.2 21 9.5 23.5 9.5V21.5C21 21.5 18 22.2 16 23.5C14 22.2 11 21.5 8.5 21.5V9.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.4" stroke-linejoin="round"/>
+        <line x1="16" y1="11.8" x2="16" y2="23.5" stroke="#ffffff" stroke-width="1.4"/>
+      `;
+      break;
+    case 'compass':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <circle cx="16" cy="16" r="8.2" fill="none" stroke="${t.stroke}" stroke-width="1.5"/>
+        <polygon points="16,9.2 18.6,16 16,22.8 13.4,16" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.2" stroke-linejoin="round"/>
+        <circle cx="16" cy="16" r="1.6" fill="${t.accent}"/>
+      `;
+      break;
+    case 'spark':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <path d="M16 6.5L18.4 13.6L25.5 16L18.4 18.4L16 25.5L13.6 18.4L6.5 16L13.6 13.6L16 6.5Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.3" stroke-linejoin="round"/>
+        <circle cx="16" cy="16" r="2" fill="#ffffff"/>
+      `;
+      break;
+    case 'star':
+    default:
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <polygon points="16,6.8 18.7,12.4 24.8,13.2 20.4,17.5 21.4,23.6 16,20.7 10.6,23.6 11.6,17.5 7.2,13.2 13.3,12.4" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.3" stroke-linejoin="round"/>
+        <circle cx="16" cy="15.8" r="2.2" fill="${t.accent}"/>
+      `;
+      break;
+  }
+
+  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${artwork}</svg>`;
+}
+
+export function getBadgeVisualHtml(badge: Pick<BadgeObj, 'icon' | 'color' | 'imageUrl' | 'label'>, size = 20): string {
+  const safeImg = sanitizeDataImageUrl(badge.imageUrl, 120000);
+  if (safeImg) {
+    return `<img class="badge-custom-img" src="${safeImg}" width="${size}" height="${size}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;display:block;" />`;
+  }
+  return getBadgeEmblemSvg(badge.icon, badge.color, size);
+}
+
+export function renderBadgeSymbolHtml(badge: BadgeObj, sizeClass = ''): string {
+  const size = sizeClass === 'sm' ? 17 : 20;
+  const label = badge.label || 'Danh hiệu';
+  return `<span class="badge-symbol-only ${sizeClass}" data-badge-title="${escapeHtml(label)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${getBadgeVisualHtml(badge, size)}</span>`;
+}
+
+export function inferBadgeVisual(cleanLabel: string): { icon: string; color: string } {
+  const lower = (cleanLabel || '').toLowerCase();
+  if (lower.includes('admin') || lower.includes('quản trị')) return { icon: 'crown', color: 'gold' };
+  if (lower.includes('top 1') || lower.includes('bảng vàng') || lower.includes('quán quân')) return { icon: 'trophy', color: 'gold' };
+  if (lower.includes('2 năm')) return { icon: 'year2', color: 'purple' };
+  if (lower.includes('1 năm')) return { icon: 'year1', color: 'green' };
+  if (lower.includes('đóng góp')) return { icon: 'star', color: 'blue' };
+  if (lower.includes('chuyên gia') || lower.includes('jrai')) return { icon: 'leaf', color: 'green' };
+  if (lower.includes('kiểm duyệt')) return { icon: 'shield', color: 'purple' };
+  if (lower.includes('dịch giả')) return { icon: 'quill', color: 'blue' };
+  if (lower.includes('nhiệt huyết') || lower.includes('lửa')) return { icon: 'flame', color: 'rose' };
+  if (lower.includes('đại sứ') || lower.includes('huy chương')) return { icon: 'medal', color: 'gold' };
+  if (lower.includes('sách') || lower.includes('luyện từ')) return { icon: 'book', color: 'gold' };
+  if (lower.includes('tiên phong') || lower.includes('khám phá')) return { icon: 'compass', color: 'blue' };
+  if (lower.includes('sáng tạo')) return { icon: 'spark', color: 'purple' };
+  return { icon: 'diamond', color: 'gold' };
+}
+
+export function normalizeBadge(rawBadge: unknown): BadgeObj | null {
+  if (!rawBadge) return null;
+  if (typeof rawBadge === 'object' && 'label' in rawBadge) {
+    const obj = rawBadge as Partial<BadgeObj>;
+    const label = String(obj.label || '').trim().slice(0, 40);
+    if (!label) return null;
+    const inferred = inferBadgeVisual(label);
+    const safeImg = sanitizeDataImageUrl(obj.imageUrl, 120000);
+    return {
+      icon: obj.icon || inferred.icon,
+      label,
+      color: obj.color && BADGE_COLOR_THEMES[obj.color] ? obj.color : inferred.color,
+      ...(safeImg ? { imageUrl: safeImg } : {})
+    };
+  }
+  const rawStr = String(rawBadge).trim();
+  if (!rawStr) return null;
+  const stripped = rawStr
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .trim();
+  const label = (stripped || rawStr).slice(0, 40);
+  const inferred = inferBadgeVisual(label);
+  return { icon: inferred.icon, label, color: inferred.color };
+}
+
+export function getUserBadges(user: AppUser | null | undefined, isTop1 = false): BadgeObj[] {
+  if (!user) return [];
+  const badges: BadgeObj[] = [];
+  const suppressed = Array.isArray(user.suppressedAutoBadges) ? user.suppressedAutoBadges : [];
+
+  function pushUnique(badgeObj: BadgeObj | null) {
+    if (!badgeObj || !badgeObj.label) return;
+    const key = badgeObj.label.toLowerCase();
+    if (!badges.some(existing => existing.label.toLowerCase() === key)) {
+      badges.push(badgeObj);
+    }
+  }
+
+  if (user.role === 'admin' && !suppressed.includes('auto_admin')) {
+    pushUnique({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold', isAuto: true, autoKey: 'auto_admin' });
+  }
+  if (isTop1 && !suppressed.includes('auto_top1')) {
+    pushUnique({ icon: 'trophy', label: 'Top 1 Bảng Vàng', color: 'gold', isAuto: true, autoKey: 'auto_top1' });
+  }
+  if (Number(user.wordsAdded) >= 5 && !suppressed.includes('auto_contrib')) {
+    pushUnique({ icon: 'star', label: 'Người đóng góp', color: 'blue', isAuto: true, autoKey: 'auto_contrib' });
+  }
+
+  if (user.joinedAt) {
+    const years = (Date.now() - Number(user.joinedAt)) / (365 * 86400000);
+    if (years >= 2 && !suppressed.includes('auto_year2')) {
+      pushUnique({ icon: 'year2', label: '2 năm đồng hành', color: 'purple', isAuto: true, autoKey: 'auto_year2' });
+    } else if (years >= 1 && !suppressed.includes('auto_year1')) {
+      pushUnique({ icon: 'year1', label: '1 năm đồng hành', color: 'green', isAuto: true, autoKey: 'auto_year1' });
+    }
+  }
+
+  if (Array.isArray(user.badges)) {
+    user.badges.forEach(raw => {
+      const norm = normalizeBadge(raw);
+      if (!norm) return;
+      const lower = norm.label.toLowerCase();
+      if (lower === 'admin' && badges.some(b => b.autoKey === 'auto_admin')) return;
+      if ((lower === '1 năm' || lower === '1 năm đồng hành') && badges.some(b => b.autoKey === 'auto_year1')) return;
+      if ((lower === '2 năm' || lower === '2 năm đồng hành') && badges.some(b => b.autoKey === 'auto_year2')) return;
+      if (lower === 'top 1 bxh' && badges.some(b => b.autoKey === 'auto_top1')) return;
+      pushUnique(norm);
+    });
+  }
+
+  return badges;
+}
+
+// ============================================================================
+// AUTHENTICATION & ADMIN CHECK
+// ============================================================================
+export async function signInWithGoogle(): Promise<FirebaseUser> {
+  const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signOutFirebase(): Promise<void> {
+  await signOut(auth);
+}
+
+export function subscribeAuth(callback: (fbUser: FirebaseUser | null) => void): Unsubscribe {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function checkIsFirebaseAdmin(fbUser: FirebaseUser | null): Promise<boolean> {
+  if (!fbUser || !fbUser.emailVerified) return false;
+  if (fbUser.email?.toLowerCase() === ROOT_ADMIN_EMAIL.toLowerCase()) return true;
+  const path = `admins/${fbUser.uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'admins', fbUser.uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeUsername(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+}
+
+export async function registerWithUsername(
+  usernameRaw: string,
+  password: string,
+  displayNameRaw?: string
+): Promise<FirebaseUser> {
+  const username = normalizeUsername(usernameRaw);
+  if (username.length < 3 || username.length > 32) {
+    throw new Error('Tên đăng nhập cần từ 3 đến 32 ký tự (chữ không dấu, số, _ hoặc -).');
+  }
+  if (!password || password.length < 6) {
+    throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+  }
+  const existing = await getDoc(doc(db, 'username_directory', username));
+  if (existing.exists()) {
+    throw new Error('Tên đăng nhập này đã có người sử dụng. Vui lòng chọn tên khác.');
+  }
+
+  const syntheticEmail = `${username}@jraifast.local`;
+  const displayName = (displayNameRaw || username).trim().slice(0, 80) || username;
+
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, syntheticEmail, password);
+    const fbUser = cred.user;
+    await updateProfile(fbUser, { displayName });
+
+    const uid = sanitizeId(fbUser.uid, 'usr');
+    await setDoc(doc(db, 'username_directory', username), {
+      username,
+      uid,
+      authEmail: syntheticEmail,
+      createdAt: serverTimestamp()
+    });
+
+    const joinedAt = Date.now();
+    await setDoc(doc(db, 'users', uid), {
+      uid,
+      username,
+      name: displayName,
+      avatarUrl: '',
+      nameFont: 'default',
+      nameColor: 'default',
+      role: 'user',
+      pointsMonth: 0,
+      pointsAll: 0,
+      wordsAdded: 0,
+      joinedAt,
+      updatedAt: serverTimestamp()
+    });
+
+    await setDoc(doc(db, 'users', uid, 'private', 'info'), {
+      uid,
+      email: '',
+      phone: '',
+      authType: 'username',
+      updatedAt: serverTimestamp()
+    });
+
+    return fbUser;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/operation-not-allowed') {
+      throw new Error('ADMIN_NEED_ENABLE_EMAIL_PASS: Quản trị viên cần bật phương thức Email/Password trong Firebase Console (Authentication → Sign-in method) để kích hoạt đăng ký bằng Tên đăng nhập.');
+    }
+    if (code === 'auth/email-already-in-use') {
+      throw new Error('Tên đăng nhập này đã tồn tại trên hệ thống.');
+    }
+    throw err;
+  }
+}
+
+export async function signInWithUsername(
+  usernameRaw: string,
+  password: string
+): Promise<FirebaseUser> {
+  const username = normalizeUsername(usernameRaw);
+  if (username.length < 3) {
+    throw new Error('Vui lòng nhập tên đăng nhập hợp lệ.');
+  }
+  if (!password) {
+    throw new Error('Vui lòng nhập mật khẩu.');
+  }
+
+  let authEmail = `${username}@jraifast.local`;
+  try {
+    const dirSnap = await getDoc(doc(db, 'username_directory', username));
+    if (dirSnap.exists() && typeof dirSnap.data().authEmail === 'string') {
+      authEmail = dirSnap.data().authEmail;
+    }
+  } catch {
+    // Fallback to synthetic email
+  }
+
+  try {
+    const res = await signInWithEmailAndPassword(auth, authEmail, password);
+    return res.user;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/operation-not-allowed') {
+      throw new Error('ADMIN_NEED_ENABLE_EMAIL_PASS: Quản trị viên cần bật phương thức Email/Password trong Firebase Console để đăng nhập bằng Tên đăng nhập.');
+    }
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
+    }
+    throw err;
+  }
+}
+
+export async function linkGoogleToCurrentUser(): Promise<string> {
+  if (!auth.currentUser) throw new Error('Bạn chưa đăng nhập.');
+  try {
+    const res = await linkWithPopup(auth.currentUser, googleProvider);
+    const linkedEmail = res.user.email || res.user.providerData.find(p => p.providerId === 'google.com')?.email || '';
+    const uid = sanitizeId(res.user.uid, 'usr');
+    if (linkedEmail && !linkedEmail.endsWith('@jraifast.local')) {
+      await setDoc(
+        doc(db, 'users', uid, 'private', 'info'),
+        {
+          uid,
+          email: linkedEmail.slice(0, 200),
+          updatedAt: serverTimestamp()
+        },
+        { merge: true }
+      );
+    }
+    return linkedEmail;
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/credential-already-in-use' || code === 'auth/provider-already-linked') {
+      throw new Error('Tài khoản Google này đã được liên kết với tài khoản khác hoặc đã liên kết rồi.');
+    }
+    throw err;
+  }
+}
+
+export async function getMyPrivateInfo(uid: string): Promise<{ email: string; phone: string; authType: 'google' | 'username' }> {
+  const path = `users/${uid}/private/info`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'private', 'info'));
+    if (!snap.exists()) return { email: '', phone: '', authType: 'google' };
+    const d = snap.data();
+    return {
+      email: typeof d.email === 'string' ? d.email : '',
+      phone: typeof d.phone === 'string' ? d.phone : '',
+      authType: d.authType === 'username' ? 'username' : 'google'
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function updateMyPrivateContactInCloud(
+  uid: string,
+  updates: { email?: string; phone?: string }
+): Promise<void> {
+  const path = `users/${uid}/private/info`;
+  try {
+    const cleanEmail = (updates.email || '').trim().slice(0, 200);
+    const cleanPhone = (updates.phone || '').trim().slice(0, 30);
+    await setDoc(
+      doc(db, 'users', uid, 'private', 'info'),
+      {
+        uid,
+        email: cleanEmail,
+        phone: cleanPhone,
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateOwnProfileInCloud(
+  uid: string,
+  updates: {
+    name: string;
+    avatarUrl?: string;
+    nameFont?: NameFontKey;
+    nameColor?: NameColorKey;
+  }
+): Promise<void> {
+  const path = `users/${uid}`;
+  const cleanName = updates.name.trim().slice(0, 80);
+  if (!cleanName) throw new Error('Tên hiển thị không được để trống.');
+  const safeAvatar = typeof updates.avatarUrl === 'string' ? sanitizeDataImageUrl(updates.avatarUrl, 200000) : '';
+  const safeFont = sanitizeNameFont(updates.nameFont);
+  const safeColor = sanitizeNameColor(updates.nameColor);
+
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      name: cleanName,
+      avatarUrl: safeAvatar,
+      nameFont: safeFont,
+      nameColor: safeColor,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> {
+  const uid = sanitizeId(fbUser.uid, 'usr');
+  const userPath = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    const isRootAdmin = fbUser.email?.toLowerCase() === ROOT_ADMIN_EMAIL.toLowerCase() && fbUser.emailVerified;
+    const isSyntheticUser = Boolean(fbUser.email && fbUser.email.endsWith('@jraifast.local'));
+    const realEmail = isSyntheticUser ? '' : (fbUser.email || '').slice(0, 200);
+
+    if (snap.exists()) {
+      const d = snap.data();
+      if (isRootAdmin && d.role !== 'admin') {
+        await updateDoc(doc(db, 'users', uid), {
+          role: 'admin',
+          updatedAt: serverTimestamp()
+        });
+      }
+      if (isRootAdmin) {
+        const adminSnap = await getDoc(doc(db, 'admins', uid));
+        if (!adminSnap.exists()) {
+          await setDoc(doc(db, 'admins', uid), {
+            uid,
+            email: (fbUser.email || ROOT_ADMIN_EMAIL).slice(0, 200),
+            createdAt: serverTimestamp()
+          });
+        }
+      }
+      if (realEmail) {
+        await setDoc(
+          doc(db, 'users', uid, 'private', 'info'),
+          {
+            uid,
+            email: realEmail,
+            authType: isSyntheticUser ? 'username' : 'google',
+            updatedAt: serverTimestamp()
+          },
+          { merge: true }
+        );
+      }
+      return {
+        id: uid,
+        uid,
+        username: typeof d.username === 'string' ? d.username : undefined,
+        name: String(d.name || fbUser.displayName || 'Thành viên JraiFast'),
+        avatarUrl: sanitizeDataImageUrl(d.avatarUrl, 200000),
+        nameFont: sanitizeNameFont(d.nameFont),
+        nameColor: sanitizeNameColor(d.nameColor),
+        role: isRootAdmin ? 'admin' : d.role === 'admin' ? 'admin' : 'user',
+        pointsMonth: Number(d.pointsMonth) || 0,
+        pointsAll: Number(d.pointsAll) || 0,
+        wordsAdded: Number(d.wordsAdded) || 0,
+        joinedAt: Number(d.joinedAt) || Date.now(),
+        badges: Array.isArray(d.badges) ? d.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x)) : [],
+        suppressedAutoBadges: Array.isArray(d.suppressedAutoBadges) ? d.suppressedAutoBadges.map(String) : []
+      };
+    }
+
+    const displayName = (fbUser.displayName || fbUser.email?.split('@')[0] || 'Thành viên JraiFast').trim().slice(0, 80);
+    const joinedAt = Date.now();
+    const role: 'user' | 'admin' = isRootAdmin ? 'admin' : 'user';
+    const derivedUsername = isSyntheticUser ? fbUser.email?.split('@')[0] : undefined;
+
+    const payload: Record<string, unknown> = {
+      uid,
+      ...(derivedUsername ? { username: derivedUsername } : {}),
+      name: displayName,
+      avatarUrl: '',
+      nameFont: 'default',
+      nameColor: 'default',
+      role,
+      pointsMonth: 0,
+      pointsAll: 0,
+      wordsAdded: 0,
+      joinedAt,
+      updatedAt: serverTimestamp()
+    };
+
+    await setDoc(doc(db, 'users', uid), payload);
+    await setDoc(doc(db, 'users', uid, 'private', 'info'), {
+      uid,
+      email: realEmail,
+      phone: '',
+      authType: isSyntheticUser ? 'username' : 'google',
+      updatedAt: serverTimestamp()
+    });
+
+    if (isRootAdmin) {
+      await setDoc(doc(db, 'admins', uid), {
+        uid,
+        email: (fbUser.email || ROOT_ADMIN_EMAIL).slice(0, 200),
+        createdAt: serverTimestamp()
+      });
+    }
+
+    return {
+      id: uid,
+      uid,
+      username: derivedUsername,
+      name: displayName,
+      avatarUrl: '',
+      nameFont: 'default',
+      nameColor: 'default',
+      role,
+      pointsMonth: 0,
+      pointsAll: 0,
+      wordsAdded: 0,
+      joinedAt,
+      badges: [],
+      suppressedAutoBadges: []
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, userPath);
+  }
+}
+
+// ============================================================================
+// REALTIME SUBSCRIPTIONS (USERS, CUSTOM WORDS, FOLLOWS, THREADS, BADGE LIBRARY)
+// ============================================================================
+export function subscribeUsers(
+  onUpdate: (users: AppUser[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'users';
+  return onSnapshot(
+    collection(db, path),
+    snap => {
+      const list: AppUser[] = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id: d.id,
+          uid: String(data.uid || d.id),
+          username: typeof data.username === 'string' ? data.username : undefined,
+          name: String(data.name || 'Thành viên'),
+          avatarUrl: sanitizeDataImageUrl(data.avatarUrl, 200000),
+          nameFont: sanitizeNameFont(data.nameFont),
+          nameColor: sanitizeNameColor(data.nameColor),
+          role: data.role === 'admin' ? 'admin' : 'user',
+          pointsMonth: Number(data.pointsMonth) || 0,
+          pointsAll: Number(data.pointsAll) || 0,
+          wordsAdded: Number(data.wordsAdded) || 0,
+          joinedAt: Number(data.joinedAt) || Date.now(),
+          badges: Array.isArray(data.badges)
+            ? data.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x))
+            : [],
+          suppressedAutoBadges: Array.isArray(data.suppressedAutoBadges)
+            ? data.suppressedAutoBadges.map(String)
+            : []
+        };
+      });
+      onUpdate(list);
+    },
+    error => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeCustomBadges(
+  onUpdate: (badges: CustomBadgeDef[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'custom_badges';
+  return onSnapshot(
+    query(collection(db, path), orderBy('createdAt', 'desc')),
+    snap => {
+      const list: CustomBadgeDef[] = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id: d.id,
+          label: String(data.label || 'Danh hiệu'),
+          icon: String(data.icon || 'star'),
+          color: BADGE_COLOR_THEMES[String(data.color || 'gold')] ? String(data.color) : 'gold',
+          imageUrl: sanitizeDataImageUrl(data.imageUrl, 120000),
+          createdBy: String(data.createdBy || ''),
+          createdAt: timestampToMillis(data.createdAt)
+        };
+      });
+      onUpdate(list);
+    },
+    error => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function createCustomBadgeInCloud(
+  adminUid: string,
+  input: { label: string; icon: string; color: string; imageUrl?: string }
+): Promise<string> {
+  const badgeId = `bdg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `custom_badges/${badgeId}`;
+  const safeImg = sanitizeDataImageUrl(input.imageUrl, 120000);
+  try {
+    await setDoc(doc(db, 'custom_badges', badgeId), {
+      id: badgeId,
+      label: input.label.trim().slice(0, 40) || 'Danh hiệu mới',
+      icon: (input.icon || 'star').slice(0, 40),
+      color: BADGE_COLOR_THEMES[input.color] ? input.color : 'gold',
+      ...(safeImg ? { imageUrl: safeImg } : {}),
+      createdBy: sanitizeId(adminUid, 'adm'),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return badgeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCustomBadgeInCloud(
+  badgeId: string,
+  updates: { label: string; icon: string; color: string; imageUrl?: string }
+): Promise<void> {
+  const path = `custom_badges/${badgeId}`;
+  const safeImg = sanitizeDataImageUrl(updates.imageUrl, 120000);
+  try {
+    await updateDoc(doc(db, 'custom_badges', badgeId), {
+      label: updates.label.trim().slice(0, 40) || 'Danh hiệu',
+      icon: (updates.icon || 'star').slice(0, 40),
+      color: BADGE_COLOR_THEMES[updates.color] ? updates.color : 'gold',
+      imageUrl: safeImg,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCustomBadgeInCloud(badgeId: string): Promise<void> {
+  const path = `custom_badges/${badgeId}`;
+  try {
+    await deleteDoc(doc(db, 'custom_badges', badgeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeFollows(
+  onUpdate: (edges: { followerUid: string; targetUid: string }[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'follows';
+  return onSnapshot(
+    collection(db, path),
+    snap => {
+      const edges = snap.docs.map(d => ({
+        followerUid: String(d.data().followerUid || ''),
+        targetUid: String(d.data().targetUid || '')
+      }));
+      onUpdate(edges);
+    },
+    error => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeCustomWords(
+  onUpdate: (words: CustomWord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'custom_words';
+  return onSnapshot(
+    query(collection(db, path), orderBy('createdAt', 'desc')),
+    snap => {
+      const words: CustomWord[] = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id: d.id,
+          tiengViet: String(data.tiengViet || ''),
+          tiengJrai: String(data.tiengJrai || ''),
+          loaiTu: String(data.loaiTu || 'Từ vựng'),
+          viDuViet: String(data.viDuViet || ''),
+          viDuJrai: String(data.viDuJrai || ''),
+          amThanhViet: '',
+          amThanhJrai: String(data.amThanhJrai || ''),
+          isUserAdded: true,
+          contributedBy: String(data.contributedBy || 'Thành viên'),
+          contributedByUserId: String(data.contributedByUserId || ''),
+          createdAt: timestampToMillis(data.createdAt)
+        };
+      });
+      onUpdate(words);
+    },
+    error => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeThreads(
+  onUpdate: (threads: ThreadPost[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'threads';
+  return onSnapshot(
+    query(collection(db, path), orderBy('createdAt', 'desc')),
+    async snap => {
+      try {
+        const threads: ThreadPost[] = await Promise.all(
+          snap.docs.map(async d => {
+            const data = d.data();
+            const threadId = d.id;
+            const [likesSnap, repliesSnap] = await Promise.all([
+              getDocs(collection(db, 'threads', threadId, 'likes')),
+              getDocs(query(collection(db, 'threads', threadId, 'replies'), orderBy('createdAt', 'asc')))
+            ]);
+            const likes = likesSnap.docs.map(l => l.id);
+            const replies: ThreadReply[] = repliesSnap.docs.map(r => {
+              const rd = r.data();
+              return {
+                id: r.id,
+                authorId: String(rd.authorUid || ''),
+                authorUid: String(rd.authorUid || ''),
+                authorName: String(rd.authorName || 'Thành viên'),
+                authorRole: rd.authorRole === 'admin' ? 'admin' : 'user',
+                text: String(rd.text || ''),
+                createdAt: timestampToMillis(rd.createdAt)
+              };
+            });
+            return {
+              id: threadId,
+              authorId: String(data.authorUid || ''),
+              authorUid: String(data.authorUid || ''),
+              authorName: String(data.authorName || 'Thành viên'),
+              authorRole: data.authorRole === 'admin' ? 'admin' : 'user',
+              tag: String(data.tag || 'hỏi-đáp'),
+              content: String(data.content || ''),
+              isPinned: Boolean(data.isPinned),
+              likesCount: Number(data.likesCount) || likes.length,
+              repliesCount: Number(data.repliesCount) || replies.length,
+              likes,
+              replies,
+              createdAt: timestampToMillis(data.createdAt)
+            };
+          })
+        );
+        onUpdate(threads);
+      } catch (err) {
+        if (onError) onError(err);
+        handleFirestoreError(err, OperationType.GET, path);
+      }
+    },
+    error => {
+      if (onError) onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+// ============================================================================
+// MUTATIONS (USER + ADMIN)
+// ============================================================================
+export async function contributeWordToCloud(
+  user: AppUser,
+  wordInput: {
+    tiengViet: string;
+    tiengJrai: string;
+    loaiTu: string;
+    viDuViet: string;
+    viDuJrai: string;
+    amThanhJrai: string;
+  }
+): Promise<string> {
+  const wordId = `w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const wordPath = `custom_words/${wordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'custom_words', wordId), {
+      id: wordId,
+      tiengViet: wordInput.tiengViet.slice(0, 160),
+      tiengJrai: wordInput.tiengJrai.slice(0, 160),
+      loaiTu: (wordInput.loaiTu || 'Từ vựng').slice(0, 60),
+      viDuViet: (wordInput.viDuViet || '').slice(0, 400),
+      viDuJrai: (wordInput.viDuJrai || '').slice(0, 400),
+      amThanhJrai: (wordInput.amThanhJrai || '').slice(0, 300),
+      contributedBy: user.name.slice(0, 80),
+      contributedByUserId: user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    batch.update(doc(db, 'users', user.uid), {
+      pointsMonth: (Number(user.pointsMonth) || 0) + 1,
+      pointsAll: (Number(user.pointsAll) || 0) + 1,
+      wordsAdded: (Number(user.wordsAdded) || 0) + 1,
+      lastWordId: wordId,
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
+    return wordId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, wordPath);
+  }
+}
+
+export async function createThreadInCloud(
+  user: AppUser,
+  tag: string,
+  content: string
+): Promise<string> {
+  const threadId = `thr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `threads/${threadId}`;
+  try {
+    await setDoc(doc(db, 'threads', threadId), {
+      id: threadId,
+      authorUid: user.uid,
+      authorName: user.name.slice(0, 80),
+      authorRole: user.role === 'admin' ? 'admin' : 'user',
+      tag: (tag || 'hỏi-đáp').slice(0, 40),
+      content: content.slice(0, 500),
+      isPinned: false,
+      likesCount: 0,
+      repliesCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return threadId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function toggleLikeInCloud(
+  thread: ThreadPost,
+  uid: string
+): Promise<void> {
+  const path = `threads/${thread.id}/likes/${uid}`;
+  const isCurrentlyLiked = thread.likes.includes(uid);
+  try {
+    const batch = writeBatch(db);
+    const threadRef = doc(db, 'threads', thread.id);
+    const likeRef = doc(db, 'threads', thread.id, 'likes', uid);
+    if (isCurrentlyLiked) {
+      batch.delete(likeRef);
+      batch.update(threadRef, {
+        likesCount: Math.max(0, (Number(thread.likesCount) || 1) - 1),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      batch.set(likeRef, {
+        uid,
+        createdAt: serverTimestamp()
+      });
+      batch.update(threadRef, {
+        likesCount: (Number(thread.likesCount) || 0) + 1,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function addReplyInCloud(
+  thread: ThreadPost,
+  user: AppUser,
+  text: string
+): Promise<void> {
+  const replyId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `threads/${thread.id}/replies/${replyId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'threads', thread.id, 'replies', replyId), {
+      id: replyId,
+      authorUid: user.uid,
+      authorName: user.name.slice(0, 80),
+      authorRole: user.role === 'admin' ? 'admin' : 'user',
+      text: text.slice(0, 400),
+      createdAt: serverTimestamp()
+    });
+    batch.update(doc(db, 'threads', thread.id), {
+      repliesCount: (Number(thread.repliesCount) || 0) + 1,
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteReplyInCloud(thread: ThreadPost, replyId: string): Promise<void> {
+  const path = `threads/${thread.id}/replies/${replyId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'threads', thread.id, 'replies', replyId));
+    batch.update(doc(db, 'threads', thread.id), {
+      repliesCount: Math.max(0, (Number(thread.repliesCount) || 1) - 1),
+      updatedAt: serverTimestamp()
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function togglePinThreadInCloud(threadId: string, nextPinned: boolean): Promise<void> {
+  const path = `threads/${threadId}`;
+  try {
+    await updateDoc(doc(db, 'threads', threadId), {
+      isPinned: nextPinned,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteThreadInCloud(threadId: string): Promise<void> {
+  const path = `threads/${threadId}`;
+  try {
+    const [likesSnap, repliesSnap] = await Promise.all([
+      getDocs(collection(db, 'threads', threadId, 'likes')),
+      getDocs(collection(db, 'threads', threadId, 'replies'))
+    ]);
+    const batch = writeBatch(db);
+    likesSnap.docs.forEach(d => batch.delete(d.ref));
+    repliesSnap.docs.forEach(d => batch.delete(d.ref));
+    batch.delete(doc(db, 'threads', threadId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function toggleFollowInCloud(
+  followerUid: string,
+  targetUid: string,
+  isCurrentlyFollowing: boolean
+): Promise<void> {
+  const followId = `${followerUid}_${targetUid}`;
+  const path = `follows/${followId}`;
+  try {
+    if (isCurrentlyFollowing) {
+      await deleteDoc(doc(db, 'follows', followId));
+    } else {
+      await setDoc(doc(db, 'follows', followId), {
+        followerUid,
+        targetUid,
+        createdAt: serverTimestamp()
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ============================================================================
+// ADMIN CLOUD OPERATIONS
+// ============================================================================
+export async function adminUpdateUserInCloud(
+  targetUid: string,
+  updates: {
+    name?: string;
+    pointsMonth: number;
+    pointsAll: number;
+    wordsAdded?: number;
+    role: 'user' | 'admin';
+    badges: BadgeObj[];
+    suppressedAutoBadges: string[];
+    email?: string;
+  }
+): Promise<void> {
+  const path = `users/${targetUid}`;
+  try {
+    const cleanBadges = updates.badges.slice(0, 15).map(b => {
+      const safeImg = sanitizeDataImageUrl(b.imageUrl, 120000);
+      return {
+        icon: b.icon || 'star',
+        label: b.label.slice(0, 40),
+        color: BADGE_COLOR_THEMES[b.color] ? b.color : 'gold',
+        ...(safeImg ? { imageUrl: safeImg } : {})
+      };
+    });
+    const cleanSuppressed = updates.suppressedAutoBadges.slice(0, 10).map(String);
+
+    const payload: Record<string, unknown> = {
+      pointsMonth: Math.max(0, Math.round(updates.pointsMonth)),
+      pointsAll: Math.max(0, Math.round(updates.pointsAll)),
+      role: updates.role === 'admin' ? 'admin' : 'user',
+      badges: cleanBadges,
+      suppressedAutoBadges: cleanSuppressed,
+      updatedAt: serverTimestamp()
+    };
+    if (updates.name) payload.name = updates.name.slice(0, 80);
+    if (typeof updates.wordsAdded === 'number') payload.wordsAdded = Math.max(0, Math.round(updates.wordsAdded));
+
+    await updateDoc(doc(db, 'users', targetUid), payload);
+
+    if (updates.role === 'admin') {
+      await setDoc(doc(db, 'admins', targetUid), {
+        uid: targetUid,
+        email: (updates.email || `${targetUid}@jraifast.local`).slice(0, 200),
+        createdAt: serverTimestamp()
+      });
+    } else if (auth.currentUser?.uid !== targetUid) {
+      const adminSnap = await getDoc(doc(db, 'admins', targetUid));
+      if (adminSnap.exists()) {
+        await deleteDoc(doc(db, 'admins', targetUid));
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminResetMonthlyPointsInCloud(users: AppUser[]): Promise<void> {
+  const path = 'users';
+  try {
+    const batch = writeBatch(db);
+    users.forEach(u => {
+      batch.update(doc(db, 'users', u.uid), {
+        pointsMonth: 0,
+        updatedAt: serverTimestamp()
+      });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminDeleteUserInCloud(targetUid: string): Promise<void> {
+  const path = `users/${targetUid}`;
+  try {
+    const privateSnap = await getDoc(doc(db, 'users', targetUid, 'private', 'info'));
+    if (privateSnap.exists()) {
+      await deleteDoc(doc(db, 'users', targetUid, 'private', 'info'));
+    }
+    const adminSnap = await getDoc(doc(db, 'admins', targetUid));
+    if (adminSnap.exists() && auth.currentUser?.uid !== targetUid) {
+      await deleteDoc(doc(db, 'admins', targetUid));
+    }
+    await deleteDoc(doc(db, 'users', targetUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteWordInCloud(wordId: string, deductContributor?: AppUser | null): Promise<void> {
+  const path = `custom_words/${wordId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'custom_words', wordId));
+    if (deductContributor) {
+      batch.update(doc(db, 'users', deductContributor.uid), {
+        wordsAdded: Math.max(0, (Number(deductContributor.wordsAdded) || 1) - 1),
+        pointsMonth: Math.max(0, (Number(deductContributor.pointsMonth) || 1) - 1),
+        pointsAll: Math.max(0, (Number(deductContributor.pointsAll) || 1) - 1),
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function adminUpdateWordInCloud(
+  wordId: string,
+  updates: { tiengViet: string; tiengJrai: string; loaiTu: string; viDuViet: string; viDuJrai: string }
+): Promise<void> {
+  const path = `custom_words/${wordId}`;
+  try {
+    await updateDoc(doc(db, 'custom_words', wordId), {
+      tiengViet: updates.tiengViet.slice(0, 160),
+      tiengJrai: updates.tiengJrai.slice(0, 160),
+      loaiTu: (updates.loaiTu || 'Từ vựng').slice(0, 60),
+      viDuViet: (updates.viDuViet || '').slice(0, 400),
+      viDuJrai: (updates.viDuJrai || '').slice(0, 400),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// ============================================================================
+// ONE-CLICK MIGRATION ENGINE (LOCALSTORAGE / JSON -> FIREBASE FIRESTORE)
+// ============================================================================
+export interface LegacyMigrationPayload {
+  users?: Array<Record<string, unknown>>;
+  threads?: Array<Record<string, unknown>>;
+  customWords?: Array<Record<string, unknown>>;
+}
+
+export async function migrateLegacyDataToCloud(
+  payload: LegacyMigrationPayload
+): Promise<{ usersCount: number; wordsCount: number; threadsCount: number }> {
+  const usersList = Array.isArray(payload.users) ? payload.users : [];
+  const wordsList = Array.isArray(payload.customWords) ? payload.customWords : [];
+  const threadsList = Array.isArray(payload.threads) ? payload.threads : [];
+
+  let usersCount = 0;
+  let wordsCount = 0;
+  let threadsCount = 0;
+
+  // 1. Migrate Users (public non-PII + isolated private PII + follows)
+  for (const rawU of usersList) {
+    const uid = sanitizeId(String(rawU.id || rawU.uid || `usr_${Date.now()}`), 'usr');
+    const name = String(rawU.name || 'Thành viên').trim().slice(0, 80) || 'Thành viên';
+    const role: 'user' | 'admin' = rawU.role === 'admin' ? 'admin' : 'user';
+    const rawBadges = Array.isArray(rawU.badges) ? rawU.badges : [];
+    const cleanBadges = rawBadges
+      .map(normalizeBadge)
+      .filter((b): b is BadgeObj => Boolean(b))
+      .slice(0, 15)
+      .map(b => ({ icon: b.icon, label: b.label, color: b.color }));
+    const suppressed = Array.isArray(rawU.suppressedAutoBadges)
+      ? rawU.suppressedAutoBadges.slice(0, 10).map(String)
+      : [];
+
+    const userPath = `users/${uid}`;
+    try {
+      const existingUserSnap = await getDoc(doc(db, 'users', uid));
+      const joinedAtVal = existingUserSnap.exists()
+        ? Number(existingUserSnap.data().joinedAt) || Date.now()
+        : Math.max(0, Math.round(Number(rawU.joinedAt) || Date.now()));
+
+      await setDoc(doc(db, 'users', uid), {
+        uid,
+        name,
+        role,
+        pointsMonth: Math.max(0, Math.round(Number(rawU.pointsMonth) || 0)),
+        pointsAll: Math.max(0, Math.round(Number(rawU.pointsAll) || 0)),
+        wordsAdded: Math.max(0, Math.round(Number(rawU.wordsAdded) || 0)),
+        joinedAt: joinedAtVal,
+        badges: cleanBadges,
+        suppressedAutoBadges: suppressed,
+        updatedAt: serverTimestamp()
+      });
+
+      const email = String(rawU.account || rawU.email || '').trim().slice(0, 200);
+      const phone = String(rawU.phone || '').trim().slice(0, 30);
+      if (email || phone) {
+        await setDoc(doc(db, 'users', uid, 'private', 'info'), {
+          uid,
+          email,
+          phone,
+          updatedAt: serverTimestamp()
+        });
+      }
+
+      if (Array.isArray(rawU.followers)) {
+        for (const fId of rawU.followers) {
+          const followerUid = sanitizeId(String(fId), 'usr');
+          if (followerUid !== uid) {
+            const followDocRef = doc(db, 'follows', `${followerUid}_${uid}`);
+            const fSnap = await getDoc(followDocRef);
+            if (!fSnap.exists()) {
+              await setDoc(followDocRef, {
+                followerUid,
+                targetUid: uid,
+                createdAt: serverTimestamp()
+              });
+            }
+          }
+        }
+      }
+      usersCount += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
+    }
+  }
+
+  // 2. Migrate Custom Contributed Words
+  for (const rawW of wordsList) {
+    const wordId = sanitizeId(String(rawW.id || `w_${Date.now()}`), 'w');
+    const tiengViet = String(rawW.tiengViet || '').trim().slice(0, 160);
+    const tiengJrai = String(rawW.tiengJrai || '').trim().slice(0, 160);
+    if (!tiengViet || !tiengJrai) continue;
+
+    const wordPath = `custom_words/${wordId}`;
+    try {
+      const existingWordSnap = await getDoc(doc(db, 'custom_words', wordId));
+      const createdAtVal = existingWordSnap.exists() ? existingWordSnap.data().createdAt : serverTimestamp();
+      await setDoc(doc(db, 'custom_words', wordId), {
+        id: wordId,
+        tiengViet,
+        tiengJrai,
+        loaiTu: String(rawW.loaiTu || 'Từ vựng').trim().slice(0, 60) || 'Từ vựng',
+        viDuViet: String(rawW.viDuViet || '').trim().slice(0, 400),
+        viDuJrai: String(rawW.viDuJrai || '').trim().slice(0, 400),
+        amThanhJrai: String(rawW.amThanhJrai || '').trim().slice(0, 300),
+        contributedBy: String(rawW.contributedBy || 'Thành viên').trim().slice(0, 80) || 'Thành viên',
+        contributedByUserId: sanitizeId(String(rawW.contributedByUserId || 'usr_admin'), 'usr'),
+        createdAt: createdAtVal,
+        updatedAt: serverTimestamp()
+      });
+      wordsCount += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, wordPath);
+    }
+  }
+
+  // 3. Migrate Threads, Likes, Replies
+  for (const rawT of threadsList) {
+    const threadId = sanitizeId(String(rawT.id || `thr_${Date.now()}`), 'thr');
+    const content = String(rawT.content || '').trim().slice(0, 500);
+    if (!content) continue;
+
+    const likesArr = Array.isArray(rawT.likes) ? rawT.likes : [];
+    const repliesArr = Array.isArray(rawT.replies) ? rawT.replies : [];
+    const threadPath = `threads/${threadId}`;
+
+    try {
+      const existingThreadSnap = await getDoc(doc(db, 'threads', threadId));
+      const createdAtVal = existingThreadSnap.exists() ? existingThreadSnap.data().createdAt : serverTimestamp();
+      const existingAuthorUid = existingThreadSnap.exists()
+        ? String(existingThreadSnap.data().authorUid || '')
+        : sanitizeId(String(rawT.authorId || rawT.authorUid || 'usr_admin'), 'usr');
+
+      await setDoc(doc(db, 'threads', threadId), {
+        id: threadId,
+        authorUid: existingAuthorUid,
+        authorName: String(rawT.authorName || 'Thành viên').trim().slice(0, 80) || 'Thành viên',
+        authorRole: rawT.authorRole === 'admin' ? 'admin' : 'user',
+        tag: String(rawT.tag || 'hỏi-đáp').trim().slice(0, 40) || 'hỏi-đáp',
+        content,
+        isPinned: Boolean(rawT.isPinned),
+        likesCount: likesArr.length,
+        repliesCount: repliesArr.length,
+        createdAt: createdAtVal,
+        updatedAt: serverTimestamp()
+      });
+
+      for (const lUid of likesArr) {
+        const cleanLikeUid = sanitizeId(String(lUid), 'usr');
+        const likeRef = doc(db, 'threads', threadId, 'likes', cleanLikeUid);
+        const likeSnap = await getDoc(likeRef);
+        if (!likeSnap.exists()) {
+          await setDoc(likeRef, {
+            uid: cleanLikeUid,
+            createdAt: serverTimestamp()
+          });
+        }
+      }
+
+      for (const rawR of repliesArr) {
+        if (!rawR || typeof rawR !== 'object') continue;
+        const rObj = rawR as Record<string, unknown>;
+        const replyId = sanitizeId(String(rObj.id || `rep_${Date.now()}`), 'rep');
+        const text = String(rObj.text || '').trim().slice(0, 400);
+        if (!text) continue;
+        const replyRef = doc(db, 'threads', threadId, 'replies', replyId);
+        const replySnap = await getDoc(replyRef);
+        if (!replySnap.exists()) {
+          await setDoc(replyRef, {
+            id: replyId,
+            authorUid: sanitizeId(String(rObj.authorId || rObj.authorUid || 'usr_admin'), 'usr'),
+            authorName: String(rObj.authorName || 'Thành viên').trim().slice(0, 80) || 'Thành viên',
+            authorRole: rObj.authorRole === 'admin' ? 'admin' : 'user',
+            text,
+            createdAt: serverTimestamp()
+          });
+        }
+      }
+
+      threadsCount += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, threadPath);
+    }
+  }
+
+  return { usersCount, wordsCount, threadsCount };
+}
+
+// ============================================================================
+// USER FAVORITES & QUIZ HISTORY AUTO-SAVE (CLOUD SUBCOLLECTIONS)
+// ============================================================================
+export function subscribeFavorites(
+  uid: string,
+  onUpdate: (favWordIds: string[]) => void
+): Unsubscribe {
+  const path = `users/${uid}/favorites`;
+  return onSnapshot(
+    collection(db, 'users', uid, 'favorites'),
+    snap => {
+      onUpdate(snap.docs.map(d => d.id));
+    },
+    error => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function toggleFavoriteInCloud(
+  uid: string,
+  word: { id: string | number; tiengViet: string; tiengJrai: string },
+  isCurrentlyFav: boolean
+): Promise<boolean> {
+  const cleanWordId = sanitizeId(String(word.id || word.tiengViet), 'fav');
+  const path = `users/${uid}/favorites/${cleanWordId}`;
+  try {
+    const ref = doc(db, 'users', uid, 'favorites', cleanWordId);
+    if (isCurrentlyFav) {
+      await deleteDoc(ref);
+      return false;
+    }
+    await setDoc(ref, {
+      wordId: cleanWordId,
+      uid,
+      tiengViet: String(word.tiengViet || '').slice(0, 160),
+      tiengJrai: String(word.tiengJrai || '').slice(0, 160),
+      createdAt: serverTimestamp()
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function recordQuizAttemptInCloud(
+  uid: string,
+  score: number,
+  total: number
+): Promise<void> {
+  const attemptId = `quiz_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `users/${uid}/quiz_attempts/${attemptId}`;
+  const cleanTotal = Math.max(1, Math.min(10, Math.round(total)));
+  const cleanScore = Math.max(0, Math.min(cleanTotal, Math.round(score)));
+  try {
+    await setDoc(doc(db, 'users', uid, 'quiz_attempts', attemptId), {
+      id: attemptId,
+      uid,
+      score: cleanScore,
+      total: cleanTotal,
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function tryAutoMigrateLegacyOnAdminLogin(): Promise<{
+  migrated: boolean;
+  usersCount: number;
+  wordsCount: number;
+  threadsCount: number;
+}> {
+  if (typeof localStorage === 'undefined') {
+    return { migrated: false, usersCount: 0, wordsCount: 0, threadsCount: 0 };
+  }
+  if (localStorage.getItem('jraifast_legacy_migrated_v1') === '1') {
+    return { migrated: false, usersCount: 0, wordsCount: 0, threadsCount: 0 };
+  }
+
+  let users: Array<Record<string, unknown>> = [];
+  let customWords: Array<Record<string, unknown>> = [];
+  let threads: Array<Record<string, unknown>> = [];
+  try {
+    const rawU = localStorage.getItem('jraifast_users');
+    if (rawU) users = JSON.parse(rawU);
+  } catch { /* ignore */ }
+  try {
+    const rawW = localStorage.getItem('user_custom_words');
+    if (rawW) customWords = JSON.parse(rawW);
+  } catch { /* ignore */ }
+  try {
+    const rawT = localStorage.getItem('jraifast_threads');
+    if (rawT) threads = JSON.parse(rawT);
+  } catch { /* ignore */ }
+
+  const uList = Array.isArray(users) ? users : [];
+  const wList = Array.isArray(customWords) ? customWords : [];
+  const tList = Array.isArray(threads) ? threads : [];
+
+  if (uList.length === 0 && wList.length === 0 && tList.length === 0) {
+    localStorage.setItem('jraifast_legacy_migrated_v1', '1');
+    return { migrated: false, usersCount: 0, wordsCount: 0, threadsCount: 0 };
+  }
+
+  const res = await migrateLegacyDataToCloud({
+    users: uList,
+    customWords: wList,
+    threads: tList
+  });
+  localStorage.setItem('jraifast_legacy_migrated_v1', '1');
+  return { migrated: true, ...res };
+}

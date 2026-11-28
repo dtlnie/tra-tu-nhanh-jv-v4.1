@@ -10,10 +10,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -39,8 +35,10 @@
             </span>
             <span id="header-auth-label" class="auth-btn-label">Đăng nhập</span>
             <span id="header-crown-badge" class="header-crown hidden" title="Quản trị viên">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+              <svg viewBox="0 0 32 32" width="16" height="16" aria-hidden="true">
+                <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+                <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
+                <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
               </svg>
             </span>
           </button>
@@ -389,64 +387,80 @@
             </div>
           </div>
 
-          <!-- SUB-VIEW 2: LUYỆN TẬP GHI NHỚ 10 TỪ -->
+          <!-- SUB-VIEW 2: LUYỆN TẬP GHI NHỚ 10 TỪ (2 GIAI ĐOẠN: GHI NHỚ -> ĐIỀN TỪ CÒN THIẾU) -->
           <div id="subview-quiz" class="learn-subview hidden">
             <!-- QUIZ INTRO SCREEN -->
             <div id="quiz-intro-screen" class="quiz-screen active">
               <div class="quiz-hero">
-                <h2 class="panel-title">Luyện Tập Ghi Nhớ</h2>
-                <p class="panel-desc">Đánh giá khả năng ghi nhớ qua bộ 10 từ ngẫu nhiên từ kho dữ liệu.</p>
+                <h2 class="panel-title">Luyện Tập Ghi Nhớ 10 Từ</h2>
+                <p class="panel-desc">Phương pháp ghi nhớ chủ động qua 2 bước rõ ràng:</p>
               </div>
-              
-              <div class="mode-selection">
-                <label class="mode-card">
-                  <input type="radio" name="quiz-mode" value="vi-to-jrai" checked />
-                  <span class="mode-text">Tiếng Việt ➔ Tiếng Jrai</span>
-                </label>
-                <label class="mode-card">
-                  <input type="radio" name="quiz-mode" value="jrai-to-vi" />
-                  <span class="mode-text">Tiếng Jrai ➔ Tiếng Việt</span>
-                </label>
+
+              <div class="quiz-steps-guide">
+                <div class="quiz-guide-item">
+                  <span class="guide-step-num">01</span>
+                  <div class="guide-step-text">
+                    <strong>Ghi nhớ 10 từ ngẫu nhiên</strong>
+                    <span>Hệ thống chọn ra 10 cặp từ Việt — Jrai kèm phát âm để bạn đọc và ghi nhớ.</span>
+                  </div>
+                </div>
+                <div class="quiz-guide-item">
+                  <span class="guide-step-num">02</span>
+                  <div class="guide-step-text">
+                    <strong>Kiểm tra điền từ còn thiếu</strong>
+                    <span>Bấm "Kiểm tra", mỗi từ sẽ ẩn ngẫu nhiên nghĩa Tiếng Việt hoặc Tiếng Jrai để bạn điền lại.</span>
+                  </div>
+                </div>
               </div>
 
               <button id="btn-start-quiz" class="btn-primary-full">
-                Bắt đầu bài kiểm tra
+                Bắt đầu ghi nhớ 10 từ
               </button>
             </div>
 
-            <!-- QUIZ PLAY SCREEN -->
-            <div id="quiz-play-screen" class="quiz-screen">
-              <div class="quiz-stepper">
-                <div class="stepper-labels">
-                  <span id="quiz-question-counter" class="step-count">Câu 1 / 10</span>
-                  <span id="quiz-current-score" class="step-score">Điểm: 0</span>
+            <!-- QUIZ PHASE 1: GHI NHỚ 10 TỪ -->
+            <div id="quiz-study-screen" class="quiz-screen">
+              <div class="quiz-phase-header">
+                <div class="quiz-phase-info">
+                  <span class="quiz-phase-kicker">Bước 1 / 2 · Ghi nhớ</span>
+                  <h3 class="quiz-phase-title">10 từ vựng ngẫu nhiên</h3>
                 </div>
-                <div class="stepper-track">
-                  <div id="quiz-progress-bar" class="stepper-fill" style="width: 10%;"></div>
-                </div>
+                <button type="button" id="btn-shuffle-study" class="btn-secondary-sm" title="Đổi 10 từ khác">
+                  Đổi bộ từ khác
+                </button>
               </div>
 
-              <div class="question-display">
-                <span class="question-prompt">Từ vựng cần dịch:</span>
-                <div class="question-main-row">
-                  <h3 id="quiz-target-word" class="question-word">Đang tải...</h3>
-                  <button id="btn-quiz-speak" class="inline-audio-btn" aria-label="Phát âm từ" title="Phát âm">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                    </svg>
-                  </button>
+              <div id="quiz-study-list" class="quiz-study-list">
+                <!-- 10 cards populated by app.js -->
+              </div>
+
+              <div class="quiz-phase-footer">
+                <button type="button" id="btn-start-recall-test" class="btn-primary-full">
+                  Kiểm tra ngay
+                </button>
+              </div>
+            </div>
+
+            <!-- QUIZ PHASE 2: ĐIỀN TỪ CÒN THIẾU -->
+            <div id="quiz-test-screen" class="quiz-screen">
+              <div class="quiz-phase-header">
+                <div class="quiz-phase-info">
+                  <span class="quiz-phase-kicker">Bước 2 / 2 · Kiểm tra</span>
+                  <h3 class="quiz-phase-title">Điền lại từ còn thiếu</h3>
                 </div>
-                <span id="quiz-word-type" class="question-type-tag">Danh từ</span>
+                <span id="quiz-filled-counter" class="quiz-filled-badge">0 / 10 đã điền</span>
               </div>
 
-              <!-- 4 OPTIONS -->
-              <div id="quiz-options-container" class="options-stack">
-                <!-- Dynamically filled with 4 buttons -->
+              <p class="quiz-test-hint">Nhập đúng dấu và chính tả (không phân biệt chữ hoa/thường).</p>
+
+              <div id="quiz-test-list" class="quiz-test-list">
+                <!-- 10 fill-in-the-blank cards populated by app.js -->
               </div>
 
-              <div id="quiz-feedback-box" class="feedback-panel hidden">
-                <div id="quiz-feedback-text" class="feedback-message"></div>
-                <button id="btn-quiz-next" class="btn-primary">Tiếp tục</button>
+              <div class="quiz-phase-footer">
+                <button type="button" id="btn-submit-recall-test" class="btn-primary-full">
+                  Nộp bài &amp; Chấm điểm
+                </button>
               </div>
             </div>
 
@@ -460,10 +474,19 @@
                 <h3 id="quiz-final-rating" class="score-verdict">Hoàn thành</h3>
                 <p id="quiz-final-message" class="score-desc">Đã kiểm tra xong 10 từ ngẫu nhiên.</p>
               </div>
-              
-              <button id="btn-quiz-restart" class="btn-primary-full">
-                Thực hiện lại
-              </button>
+
+              <div id="quiz-result-breakdown" class="quiz-result-breakdown">
+                <!-- Detailed 10-word review populated by app.js -->
+              </div>
+
+              <div class="quiz-result-actions">
+                <button type="button" id="btn-quiz-retry-same" class="btn-secondary-full">
+                  Làm lại bộ 10 từ này
+                </button>
+                <button type="button" id="btn-quiz-restart" class="btn-primary-full">
+                  Luyện bộ 10 từ mới
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -474,111 +497,75 @@
         <div class="account-container">
           <!-- SECTION 5A: KHI CHƯA ĐĂNG NHẬP -->
           <div id="account-guest-view" class="account-card">
-            <!-- BRUTE-FORCE LOCKOUT ALERT BANNER (5 MINUTES COOLDOWN) -->
-            <div id="auth-lockout-banner" class="lockout-alert-box hidden">
-              <div class="lockout-icon">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                </svg>
-              </div>
-              <div class="lockout-content">
-                <h4 class="lockout-title">Tài khoản tạm thời bị khóa!</h4>
-                <p class="lockout-desc">Bạn đã nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau:</p>
-                <div id="lockout-countdown" class="lockout-timer">05:00</div>
-              </div>
-            </div>
-
-            <div class="auth-tabs-toggle">
-              <button id="auth-tab-btn-login" class="auth-toggle-btn active">Đăng Nhập</button>
-              <button id="auth-tab-btn-register" class="auth-toggle-btn">Đăng Ký Tài Khoản</button>
-            </div>
-
-            <!-- LOGIN FORM -->
-            <form id="form-auth-login" class="auth-form-body">
-              <div class="field-item">
-                <label for="login-account-input" class="field-label">Email hoặc Số điện thoại <span class="required">*</span></label>
-                <input 
-                  type="text" 
-                  id="login-account-input" 
-                  class="field-input" 
-                  placeholder="Nhập email hoặc số điện thoại..." 
-                  required 
-                  autocomplete="username"
-                />
+            <div class="auth-google-box">
+              <div class="auth-google-head">
+                <h2 class="panel-title">Đăng Nhập / Đăng Ký JraiFast</h2>
+                <p class="panel-desc">Chọn đăng nhập nhanh bằng Google hoặc tạo tài khoản riêng bằng Tên đăng nhập &amp; Mật khẩu để lưu điểm Bảng Vàng, tùy biến hồ sơ và tham gia cộng đồng.</p>
               </div>
 
-              <div class="field-item">
-                <div class="label-row">
-                  <label for="login-password-input" class="field-label">Mật khẩu <span class="required">*</span></label>
-                  <span id="login-attempts-hint" class="field-hint">Tối đa 5 lần thử sai</span>
+              <div class="auth-tabs-toggle" role="tablist">
+                <button type="button" id="btn-auth-tab-google" class="auth-toggle-btn active" role="tab" aria-selected="true">Tài khoản Google</button>
+                <button type="button" id="btn-auth-tab-username" class="auth-toggle-btn" role="tab" aria-selected="false">Tên đăng nhập</button>
+              </div>
+
+              <!-- AUTH MODE: GOOGLE -->
+              <div id="auth-panel-google" class="auth-panel-box">
+                <button type="button" id="btn-google-signin" class="btn-primary-full btn-google-signin">
+                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                    <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
+                  </svg>
+                  <span>Đăng nhập bằng Google</span>
+                </button>
+              </div>
+
+              <!-- AUTH MODE: USERNAME + PASSWORD -->
+              <div id="auth-panel-username" class="auth-panel-box hidden">
+                <div class="auth-submode-row">
+                  <button type="button" id="btn-user-mode-login" class="auth-submode-btn active">Đăng nhập</button>
+                  <button type="button" id="btn-user-mode-register" class="auth-submode-btn">Đăng ký mới</button>
                 </div>
-                <input 
-                  type="password" 
-                  id="login-password-input" 
-                  class="field-input" 
-                  placeholder="Nhập mật khẩu..." 
-                  required 
-                  autocomplete="current-password"
-                />
+
+                <div id="username-auth-notice" class="auth-notice-box hidden"></div>
+
+                <!-- LOGIN FORM -->
+                <form id="form-username-login" class="standard-form">
+                  <div class="field-item">
+                    <label for="login-username" class="field-label">Tên đăng nhập</label>
+                    <input type="text" id="login-username" class="field-input" placeholder="Ví dụ: tunglam99" minlength="3" maxlength="32" autocomplete="username" required />
+                  </div>
+                  <div class="field-item">
+                    <label for="login-password" class="field-label">Mật khẩu</label>
+                    <input type="password" id="login-password" class="field-input" placeholder="Nhập mật khẩu..." minlength="6" autocomplete="current-password" required />
+                  </div>
+                  <button type="submit" id="btn-submit-username-login" class="btn-primary-full">Đăng nhập ngay</button>
+                </form>
+
+                <!-- REGISTER FORM -->
+                <form id="form-username-register" class="standard-form hidden">
+                  <div class="field-item">
+                    <label for="reg-username" class="field-label">Tên đăng nhập (không dấu, viết liền)</label>
+                    <input type="text" id="reg-username" class="field-input" placeholder="Ví dụ: jrai_learner01" minlength="3" maxlength="32" autocomplete="username" required />
+                  </div>
+                  <div class="field-item">
+                    <label for="reg-displayname" class="field-label">Tên hiển thị trên Bảng Vàng</label>
+                    <input type="text" id="reg-displayname" class="field-input" placeholder="Ví dụ: Y Thiên Kpă" maxlength="80" required />
+                  </div>
+                  <div class="field-item">
+                    <label for="reg-password" class="field-label">Mật khẩu (tối thiểu 6 ký tự)</label>
+                    <input type="password" id="reg-password" class="field-input" placeholder="Tạo mật khẩu..." minlength="6" autocomplete="new-password" required />
+                  </div>
+                  <div class="field-item">
+                    <label for="reg-confirm-password" class="field-label">Nhập lại mật khẩu</label>
+                    <input type="password" id="reg-confirm-password" class="field-input" placeholder="Xác nhận mật khẩu..." minlength="6" autocomplete="new-password" required />
+                  </div>
+                  <button type="submit" id="btn-submit-username-register" class="btn-primary-full">Tạo tài khoản mới</button>
+                </form>
               </div>
 
-              <button type="submit" id="btn-submit-login" class="btn-primary-full">
-                Đăng nhập
+              <button type="button" id="btn-export-local-legacy" class="btn-secondary-full hidden">
+                Xuất dữ liệu cũ trên trình duyệt (.JSON)
               </button>
-            </form>
-
-            <!-- REGISTER FORM -->
-            <form id="form-auth-register" class="auth-form-body hidden">
-              <div class="field-item">
-                <label for="reg-name-input" class="field-label">Họ và tên hiển thị <span class="required">*</span></label>
-                <input 
-                  type="text" 
-                  id="reg-name-input" 
-                  class="field-input" 
-                  placeholder="Ví dụ: Rơ Mah H'Lan, Nay Y Ksor..." 
-                  required 
-                />
-              </div>
-
-              <div class="field-item">
-                <label for="reg-account-input" class="field-label">Email hoặc Số điện thoại <span class="required">*</span></label>
-                <input 
-                  type="text" 
-                  id="reg-account-input" 
-                  class="field-input" 
-                  placeholder="Nhập email hoặc số điện thoại..." 
-                  required 
-                />
-              </div>
-
-              <div class="field-item">
-                <label for="reg-password-input" class="field-label">Mật khẩu (ít nhất 6 ký tự) <span class="required">*</span></label>
-                <input 
-                  type="password" 
-                  id="reg-password-input" 
-                  class="field-input" 
-                  placeholder="Tạo mật khẩu..." 
-                  minlength="6"
-                  required 
-                />
-              </div>
-
-              <div class="field-item">
-                <label for="reg-confirm-password" class="field-label">Xác nhận mật khẩu <span class="required">*</span></label>
-                <input 
-                  type="password" 
-                  id="reg-confirm-password" 
-                  class="field-input" 
-                  placeholder="Nhập lại mật khẩu..." 
-                  required 
-                />
-              </div>
-
-              <button type="submit" class="btn-primary-full">
-                Đăng ký tài khoản mới
-              </button>
-            </form>
+            </div>
           </div>
 
           <!-- SECTION 5B: KHI ĐÃ ĐĂNG NHẬP -->
@@ -596,13 +583,15 @@
                 <div class="profile-meta-info">
                   <div class="profile-name-row">
                     <h3 id="profile-display-name" class="profile-name">Tên người dùng</h3>
-                    <span id="profile-crown-badge" class="crown-badge-gold hidden" title="Quản trị viên">
-                      <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-                        <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+                    <span id="profile-crown-badge" class="badge-symbol-only hidden" title="Quản trị viên">
+                      <svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">
+                        <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+                        <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
+                        <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
                       </svg>
-                      <span>Admin</span>
                     </span>
                   </div>
+                  <div id="profile-badges-row" class="profile-badges-row"></div>
                   <span id="profile-contact-info" class="profile-contact">email@example.com</span>
                   <span id="profile-join-date" class="profile-joined">Tham gia: Hôm nay</span>
                 </div>
@@ -625,6 +614,12 @@
               </div>
 
               <div class="profile-actions-row">
+                <button type="button" id="btn-open-profile-customize" class="btn-secondary-sm btn-customize-profile">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                  </svg>
+                  <span>Tùy chỉnh hồ sơ</span>
+                </button>
                 <button id="btn-logout" class="btn-secondary-sm">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
@@ -632,6 +627,39 @@
                   <span>Đăng xuất</span>
                 </button>
               </div>
+            </div>
+
+            <!-- CONTACT LINKING & GOOGLE CONNECT CARD -->
+            <div id="contact-link-card" class="contact-link-card">
+              <div class="contact-link-head">
+                <div>
+                  <h4 class="contact-link-title">Kết Nối Tài Khoản &amp; Bảo Mật</h4>
+                  <p class="contact-link-desc">Lưu riêng tư Email hoặc Số điện thoại liên hệ, hoặc liên kết thêm Google để đăng nhập thuận tiện.</p>
+                </div>
+                <span id="contact-auth-badge" class="contact-auth-badge">Google</span>
+              </div>
+
+              <form id="form-link-contact" class="standard-form">
+                <div class="contact-fields-grid">
+                  <div class="field-item">
+                    <label for="input-link-email" class="field-label">Email kết nối</label>
+                    <input type="email" id="input-link-email" class="field-input" placeholder="tenban@gmail.com" maxlength="200" />
+                  </div>
+                  <div class="field-item">
+                    <label for="input-link-phone" class="field-label">Số điện thoại kết nối</label>
+                    <input type="tel" id="input-link-phone" class="field-input" placeholder="09xx xxx xxx" maxlength="30" />
+                  </div>
+                </div>
+                <div class="contact-actions-row">
+                  <button type="submit" id="btn-save-contact-link" class="btn-primary">Lưu Email / SĐT</button>
+                  <button type="button" id="btn-link-google-account" class="btn-secondary-sm hidden">
+                    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                      <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
+                    </svg>
+                    <span>Liên kết thêm Google</span>
+                  </button>
+                </div>
+              </form>
             </div>
 
             <!-- ADMIN CONTROL CENTER (ONLY VISIBLE TO ADMIN) -->
@@ -649,13 +677,23 @@
               </div>
 
               <div class="admin-actions-grid">
+                <a href="/admin.html" class="admin-feature-btn" style="text-decoration: none;">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+                  </svg>
+                  <div class="btn-text-col">
+                    <span class="btn-main-txt">Mở Cổng Quản Trị (/admin.html)</span>
+                    <span class="btn-sub-txt">Chuyển dữ liệu, sửa BXH, danh hiệu &amp; kiểm duyệt</span>
+                  </div>
+                </a>
+
                 <button id="btn-open-user-manager" class="admin-feature-btn">
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
                   </svg>
                   <div class="btn-text-col">
-                    <span class="btn-main-txt">Quản lý người dùng</span>
-                    <span class="btn-sub-txt">Khóa, xóa tài khoản vi phạm</span>
+                    <span class="btn-main-txt">Quản lý nhanh thành viên</span>
+                    <span class="btn-sub-txt">Chỉnh điểm, danh hiệu &amp; phân quyền</span>
                   </div>
                 </button>
 
@@ -664,8 +702,8 @@
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
                   </svg>
                   <div class="btn-text-col">
-                    <span class="btn-main-txt">Sao lưu dữ liệu (Xuất JSON)</span>
-                    <span class="btn-sub-txt">Tải toàn bộ dữ liệu về điện thoại</span>
+                    <span class="btn-main-txt">Sao lưu dữ liệu Cloud (Xuất JSON)</span>
+                    <span class="btn-sub-txt">Tải toàn bộ dữ liệu từ Firebase về máy</span>
                   </div>
                 </button>
 
@@ -674,35 +712,11 @@
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
                   </svg>
                   <div class="btn-text-col">
-                    <span class="btn-main-txt">Khôi phục từ file JSON</span>
-                    <span class="btn-sub-txt">Nạp lại dữ liệu trên điện thoại</span>
+                    <span class="btn-main-txt">Nạp file JSON lên Firebase</span>
+                    <span class="btn-sub-txt">Đồng bộ dữ liệu từ bản sao lưu JSON cũ</span>
                   </div>
                   <input type="file" id="input-import-backup-file" accept=".json" class="hidden" />
                 </label>
-              </div>
-            </div>
-
-            <!-- ADMIN SECRET ACTIVATION BOX (FOR USERS WHO WANT TO BECOME ADMIN) -->
-            <div id="user-admin-claim-box" class="admin-claim-box">
-              <div class="claim-header">
-                <span class="claim-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M21 2l-2 2m-1.5 1.5L14 9l-1.5-1.5L11 9l-1-1-1.5 1.5L7 8l-1.5 1.5L4 8l-2 2 4 4 1.5-1.5L9 14l1.5-1.5L12 14l1.5-1.5L15 14l6.5-6.5-1.5-1.5L21 2z"/>
-                  </svg>
-                </span>
-                <span class="claim-title">Kích hoạt quyền tối cao (Admin)</span>
-              </div>
-              <p class="claim-desc">Nếu bạn là chủ sở hữu web trên điện thoại, nhập mã bảo mật của bạn để nhận quyền Admin:</p>
-              <div class="claim-input-row">
-                <input 
-                  type="password" 
-                  id="input-admin-secret-key" 
-                  class="field-input" 
-                  placeholder="Nhập mã Admin bảo mật..." 
-                />
-                <button type="button" id="btn-submit-admin-claim" class="btn-claim-submit">
-                  Kích hoạt
-                </button>
               </div>
             </div>
 
@@ -860,7 +874,6 @@
               <span>2026</span>
             </div>
           </div>
-          </div>
         </div>
       </section>
     </main>
@@ -952,11 +965,12 @@
       <div class="sheet-header">
         <div class="modal-title-wrap">
           <span class="crown-icon-sm">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-              <path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/>
+            <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">
+              <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+              <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
             </svg>
           </span>
-          <h3 class="sheet-title">Quản Lý Danh Sách Thành Viên</h3>
+          <h3 class="sheet-title">Quản Lý BXH &amp; Thành Viên</h3>
         </div>
         <button id="btn-close-user-modal" class="sheet-close-btn" aria-label="Đóng">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -966,7 +980,12 @@
       </div>
 
       <div class="user-manager-body">
-        <p class="manager-hint">Admin có thể khóa tài khoản vi phạm hoặc xóa hoàn toàn khỏi hệ thống.</p>
+        <div class="manager-top-bar">
+          <p class="manager-hint">Chỉnh điểm tháng/vĩnh viễn, thêm danh hiệu, xóa từ đóng góp hoặc quản lý tài khoản.</p>
+          <button type="button" id="btn-admin-reset-month" class="btn-user-action-sm danger" title="Đặt lại điểm tháng của toàn bộ thành viên về 0">
+            Đặt lại điểm tháng
+          </button>
+        </div>
         <div id="admin-user-list-container" class="admin-user-list">
           <!-- Populated by app.js -->
         </div>
@@ -1084,38 +1103,73 @@
         <!-- SCORE ADJUSTMENT (MONTHLY & ALL-TIME) -->
         <div class="admin-score-grid">
           <div class="field-item">
-            <label for="input-edit-points-month" class="field-label">Điểm tháng này (Tháng <span id="admin-edit-month-label">--</span>)</label>
-            <input type="number" id="input-edit-points-month" class="field-input" min="0" required />
+            <label for="input-edit-points-month" class="field-label">Điểm tháng (<span id="admin-edit-month-label">--</span>)</label>
+            <div class="score-stepper-row">
+              <button type="button" class="btn-score-step" data-target="input-edit-points-month" data-delta="-5">-5</button>
+              <button type="button" class="btn-score-step" data-target="input-edit-points-month" data-delta="-1">-1</button>
+              <input type="number" id="input-edit-points-month" class="field-input score-num-input" min="0" required />
+              <button type="button" class="btn-score-step" data-target="input-edit-points-month" data-delta="1">+1</button>
+              <button type="button" class="btn-score-step" data-target="input-edit-points-month" data-delta="5">+5</button>
+            </div>
           </div>
 
           <div class="field-item">
-            <label for="input-edit-points-all" class="field-label">Điểm vĩnh viễn (Toàn thời gian)</label>
-            <input type="number" id="input-edit-points-all" class="field-input" min="0" required />
+            <label for="input-edit-points-all" class="field-label">Điểm vĩnh viễn</label>
+            <div class="score-stepper-row">
+              <button type="button" class="btn-score-step" data-target="input-edit-points-all" data-delta="-5">-5</button>
+              <button type="button" class="btn-score-step" data-target="input-edit-points-all" data-delta="-1">-1</button>
+              <input type="number" id="input-edit-points-all" class="field-input score-num-input" min="0" required />
+              <button type="button" class="btn-score-step" data-target="input-edit-points-all" data-delta="1">+1</button>
+              <button type="button" class="btn-score-step" data-target="input-edit-points-all" data-delta="5">+5</button>
+            </div>
           </div>
         </div>
 
-        <!-- BADGES MANAGEMENT -->
+        <!-- BADGES MANAGEMENT (CUSTOM DRAWN SVG EMBLEMS & UPLOAD IMAGE) -->
         <div class="field-item">
-          <label class="field-label">Huy hiệu danh dự hiện tại</label>
+          <label class="field-label">Danh hiệu hiện có (chạm ✎ để đổi tên/ảnh, × để gỡ)</label>
           <div id="admin-edit-badges-container" class="admin-badges-pill-container">
-            <!-- Badges with remove button (x) -->
+            <!-- Custom SVG badges with edit & remove buttons -->
           </div>
+
+          <div id="main-admin-cloud-badges-quick" class="quick-cloud-badges-row" style="margin-bottom: 8px;"></div>
           
-          <div class="admin-add-badge-row">
-            <select id="select-preset-badge" class="field-input">
-              <option value="">-- Chọn huy hiệu mẫu --</option>
-              <option value="🏆 Top 1 Bảng Vàng">🏆 Top 1 Bảng Vàng</option>
-              <option value="⭐ Người đóng góp">⭐ Người đóng góp</option>
-              <option value="🎖️ 1 năm">🎖️ 1 năm</option>
-              <option value="🎖️ 2 năm">🎖️ 2 năm</option>
-              <option value="🌿 Chuyên gia Jrai">🌿 Chuyên gia Jrai</option>
-              <option value="🛡️ Kiểm duyệt viên">🛡️ Kiểm duyệt viên</option>
-              <option value="✍️ Dịch giả tích cực">✍️ Dịch giả tích cực</option>
-            </select>
-            <input type="text" id="input-custom-badge" class="field-input" placeholder="Hoặc nhập huy hiệu tùy chỉnh..." />
-            <button type="button" id="btn-add-badge-to-user" class="btn-secondary-sm">
-              + Thêm
-            </button>
+          <div class="admin-badge-creator-box">
+            <span class="creator-sub-label" id="main-badge-editor-title">Chọn biểu tượng tự vẽ hoặc tải ảnh huy hiệu:</span>
+            <div id="admin-emblem-picker" class="admin-emblem-picker">
+              <!-- 14 custom SVG badge emblems rendered by app.js -->
+            </div>
+
+            <div class="admin-badge-options-row">
+              <select id="select-preset-badge" class="field-input">
+                <option value="">-- Chọn danh hiệu có sẵn --</option>
+              </select>
+
+              <select id="select-badge-color" class="field-input badge-color-select" aria-label="Màu danh hiệu">
+                <option value="gold">Vàng kim</option>
+                <option value="blue">Xanh lam</option>
+                <option value="green">Ngọc lục</option>
+                <option value="purple">Tím hoàng gia</option>
+                <option value="rose">Đỏ ruby</option>
+              </select>
+            </div>
+
+            <div class="badge-upload-row">
+              <label for="main-edit-badge-image-file" class="btn-secondary-sm" style="cursor: pointer;">
+                <span>Tải ảnh huy hiệu</span>
+                <input type="file" id="main-edit-badge-image-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+              <span id="main-edit-badge-img-preview" class="badge-preview-mini hidden"></span>
+              <button type="button" id="btn-clear-main-badge-img" class="btn-user-action-sm danger hidden">Gỡ ảnh</button>
+            </div>
+
+            <div class="admin-custom-badge-input-row">
+              <input type="text" id="input-custom-badge" class="field-input" placeholder="Hoặc nhập / đổi tên danh hiệu..." maxlength="40" />
+              <button type="button" id="btn-cancel-main-badge-edit" class="btn-secondary-sm hidden">Hủy</button>
+              <button type="button" id="btn-add-badge-to-user" class="btn-primary">
+                + Thêm danh hiệu
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1139,6 +1193,68 @@
         <div class="admin-modal-footer">
           <button type="button" id="btn-cancel-user-edit" class="btn-secondary-sm">Hủy</button>
           <button type="submit" class="btn-primary">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, FONT, COLOR) -->
+  <div id="profile-customize-modal" class="modal-backdrop hidden">
+    <div class="dialog-card">
+      <div class="sheet-header">
+        <div class="modal-title-wrap">
+          <h3 class="sheet-title">Tùy Chỉnh Hồ Sơ Cá Nhân</h3>
+        </div>
+        <button type="button" id="btn-close-cust-modal" class="sheet-close-btn" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="form-profile-customize" class="admin-edit-body">
+        <!-- LIVE PREVIEW -->
+        <div class="profile-customize-preview">
+          <div id="cust-preview-avatar" class="profile-avatar-big"></div>
+          <div class="cust-preview-meta">
+            <span class="cust-preview-label">Xem trước hiển thị</span>
+            <span id="cust-preview-name" class="cust-preview-name">Tên người dùng</span>
+          </div>
+        </div>
+
+        <!-- AVATAR UPLOAD -->
+        <div class="field-item">
+          <label class="field-label">Ảnh đại diện</label>
+          <div class="badge-upload-row">
+            <label for="input-cust-avatar-file" class="btn-secondary-sm" style="cursor: pointer;">
+              <span>Tải ảnh từ thiết bị</span>
+              <input type="file" id="input-cust-avatar-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <button type="button" id="btn-cust-reset-avatar" class="btn-secondary-sm">Dùng ảnh mặc định</button>
+          </div>
+        </div>
+
+        <!-- DISPLAY NAME -->
+        <div class="field-item">
+          <label for="input-cust-display-name" class="field-label">Tên hiển thị</label>
+          <input type="text" id="input-cust-display-name" class="field-input" maxlength="80" placeholder="Nhập tên hiển thị của bạn..." required />
+        </div>
+
+        <!-- NAME FONT PICKER -->
+        <div class="field-item">
+          <label class="field-label">Kiểu chữ (Font) cho tên</label>
+          <div id="cust-font-picker" class="cust-picker-grid"></div>
+        </div>
+
+        <!-- NAME COLOR PICKER -->
+        <div class="field-item">
+          <label class="field-label">Màu sắc tên hiển thị</label>
+          <div id="cust-color-picker" class="cust-color-grid"></div>
+        </div>
+
+        <div class="admin-modal-footer">
+          <button type="button" id="btn-cancel-cust" class="btn-secondary-sm">Hủy</button>
+          <button type="submit" id="btn-save-cust" class="btn-primary">Lưu hồ sơ</button>
         </div>
       </form>
     </div>

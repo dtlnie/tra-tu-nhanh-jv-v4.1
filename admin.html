@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>JraiFast Admin — Cổng Quản Trị &amp; Chuyển Dữ Liệu</title>
+  <meta name="description" content="Trang quản trị riêng JraiFast: đồng bộ dữ liệu lên Firebase, quản lý Bảng Vàng, danh hiệu, từ vựng đóng góp và kiểm duyệt cộng đồng." />
+  <link rel="stylesheet" href="/src/admin.css" />
+</head>
+<body>
+  <!-- TOP ADMIN HEADER -->
+  <header class="admin-header">
+    <div class="admin-header-inner">
+      <div class="admin-brand">
+        <div class="admin-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="22" height="22">
+            <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+            <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
+            <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
+          </svg>
+        </div>
+        <div class="admin-brand-text">
+          <span class="admin-brand-title">JraiFast Admin</span>
+          <span class="admin-brand-sub">Cổng quản trị &amp; đồng bộ đám mây Firebase</span>
+        </div>
+      </div>
+
+      <div class="admin-header-actions">
+        <span id="admin-user-pill" class="admin-user-pill hidden">Đang kiểm tra...</span>
+        <a href="/" class="btn-link-home">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+          </svg>
+          <span>Về trang chính</span>
+        </a>
+        <button id="btn-admin-theme" class="btn-icon-sq" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+        <button id="btn-admin-logout" class="btn-outline-sm hidden">Đăng xuất</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- AUTHENTICATION GATE -->
+  <section id="admin-auth-gate" class="auth-gate-wrap">
+    <div class="auth-gate-card">
+      <div class="gate-emblem" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="34" height="34">
+          <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
+          <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
+          <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
+        </svg>
+      </div>
+      <h1 class="gate-title">Đăng Nhập Quản Trị Viên</h1>
+      <p id="gate-status-desc" class="gate-desc">
+        Sử dụng tài khoản Google quản trị (<strong>dtlamm630@gmail.com</strong> hoặc quản trị viên đã được cấp quyền) để mở khóa toàn bộ công cụ đồng bộ và điều hành JraiFast.
+      </p>
+
+      <div id="gate-denied-box" class="gate-warning hidden"></div>
+
+      <button id="btn-admin-google-login" class="btn-google-admin">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
+        </svg>
+        <span>Đăng nhập Google (Quản trị viên)</span>
+      </button>
+
+      <div id="gate-denied-actions" class="gate-actions-row hidden">
+        <button id="btn-gate-switch-account" class="btn-outline-sm">Đổi tài khoản Google khác</button>
+        <a href="/" class="btn-link-home">Quay lại trang chính</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN COMMAND CENTER DASHBOARD -->
+  <main id="admin-dashboard" class="admin-main hidden">
+    <!-- KPI OVERVIEW -->
+    <div class="admin-kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Thành viên Cloud</span>
+        <span id="kpi-users-count" class="kpi-value">0</span>
+        <span class="kpi-sub">Đồng bộ thời gian thực</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Từ vựng đóng góp</span>
+        <span id="kpi-words-count" class="kpi-value">0</span>
+        <span class="kpi-sub">Đã lưu trên Firestore</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Bài thảo luận</span>
+        <span id="kpi-threads-count" class="kpi-value">0</span>
+        <span class="kpi-sub">Cộng đồng JraiFast</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Dẫn đầu tháng</span>
+        <span id="kpi-top-score" class="kpi-value">0 pts</span>
+        <span id="kpi-top-name" class="kpi-sub">Chưa có dữ liệu</span>
+      </div>
+    </div>
+
+    <!-- 4 ADMIN TABS -->
+    <nav class="admin-tabs-bar" aria-label="Danh mục quản trị">
+      <button class="admin-tab-btn active" data-admin-tab="tab-migration">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        <span>Chuyển dữ liệu</span>
+      </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-leaderboard">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
+        <span>BXH &amp; Danh hiệu</span>
+      </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-words">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        </svg>
+        <span>Từ vựng đóng góp</span>
+      </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-badges">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/>
+        </svg>
+        <span>Huy hiệu &amp; Hình ảnh</span>
+      </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-community">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+        </svg>
+        <span>Cộng đồng</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: CHUYỂN DỮ LIỆU & SAO LƯU -->
+    <section id="tab-migration" class="admin-tab-panel active">
+      <div class="migration-grid">
+        <!-- LOCALSTORAGE MIGRATION -->
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">1. Chuyển dữ liệu từ trình duyệt này</h2>
+            <button type="button" id="btn-rescan-local" class="btn-sm-action">Quét lại</button>
+          </div>
+          <p class="admin-card-desc">
+            Tự động quét toàn bộ tài khoản, từ vựng đóng góp và bài thảo luận đã lưu cục bộ trước đây trên trình duyệt hiện tại để đưa lên Firebase.
+          </p>
+          <div class="local-scan-stats">
+            <div class="scan-stat-box">
+              <span id="local-users-count" class="scan-stat-val">0</span>
+              <span class="scan-stat-lbl">Thành viên</span>
+            </div>
+            <div class="scan-stat-box">
+              <span id="local-words-count" class="scan-stat-val">0</span>
+              <span class="scan-stat-lbl">Từ đóng góp</span>
+            </div>
+            <div class="scan-stat-box">
+              <span id="local-threads-count" class="scan-stat-val">0</span>
+              <span class="scan-stat-lbl">Bài viết</span>
+            </div>
+          </div>
+          <button type="button" id="btn-migrate-local-now" class="btn-primary-admin">
+            Chuyển ngay dữ liệu từ trình duyệt lên Firebase
+          </button>
+          <div id="local-migrate-result" class="migration-status-box hidden"></div>
+        </div>
+
+        <!-- JSON IMPORT & EXPORT -->
+        <div class="admin-card">
+          <h2 class="admin-card-title">2. Nhập / Xuất bằng file JSON</h2>
+          <p class="admin-card-desc">
+            Dùng khi dữ liệu cũ đang nằm trên điện thoại hoặc máy tính khác: xuất file JSON từ máy cũ rồi nạp tại đây để đẩy lên Firebase, hoặc tải bản sao lưu mới nhất về máy.
+          </p>
+          <label for="admin-import-json-file" class="btn-file-label">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span>Nhập từ file sao lưu JSON lên Firebase</span>
+            <input type="file" id="admin-import-json-file" accept=".json" class="hidden" />
+          </label>
+          <button type="button" id="btn-export-cloud-json" class="btn-outline-sm" style="height: 42px;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Xuất sao lưu toàn bộ Firebase (.JSON)</span>
+          </button>
+          <div id="json-migrate-result" class="migration-status-box hidden"></div>
+        </div>
+      </div>
+
+      <!-- STEP-BY-STEP GUIDE -->
+      <div class="admin-card">
+        <h2 class="admin-card-title">Hướng dẫn chuyển dữ liệu nhanh</h2>
+        <div class="guide-steps-list">
+          <div class="guide-step-row">
+            <span class="guide-num">01</span>
+            <div class="guide-body">
+              <strong>Cách 1 — Nếu bạn đang mở web trên đúng trình duyệt/điện thoại cũ:</strong>
+              Chỉ cần bấm nút "Chuyển ngay dữ liệu từ trình duyệt lên Firebase" ở ô số 1. Toàn bộ thành viên, điểm BXH, huy hiệu, từ vựng và bài viết sẽ được đồng bộ ngay lập tức cho mọi người dùng.
+            </div>
+          </div>
+          <div class="guide-step-row">
+            <span class="guide-num">02</span>
+            <div class="guide-body">
+              <strong>Cách 2 — Nếu dữ liệu cũ đang nằm trên thiết bị khác:</strong>
+              Mở trang chính JraiFast trên thiết bị cũ → vào tab Tài khoản → bấm "Xuất sao lưu JSON cũ" → gửi file `.json` sang máy này và chọn "Nhập từ file sao lưu JSON lên Firebase" ở ô số 2.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: BẢNG XẾP HẠNG, NGƯỜI DÙNG & DANH HIỆU -->
+    <section id="tab-leaderboard" class="admin-tab-panel">
+      <div class="admin-card">
+        <div class="toolbar-row">
+          <div class="period-pill-group">
+            <button type="button" id="admin-lb-month" class="period-pill-btn active">Hàng tháng</button>
+            <button type="button" id="admin-lb-all" class="period-pill-btn">Vĩnh viễn</button>
+          </div>
+          <input type="text" id="admin-user-search" class="search-box-input" placeholder="Tìm tên thành viên hoặc UID..." />
+          <button type="button" id="btn-admin-reset-month" class="btn-danger-sm">
+            Đặt lại điểm tháng về 0
+          </button>
+        </div>
+
+        <div id="admin-users-list" class="admin-items-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TỪ VỰNG ĐÓNG GÓP -->
+    <section id="tab-words" class="admin-tab-panel">
+      <div class="admin-card">
+        <div class="toolbar-row">
+          <input type="text" id="admin-word-search" class="search-box-input" placeholder="Tìm tiếng Việt, tiếng Jrai hoặc người đóng góp..." />
+          <span id="admin-words-filtered-count" class="role-pill">0 từ</span>
+        </div>
+        <div id="admin-words-list" class="admin-items-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: QUẢN LÝ & TẠO HUY HIỆU -->
+    <section id="tab-badges" class="admin-tab-panel">
+      <div class="migration-grid">
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <h2 id="badge-studio-heading" class="admin-card-title">Tạo &amp; Sửa Huy Hiệu Mới</h2>
+            <span id="badge-lib-preview" class="badge-preview-pill"></span>
+          </div>
+          <p class="admin-card-desc">
+            Tạo huy hiệu riêng cho cộng đồng JraiFast: đặt tên, chọn màu, chọn biểu tượng tự vẽ hoặc tải ảnh riêng từ thiết bị.
+          </p>
+          <form id="form-badge-studio" class="form-stack">
+            <input type="hidden" id="badge-lib-editing-id" />
+            <div class="score-grid-3">
+              <div class="field-group">
+                <label for="badge-lib-label" class="field-label">Tên huy hiệu</label>
+                <input type="text" id="badge-lib-label" class="field-input" maxlength="40" placeholder="VD: Đại sứ Jrai 2026..." required />
+              </div>
+              <div class="field-group">
+                <label for="badge-lib-color" class="field-label">Màu sắc nền &amp; viền</label>
+                <select id="badge-lib-color" class="field-input">
+                  <option value="gold">Vàng kim</option>
+                  <option value="blue">Xanh lam</option>
+                  <option value="green">Ngọc lục</option>
+                  <option value="purple">Tím hoàng gia</option>
+                  <option value="rose">Đỏ ruby</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Chọn biểu tượng tự vẽ (14 mẫu)</label>
+              <div id="badge-lib-emblem-picker" class="emblem-picker-grid"></div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Hoặc tải hình ảnh riêng cho huy hiệu (PNG / JPG / WEBP)</label>
+              <div class="stepper-row" style="gap: 8px; flex-wrap: wrap;">
+                <label for="badge-lib-image-file" class="btn-outline-sm" style="cursor: pointer;">
+                  <span>Tải ảnh huy hiệu</span>
+                  <input type="file" id="badge-lib-image-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                </label>
+                <button type="button" id="btn-badge-lib-clear-img" class="btn-sm-action danger hidden">Gỡ ảnh tải lên</button>
+              </div>
+            </div>
+
+            <div class="stepper-row" style="gap: 8px; justify-content: flex-end;">
+              <button type="button" id="btn-badge-lib-cancel" class="btn-outline-sm hidden">Hủy sửa</button>
+              <button type="submit" id="btn-badge-lib-save" class="btn-primary-admin" style="height: 38px;">+ Tạo huy hiệu lên Cloud</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <h2 class="admin-card-title">Kho Huy Hiệu Tạo Sẵn (Hệ thống)</h2>
+            <span class="role-pill">12 mẫu</span>
+          </div>
+          <p class="admin-card-desc">
+            Các danh hiệu mẫu dựng sẵn để bạn bấm gắn nhanh cho thành viên hoặc nhân bản sang kho tùy chỉnh để sửa tên &amp; hình.
+          </p>
+          <div id="admin-preset-badges-grid" class="preset-badges-grid"></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title">Danh Sách Huy Hiệu Tùy Chỉnh Đã Lưu</h2>
+          <span id="admin-custom-badges-count" class="role-pill">0 huy hiệu</span>
+        </div>
+        <div id="admin-custom-badges-list" class="admin-items-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: KIỂM DUYỆT CỘNG ĐỒNG -->
+    <section id="tab-community" class="admin-tab-panel">
+      <div class="admin-card">
+        <div class="toolbar-row">
+          <input type="text" id="admin-thread-search" class="search-box-input" placeholder="Tìm nội dung hoặc tác giả bài viết..." />
+          <select id="admin-thread-tag-filter" class="field-input">
+            <option value="all">Tất cả chủ đề</option>
+            <option value="hỏi-đáp">#hỏi-đáp</option>
+            <option value="dịch-thuật">#dịch-thuật</option>
+            <option value="ngữ-pháp">#ngữ-pháp</option>
+            <option value="văn-hóa">#văn-hóa</option>
+            <option value="giao-lưu">#giao-lưu</option>
+          </select>
+        </div>
+        <div id="admin-threads-list" class="admin-items-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: EDIT USER POINTS, BADGES & ROLE -->
+  <div id="admin-edit-user-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title">Chỉnh Sửa Thành Viên &amp; BXH</h3>
+        <button type="button" id="btn-close-edit-user" class="modal-close-btn" aria-label="Đóng">×</button>
+      </div>
+
+      <form id="form-edit-user" class="form-stack">
+        <div class="field-group">
+          <label for="edit-user-name" class="field-label">Tên hiển thị</label>
+          <input type="text" id="edit-user-name" class="field-input" maxlength="80" required />
+        </div>
+
+        <div class="score-grid-3">
+          <div class="field-group">
+            <label for="edit-points-month" class="field-label">Điểm tháng</label>
+            <div class="stepper-row">
+              <button type="button" class="btn-step" data-target="edit-points-month" data-delta="-5">-5</button>
+              <button type="button" class="btn-step" data-target="edit-points-month" data-delta="-1">-1</button>
+              <input type="number" id="edit-points-month" class="field-input stepper-input" min="0" required />
+              <button type="button" class="btn-step" data-target="edit-points-month" data-delta="1">+1</button>
+              <button type="button" class="btn-step" data-target="edit-points-month" data-delta="5">+5</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="edit-points-all" class="field-label">Điểm vĩnh viễn</label>
+            <div class="stepper-row">
+              <button type="button" class="btn-step" data-target="edit-points-all" data-delta="-5">-5</button>
+              <button type="button" class="btn-step" data-target="edit-points-all" data-delta="-1">-1</button>
+              <input type="number" id="edit-points-all" class="field-input stepper-input" min="0" required />
+              <button type="button" class="btn-step" data-target="edit-points-all" data-delta="1">+1</button>
+              <button type="button" class="btn-step" data-target="edit-points-all" data-delta="5">+5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="score-grid-3">
+          <div class="field-group">
+            <label for="edit-words-added" class="field-label">Số từ đã đóng góp</label>
+            <input type="number" id="edit-words-added" class="field-input" min="0" required />
+          </div>
+          <div class="field-group">
+            <label for="edit-user-role" class="field-label">Quyền hạn tài khoản</label>
+            <select id="edit-user-role" class="field-input">
+              <option value="user">Thành viên</option>
+              <option value="admin">Quản trị viên (Admin)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Danh hiệu hiện có (bấm biểu tượng bút để sửa tên/ảnh, × để gỡ)</label>
+          <div id="edit-badges-chips" class="badges-chip-wrap"></div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label">Gắn nhanh từ kho huy hiệu Cloud</label>
+          <div id="edit-cloud-badges-quick" class="quick-cloud-badges-row"></div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" id="edit-badge-editor-title">Thêm hoặc chỉnh sửa danh hiệu</label>
+          <div id="edit-emblem-picker" class="emblem-picker-grid"></div>
+          <div class="score-grid-3" style="margin-top: 6px;">
+            <select id="edit-preset-badge" class="field-input">
+              <option value="">-- Chọn danh hiệu có sẵn --</option>
+            </select>
+            <select id="edit-badge-color" class="field-input">
+              <option value="gold">Vàng kim</option>
+              <option value="blue">Xanh lam</option>
+              <option value="green">Ngọc lục</option>
+              <option value="purple">Tím hoàng gia</option>
+              <option value="rose">Đỏ ruby</option>
+            </select>
+          </div>
+          <div class="stepper-row" style="margin-top: 6px; gap: 8px; flex-wrap: wrap;">
+            <label for="edit-badge-image-file" class="btn-outline-sm" style="height: 34px; cursor: pointer;">
+              <span>Tải ảnh huy hiệu riêng</span>
+              <input type="file" id="edit-badge-image-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+            <span id="edit-badge-img-preview" class="badge-preview-mini hidden"></span>
+            <button type="button" id="btn-clear-edit-badge-img" class="btn-sm-action danger hidden" style="height: 30px;">Gỡ ảnh</button>
+          </div>
+          <div class="stepper-row" style="margin-top: 6px; gap: 6px;">
+            <input type="text" id="edit-custom-badge" class="field-input" style="flex: 1;" placeholder="Hoặc nhập / đổi tên danh hiệu..." maxlength="40" />
+            <button type="button" id="btn-cancel-badge-chip-edit" class="btn-outline-sm hidden" style="height: 40px;">Hủy</button>
+            <button type="button" id="btn-add-badge" class="btn-primary-admin" style="height: 40px;">+ Thêm</button>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" id="btn-cancel-edit-user" class="btn-outline-sm">Hủy</button>
+          <button type="submit" class="btn-primary-admin" style="height: 38px;">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT CONTRIBUTED WORD -->
+  <div id="admin-edit-word-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title">Chỉnh Sửa Từ Đóng Góp</h3>
+        <button type="button" id="btn-close-edit-word" class="modal-close-btn" aria-label="Đóng">×</button>
+      </div>
+      <form id="form-edit-word" class="form-stack">
+        <div class="field-group">
+          <label for="edit-word-vi" class="field-label">Tiếng Việt</label>
+          <input type="text" id="edit-word-vi" class="field-input" maxlength="160" required />
+        </div>
+        <div class="field-group">
+          <label for="edit-word-jrai" class="field-label">Tiếng Jrai</label>
+          <input type="text" id="edit-word-jrai" class="field-input" maxlength="160" required />
+        </div>
+        <div class="field-group">
+          <label for="edit-word-type" class="field-label">Loại từ</label>
+          <input type="text" id="edit-word-type" class="field-input" maxlength="60" required />
+        </div>
+        <div class="field-group">
+          <label for="edit-word-ex-vi" class="field-label">Ví dụ Tiếng Việt</label>
+          <input type="text" id="edit-word-ex-vi" class="field-input" maxlength="400" />
+        </div>
+        <div class="field-group">
+          <label for="edit-word-ex-jrai" class="field-label">Ví dụ Tiếng Jrai</label>
+          <input type="text" id="edit-word-ex-jrai" class="field-input" maxlength="400" />
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-cancel-edit-word" class="btn-outline-sm">Hủy</button>
+          <button type="submit" class="btn-primary-admin" style="height: 38px;">Cập nhật từ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script type="module" src="/src/admin.ts"></script>
+</body>
+</html>
