@@ -17,6 +17,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -27,7 +28,8 @@ import {
   serverTimestamp,
   writeBatch,
   increment,
-  type Unsubscribe
+  type Unsubscribe,
+  type QueryDocumentSnapshot
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -106,9 +108,18 @@ export async function testConnection(): Promise<boolean> {
 void testConnection();
 
 // ============================================================================
-// SHARED DATA TYPES & SANITIZERS
+// SHARED DATA TYPES & SANITIZERS (DISCORD NITRO FONTS, 2-COLOR GRADIENTS, TIERS)
 // ============================================================================
-export type NameFontKey = 'default' | 'serif' | 'mono' | 'display' | 'script';
+export type NameFontKey =
+  | 'default'
+  | 'ginto'
+  | 'sakura'
+  | 'mint'
+  | 'pixel'
+  | 'neo'
+  | 'gothic'
+  | 'handwritten';
+
 export type NameColorKey =
   | 'default'
   | 'sky'
@@ -117,31 +128,55 @@ export type NameColorKey =
   | 'rose'
   | 'violet'
   | 'gradient-sunset'
-  | 'gradient-ocean';
+  | 'gradient-ocean'
+  | 'custom-gradient';
 
-export const NAME_FONTS: { key: NameFontKey; label: string }[] = [
-  { key: 'default', label: 'Mặc định (Hiện đại)' },
-  { key: 'serif', label: 'Cổ điển (Serif)' },
-  { key: 'display', label: 'Nổi bật (Đậm)' },
-  { key: 'mono', label: 'Kỹ thuật (Mono)' },
-  { key: 'script', label: 'Nghệ thuật (Mềm)' }
+export const NAME_FONTS: { key: NameFontKey; label: string; nitroNote: string }[] = [
+  { key: 'default', label: 'gg sans (Mặc định)', nitroNote: 'Chuẩn Discord' },
+  { key: 'ginto', label: 'Ginto (Nitro Đậm)', nitroNote: 'Hình học nổi bật' },
+  { key: 'sakura', label: 'Sakura (Thanh lịch)', nitroNote: 'Serif mềm mại' },
+  { key: 'mint', label: 'Mint (Bong bóng)', nitroNote: 'Bo tròn hiện đại' },
+  { key: 'pixel', label: 'Pixel (Arcade)', nitroNote: 'Game 8-bit' },
+  { key: 'neo', label: 'Neo (Công nghệ)', nitroNote: 'Tương lai sắc nét' },
+  { key: 'gothic', label: 'Gothic (Hoàng gia)', nitroNote: 'Cổ điển uy nghi' },
+  { key: 'handwritten', label: 'Thư pháp (Viết tay)', nitroNote: 'Nét bút uyển chuyển' }
 ];
 
 export const NAME_COLORS: { key: NameColorKey; label: string; swatch: string }[] = [
   { key: 'default', label: 'Mặc định', swatch: '#64748b' },
   { key: 'sky', label: 'Xanh dương', swatch: '#0284c7' },
-  { key: 'emerald', label: 'Ngọc lục', swatch: '#059669' },
+  { key: 'emerald', label: 'Xanh lá', swatch: '#059669' },
   { key: 'gold', label: 'Vàng kim', swatch: '#d97706' },
-  { key: 'rose', label: 'Đỏ hồng', swatch: '#e11d48' },
-  { key: 'violet', label: 'Tím hoàng gia', swatch: '#7c3aed' },
-  { key: 'gradient-sunset', label: 'Gradient Hoàng hôn', swatch: 'linear-gradient(135deg, #f97316, #ec4899)' },
-  { key: 'gradient-ocean', label: 'Gradient Đại dương', swatch: 'linear-gradient(135deg, #06b6d4, #6366f1)' }
+  { key: 'rose', label: 'Đỏ ruby', swatch: '#e11d48' },
+  { key: 'violet', label: 'Tím Nitro', swatch: '#7c3aed' },
+  { key: 'gradient-sunset', label: 'Hoàng hôn', swatch: 'linear-gradient(135deg, #f97316, #ec4899)' },
+  { key: 'gradient-ocean', label: 'Đại dương', swatch: 'linear-gradient(135deg, #06b6d4, #6366f1)' },
+  { key: 'custom-gradient', label: 'Tự chọn 2 màu', swatch: 'linear-gradient(135deg, #f472b6, #60a5fa)' }
 ];
+
+export const DISCORD_GRADIENT_PRESETS: { label: string; from: string; to: string }[] = [
+  { label: 'Nitro Hồng - Xanh', from: '#f472b6', to: '#60a5fa' },
+  { label: 'Blurple - Cyan', from: '#5865f2', to: '#06b6d4' },
+  { label: 'Lửa - Vàng', from: '#ef4444', to: '#facc15' },
+  { label: 'Ngọc - Tím', from: '#10b981', to: '#a855f7' }
+];
+
+export const DEFAULT_GRADIENT_FROM = '#f472b6';
+export const DEFAULT_GRADIENT_TO = '#60a5fa';
+
+export function sanitizeHexColor(val: unknown, fallback = '#60a5fa'): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+  return fallback;
+}
 
 export interface BadgeObj {
   icon: string;
   label: string;
   color: string;
+  gradientFrom?: string;
+  gradientTo?: string;
   imageUrl?: string;
   isAuto?: boolean;
   autoKey?: string;
@@ -152,6 +187,8 @@ export interface CustomBadgeDef {
   label: string;
   icon: string;
   color: string;
+  gradientFrom?: string;
+  gradientTo?: string;
   imageUrl?: string;
   createdBy: string;
   createdAt?: number;
@@ -165,6 +202,8 @@ export interface AppUser {
   avatarUrl?: string;
   nameFont?: NameFontKey;
   nameColor?: NameColorKey;
+  nameGradientFrom?: string;
+  nameGradientTo?: string;
   role: 'user' | 'admin';
   pointsMonth: number;
   pointsAll: number;
@@ -245,18 +284,36 @@ export function timestampToMillis(val: unknown): number {
 }
 
 // ============================================================================
-// CUSTOM HAND-DRAWN SVG BADGE CATALOG (SHARED BY MAIN APP & ADMIN PORTAL)
+// CUSTOM HAND-DRAWN SVG BADGE CATALOG & 7-TIER PROGRESSION
+// Bậc 1: Xám (Mặc định) -> Xanh lá -> Xanh dương -> Tím -> Đỏ -> Vàng -> Chuyển màu 2 màu
 // ============================================================================
+export const BADGE_COLOR_TIERS: Array<{ key: string; label: string; rank: number }> = [
+  { key: 'gray', label: 'Bậc 1: Xám (Mặc định · Dễ lấy)', rank: 1 },
+  { key: 'green', label: 'Bậc 2: Xanh lá', rank: 2 },
+  { key: 'blue', label: 'Bậc 3: Xanh dương', rank: 3 },
+  { key: 'purple', label: 'Bậc 4: Tím', rank: 4 },
+  { key: 'rose', label: 'Bậc 5: Đỏ', rank: 5 },
+  { key: 'gold', label: 'Bậc 6: Vàng kim', rank: 6 },
+  { key: 'gradient', label: 'Bậc 7: Chuyển màu (2 màu tự chọn)', rank: 7 }
+];
+
 export const BADGE_COLOR_THEMES: Record<
   string,
   { bg: string; stroke: string; fill: string; accent: string; text: string }
 > = {
-  gold: { bg: '#fef3c7', stroke: '#b45309', fill: '#facc15', accent: '#dc2626', text: '#78350f' },
-  blue: { bg: '#dbeafe', stroke: '#1d4ed8', fill: '#3b82f6', accent: '#93c5fd', text: '#1e3a8a' },
+  gray: { bg: '#f1f5f9', stroke: '#64748b', fill: '#94a3b8', accent: '#e2e8f0', text: '#334155' },
   green: { bg: '#dcfce7', stroke: '#15803d', fill: '#22c55e', accent: '#86efac', text: '#14532d' },
+  blue: { bg: '#dbeafe', stroke: '#1d4ed8', fill: '#3b82f6', accent: '#93c5fd', text: '#1e3a8a' },
   purple: { bg: '#f3e8ff', stroke: '#7e22ce', fill: '#a855f7', accent: '#d8b4fe', text: '#581c87' },
-  rose: { bg: '#ffe4e6', stroke: '#be123c', fill: '#f43f5e', accent: '#fda4af', text: '#881337' }
+  rose: { bg: '#ffe4e6', stroke: '#be123c', fill: '#f43f5e', accent: '#fda4af', text: '#881337' },
+  gold: { bg: '#fef3c7', stroke: '#b45309', fill: '#facc15', accent: '#dc2626', text: '#78350f' },
+  gradient: { bg: '#fdf4ff', stroke: '#7c3aed', fill: '#f472b6', accent: '#60a5fa', text: '#4c1d95' }
 };
+
+export function sanitizeBadgeColor(val: unknown, fallback = 'gray'): string {
+  const s = String(val || '').trim();
+  return BADGE_COLOR_THEMES[s] ? s : fallback;
+}
 
 export function sanitizeDataImageUrl(url: unknown, maxLen = 200000): string {
   if (typeof url !== 'string') return '';
@@ -269,12 +326,29 @@ export function sanitizeDataImageUrl(url: unknown, maxLen = 200000): string {
 }
 
 export function sanitizeNameFont(val: unknown): NameFontKey {
-  const valid: NameFontKey[] = ['default', 'serif', 'mono', 'display', 'script'];
+  const legacyMap: Record<string, NameFontKey> = {
+    display: 'ginto',
+    serif: 'sakura',
+    mono: 'neo',
+    script: 'handwritten'
+  };
+  if (typeof val === 'string' && legacyMap[val]) return legacyMap[val];
+  const valid: NameFontKey[] = ['default', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'gothic', 'handwritten'];
   return valid.includes(val as NameFontKey) ? (val as NameFontKey) : 'default';
 }
 
 export function sanitizeNameColor(val: unknown): NameColorKey {
-  const valid: NameColorKey[] = ['default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean'];
+  const valid: NameColorKey[] = [
+    'default',
+    'sky',
+    'emerald',
+    'gold',
+    'rose',
+    'violet',
+    'gradient-sunset',
+    'gradient-ocean',
+    'custom-gradient'
+  ];
   return valid.includes(val as NameColorKey) ? (val as NameColorKey) : 'default';
 }
 
@@ -352,6 +426,39 @@ export function getStyledNameClasses(
   return `uname-font-${font} uname-color-${color}`;
 }
 
+export function getStyledNameAttrs(
+  user: Pick<AppUser, 'nameFont' | 'nameColor' | 'nameGradientFrom' | 'nameGradientTo'> | null | undefined
+): { className: string; styleAttr: string } {
+  const className = getStyledNameClasses(user);
+  const color = sanitizeNameColor(user?.nameColor);
+  if (color === 'custom-gradient') {
+    const from = sanitizeHexColor(user?.nameGradientFrom, DEFAULT_GRADIENT_FROM);
+    const to = sanitizeHexColor(user?.nameGradientTo, DEFAULT_GRADIENT_TO);
+    return {
+      className,
+      styleAttr: ` style="--uname-grad-from:${from};--uname-grad-to:${to};"`
+    };
+  }
+  return { className, styleAttr: '' };
+}
+
+export function applyStyledNameToElement(
+  el: HTMLElement | null | undefined,
+  user: Pick<AppUser, 'nameFont' | 'nameColor' | 'nameGradientFrom' | 'nameGradientTo'> | null | undefined,
+  baseClasses = ''
+): void {
+  if (!el) return;
+  const { className } = getStyledNameAttrs(user);
+  el.className = baseClasses ? `${baseClasses} ${className}` : className;
+  if (sanitizeNameColor(user?.nameColor) === 'custom-gradient') {
+    el.style.setProperty('--uname-grad-from', sanitizeHexColor(user?.nameGradientFrom, DEFAULT_GRADIENT_FROM));
+    el.style.setProperty('--uname-grad-to', sanitizeHexColor(user?.nameGradientTo, DEFAULT_GRADIENT_TO));
+  } else {
+    el.style.removeProperty('--uname-grad-from');
+    el.style.removeProperty('--uname-grad-to');
+  }
+}
+
 export const CUSTOM_BADGE_CATALOG = [
   { key: 'crown', name: 'Vương miện' },
   { key: 'trophy', name: 'Cúp quán quân' },
@@ -369,23 +476,67 @@ export const CUSTOM_BADGE_CATALOG = [
   { key: 'spark', name: 'Tia sáng ngôn ngữ' }
 ];
 
-export const PRESET_BADGE_TEMPLATES: Array<{ label: string; icon: string; color: string }> = [
-  { label: 'Top 1 Bảng Vàng', icon: 'trophy', color: 'gold' },
-  { label: 'Người đóng góp', icon: 'star', color: 'blue' },
+export const PRESET_BADGE_TEMPLATES: Array<{
+  label: string;
+  icon: string;
+  color: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+}> = [
+  { label: 'Thành viên mới', icon: 'spark', color: 'gray' },
+  { label: 'Đăng bài đầu tiên', icon: 'quill', color: 'gray' },
+  { label: 'Từ đầu tiên', icon: 'book', color: 'gray' },
   { label: '1 năm đồng hành', icon: 'year1', color: 'green' },
-  { label: '2 năm đồng hành', icon: 'year2', color: 'purple' },
-  { label: 'Chuyên gia Jrai', icon: 'leaf', color: 'green' },
-  { label: 'Kiểm duyệt viên', icon: 'shield', color: 'purple' },
+  { label: 'Người đóng góp', icon: 'star', color: 'green' },
   { label: 'Dịch giả tích cực', icon: 'quill', color: 'blue' },
-  { label: 'Ngọn lửa Tây Nguyên', icon: 'flame', color: 'rose' },
-  { label: 'Đại sứ văn hóa Jrai', icon: 'medal', color: 'gold' },
   { label: 'Thành viên tiên phong', icon: 'compass', color: 'blue' },
-  { label: 'Bậc thầy luyện từ', icon: 'book', color: 'gold' },
-  { label: 'Sáng tạo cộng đồng', icon: 'spark', color: 'purple' }
+  { label: '2 năm đồng hành', icon: 'year2', color: 'purple' },
+  { label: 'Kiểm duyệt viên', icon: 'shield', color: 'purple' },
+  { label: 'Ngọn lửa Tây Nguyên', icon: 'flame', color: 'rose' },
+  { label: 'Top 1 Bảng Vàng', icon: 'trophy', color: 'gold' },
+  { label: 'Huyền thoại Nitro', icon: 'diamond', color: 'gradient', gradientFrom: '#f472b6', gradientTo: '#60a5fa' }
 ];
 
-export function getBadgeEmblemSvg(iconKey = 'star', colorKey = 'gold', size = 20): string {
-  const t = BADGE_COLOR_THEMES[colorKey] || BADGE_COLOR_THEMES.gold;
+let badgeSvgUidCounter = 0;
+
+export function getBadgeEmblemSvg(
+  iconKey = 'star',
+  colorKey = 'gray',
+  size = 20,
+  gradientFrom?: string,
+  gradientTo?: string
+): string {
+  const isGradient = colorKey === 'gradient';
+  const fromHex = sanitizeHexColor(gradientFrom, DEFAULT_GRADIENT_FROM);
+  const toHex = sanitizeHexColor(gradientTo, DEFAULT_GRADIENT_TO);
+  badgeSvgUidCounter = (badgeSvgUidCounter + 1) % 1000000;
+  const gradId = `jfBdgGrad_${badgeSvgUidCounter}`;
+  const ringId = `jfBdgRing_${badgeSvgUidCounter}`;
+
+  const baseTheme = BADGE_COLOR_THEMES[colorKey] || BADGE_COLOR_THEMES.gray;
+  const t = isGradient
+    ? {
+        bg: `url(#${ringId})`,
+        stroke: fromHex,
+        fill: `url(#${gradId})`,
+        accent: toHex,
+        text: '#3b0764'
+      }
+    : baseTheme;
+
+  const defs = isGradient
+    ? `<defs>
+        <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${fromHex}"/>
+          <stop offset="100%" stop-color="${toHex}"/>
+        </linearGradient>
+        <linearGradient id="${ringId}" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="${fromHex}" stop-opacity="0.2"/>
+          <stop offset="100%" stop-color="${toHex}" stop-opacity="0.2"/>
+        </linearGradient>
+      </defs>`
+    : '';
+
   let artwork = '';
 
   switch (iconKey) {
@@ -499,15 +650,18 @@ export function getBadgeEmblemSvg(iconKey = 'star', colorKey = 'gold', size = 20
       break;
   }
 
-  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${artwork}</svg>`;
+  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${defs}${artwork}</svg>`;
 }
 
-export function getBadgeVisualHtml(badge: Pick<BadgeObj, 'icon' | 'color' | 'imageUrl' | 'label'>, size = 20): string {
+export function getBadgeVisualHtml(
+  badge: Pick<BadgeObj, 'icon' | 'color' | 'gradientFrom' | 'gradientTo' | 'imageUrl' | 'label'>,
+  size = 20
+): string {
   const safeImg = sanitizeDataImageUrl(badge.imageUrl, 120000);
   if (safeImg) {
     return `<img class="badge-custom-img" src="${safeImg}" width="${size}" height="${size}" alt="" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;display:block;" />`;
   }
-  return getBadgeEmblemSvg(badge.icon, badge.color, size);
+  return getBadgeEmblemSvg(badge.icon, badge.color, size, badge.gradientFrom, badge.gradientTo);
 }
 
 export function renderBadgeSymbolHtml(badge: BadgeObj, sizeClass = ''): string {
@@ -520,18 +674,18 @@ export function inferBadgeVisual(cleanLabel: string): { icon: string; color: str
   const lower = (cleanLabel || '').toLowerCase();
   if (lower.includes('admin') || lower.includes('quản trị')) return { icon: 'crown', color: 'gold' };
   if (lower.includes('top 1') || lower.includes('bảng vàng') || lower.includes('quán quân')) return { icon: 'trophy', color: 'gold' };
+  if (lower.includes('học giả') || lower.includes('nhiệt huyết') || lower.includes('lửa')) return { icon: 'flame', color: 'rose' };
   if (lower.includes('2 năm')) return { icon: 'year2', color: 'purple' };
+  if (lower.includes('kiểm duyệt') || lower.includes('sáng tạo')) return { icon: 'shield', color: 'purple' };
+  if (lower.includes('cây bút') || lower.includes('dịch giả') || lower.includes('tích cực') || lower.includes('tiên phong')) {
+    return { icon: 'quill', color: 'blue' };
+  }
   if (lower.includes('1 năm')) return { icon: 'year1', color: 'green' };
-  if (lower.includes('đóng góp')) return { icon: 'star', color: 'blue' };
-  if (lower.includes('chuyên gia') || lower.includes('jrai')) return { icon: 'leaf', color: 'green' };
-  if (lower.includes('kiểm duyệt')) return { icon: 'shield', color: 'purple' };
-  if (lower.includes('dịch giả')) return { icon: 'quill', color: 'blue' };
-  if (lower.includes('nhiệt huyết') || lower.includes('lửa')) return { icon: 'flame', color: 'rose' };
-  if (lower.includes('đại sứ') || lower.includes('huy chương')) return { icon: 'medal', color: 'gold' };
-  if (lower.includes('sách') || lower.includes('luyện từ')) return { icon: 'book', color: 'gold' };
-  if (lower.includes('tiên phong') || lower.includes('khám phá')) return { icon: 'compass', color: 'blue' };
-  if (lower.includes('sáng tạo')) return { icon: 'spark', color: 'purple' };
-  return { icon: 'diamond', color: 'gold' };
+  if (lower.includes('chuyên gia') || lower.includes('đóng góp')) return { icon: 'star', color: 'green' };
+  if (lower.includes('từ đầu tiên') || lower.includes('đăng bài đầu tiên') || lower.includes('thành viên mới')) {
+    return { icon: lower.includes('từ') ? 'book' : lower.includes('bài') ? 'quill' : 'spark', color: 'gray' };
+  }
+  return { icon: 'star', color: 'gray' };
 }
 
 export function normalizeBadge(rawBadge: unknown): BadgeObj | null {
@@ -542,10 +696,14 @@ export function normalizeBadge(rawBadge: unknown): BadgeObj | null {
     if (!label) return null;
     const inferred = inferBadgeVisual(label);
     const safeImg = sanitizeDataImageUrl(obj.imageUrl, 120000);
+    const color = sanitizeBadgeColor(obj.color, inferred.color);
+    const gFrom = color === 'gradient' ? sanitizeHexColor(obj.gradientFrom, DEFAULT_GRADIENT_FROM) : undefined;
+    const gTo = color === 'gradient' ? sanitizeHexColor(obj.gradientTo, DEFAULT_GRADIENT_TO) : undefined;
     return {
       icon: obj.icon || inferred.icon,
       label,
-      color: obj.color && BADGE_COLOR_THEMES[obj.color] ? obj.color : inferred.color,
+      color,
+      ...(gFrom && gTo ? { gradientFrom: gFrom, gradientTo: gTo } : {}),
       ...(safeImg ? { imageUrl: safeImg } : {})
     };
   }
@@ -559,7 +717,11 @@ export function normalizeBadge(rawBadge: unknown): BadgeObj | null {
   return { icon: inferred.icon, label, color: inferred.color };
 }
 
-export function getUserBadges(user: AppUser | null | undefined, isTop1 = false): BadgeObj[] {
+export function getUserBadges(
+  user: AppUser | null | undefined,
+  isTop1 = false,
+  stats?: { postsCount?: number }
+): BadgeObj[] {
   if (!user) return [];
   const badges: BadgeObj[] = [];
   const suppressed = Array.isArray(user.suppressedAutoBadges) ? user.suppressedAutoBadges : [];
@@ -572,16 +734,35 @@ export function getUserBadges(user: AppUser | null | undefined, isTop1 = false):
     }
   }
 
+  // Bậc 6 (Vàng): Admin & Top 1
   if (user.role === 'admin' && !suppressed.includes('auto_admin')) {
     pushUnique({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold', isAuto: true, autoKey: 'auto_admin' });
   }
   if (isTop1 && !suppressed.includes('auto_top1')) {
     pushUnique({ icon: 'trophy', label: 'Top 1 Bảng Vàng', color: 'gold', isAuto: true, autoKey: 'auto_top1' });
   }
-  if (Number(user.wordsAdded) >= 5 && !suppressed.includes('auto_contrib')) {
-    pushUnique({ icon: 'star', label: 'Người đóng góp', color: 'blue', isAuto: true, autoKey: 'auto_contrib' });
+
+  // Thành tích từ vựng: Bậc 1 Xám -> Bậc 2 Xanh lá -> Bậc 3 Xanh dương -> Bậc 5 Đỏ
+  const wordsCount = Number(user.wordsAdded) || 0;
+  if (wordsCount >= 30 && !suppressed.includes('auto_scholar')) {
+    pushUnique({ icon: 'flame', label: 'Học giả Jrai (30+ từ)', color: 'rose', isAuto: true, autoKey: 'auto_scholar' });
+  } else if (wordsCount >= 15 && !suppressed.includes('auto_contrib15')) {
+    pushUnique({ icon: 'leaf', label: 'Dịch giả tích cực (15+ từ)', color: 'blue', isAuto: true, autoKey: 'auto_contrib15' });
+  } else if (wordsCount >= 5 && !suppressed.includes('auto_contrib')) {
+    pushUnique({ icon: 'star', label: 'Người đóng góp (5+ từ)', color: 'green', isAuto: true, autoKey: 'auto_contrib' });
+  } else if (wordsCount >= 1 && !suppressed.includes('auto_first_word')) {
+    pushUnique({ icon: 'book', label: 'Từ đầu tiên', color: 'gray', isAuto: true, autoKey: 'auto_first_word' });
   }
 
+  // Thành tích bài viết cộng đồng: Bậc 1 Xám -> Bậc 3 Xanh dương
+  const postsCount = Number(stats?.postsCount) || 0;
+  if (postsCount >= 5 && !suppressed.includes('auto_active_author')) {
+    pushUnique({ icon: 'quill', label: 'Cây bút cộng đồng (5+ bài)', color: 'blue', isAuto: true, autoKey: 'auto_active_author' });
+  } else if (postsCount >= 1 && !suppressed.includes('auto_first_post')) {
+    pushUnique({ icon: 'quill', label: 'Đăng bài đầu tiên', color: 'gray', isAuto: true, autoKey: 'auto_first_post' });
+  }
+
+  // Thành tích thâm niên: Bậc 2 Xanh lá (1 năm) -> Bậc 4 Tím (2 năm)
   if (user.joinedAt) {
     const years = (Date.now() - Number(user.joinedAt)) / (365 * 86400000);
     if (years >= 2 && !suppressed.includes('auto_year2')) {
@@ -589,6 +770,11 @@ export function getUserBadges(user: AppUser | null | undefined, isTop1 = false):
     } else if (years >= 1 && !suppressed.includes('auto_year1')) {
       pushUnique({ icon: 'year1', label: '1 năm đồng hành', color: 'green', isAuto: true, autoKey: 'auto_year1' });
     }
+  }
+
+  // Bậc 1 (Xám - Mặc định): Huy hiệu khởi đầu khi tạo tài khoản
+  if (!suppressed.includes('auto_newbie')) {
+    pushUnique({ icon: 'spark', label: 'Thành viên mới', color: 'gray', isAuto: true, autoKey: 'auto_newbie' });
   }
 
   if (Array.isArray(user.badges)) {
@@ -815,11 +1001,44 @@ export function validateVietnamPhone(raw: string): {
   if (!cleaned) {
     return { valid: true, normalized: '' };
   }
-  if (!/^\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])\d{7}$/.test(cleaned)) {
+  if (cleaned.startsWith('0')) {
     return {
       valid: false,
       normalized: cleaned,
-      error: 'Số điện thoại Việt Nam phải bắt đầu bằng +84 và có 9 chữ số hợp lệ theo sau (ví dụ: +84912345678).'
+      error: 'Số điện thoại Việt Nam phải dùng đầu +84 thay cho số 0 đầu (ví dụ: 0912345678 → +84912345678).'
+    };
+  }
+  if (!cleaned.startsWith('+84')) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      error: 'Số điện thoại Việt Nam bắt buộc bắt đầu bằng mã vùng +84 (ví dụ: +84912345678).'
+    };
+  }
+  const rest = cleaned.slice(3);
+  if (!/^\d{9}$/.test(rest)) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      error: 'Sau mã +84 phải gồm đúng 9 chữ số di động Việt Nam (ví dụ: +84912345678).'
+    };
+  }
+  // Authentic active Vietnam 10-digit mobile prefixes:
+  // Viettel (32-39, 86, 96-98), Vinaphone (81-85, 88, 91, 94), MobiFone (70, 76-79, 89, 90, 93),
+  // Vietnamobile (52, 56, 58, 92), Gmobile (59, 99), Wintel/iTelecom (55, 87). Excludes defunct 095.
+  if (!/^(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$/.test(rest)) {
+    return {
+      valid: false,
+      normalized: cleaned,
+      error: 'Đầu số nhà mạng Việt Nam không hợp lệ. Các đầu số đúng sau +84: 32–39, 52, 55, 56, 58, 59, 70, 76–79, 81–89, 90–94, 96–99.'
+    };
+  }
+  const tail7 = rest.slice(2);
+  if (/^(\d)\1{6}$/.test(tail7) || tail7 === '1234567' || tail7 === '0123456' || tail7 === '7654321') {
+    return {
+      valid: false,
+      normalized: cleaned,
+      error: 'Vui lòng nhập số điện thoại Việt Nam thật (không nhập dãy số giả như 0000000 hoặc 1234567).'
     };
   }
   return { valid: true, normalized: cleaned };
@@ -1167,6 +1386,8 @@ export async function updateOwnProfileInCloud(
     avatarUrl?: string;
     nameFont?: NameFontKey;
     nameColor?: NameColorKey;
+    nameGradientFrom?: string;
+    nameGradientTo?: string;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
@@ -1177,15 +1398,20 @@ export async function updateOwnProfileInCloud(
   const safeAvatar = typeof updates.avatarUrl === 'string' ? sanitizeDataImageUrl(updates.avatarUrl, 200000) : '';
   const safeFont = sanitizeNameFont(updates.nameFont);
   const safeColor = sanitizeNameColor(updates.nameColor);
+  const payload: Record<string, unknown> = {
+    name: nameCheck.name,
+    avatarUrl: safeAvatar,
+    nameFont: safeFont,
+    nameColor: safeColor,
+    updatedAt: serverTimestamp()
+  };
+  if (safeColor === 'custom-gradient') {
+    payload.nameGradientFrom = sanitizeHexColor(updates.nameGradientFrom, DEFAULT_GRADIENT_FROM);
+    payload.nameGradientTo = sanitizeHexColor(updates.nameGradientTo, DEFAULT_GRADIENT_TO);
+  }
 
   try {
-    await updateDoc(doc(db, 'users', uid), {
-      name: nameCheck.name,
-      avatarUrl: safeAvatar,
-      nameFont: safeFont,
-      nameColor: safeColor,
-      updatedAt: serverTimestamp()
-    });
+    await updateDoc(doc(db, 'users', uid), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1241,6 +1467,8 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
         avatarUrl: sanitizeDataImageUrl(d.avatarUrl, 200000),
         nameFont: sanitizeNameFont(d.nameFont),
         nameColor: sanitizeNameColor(d.nameColor),
+        nameGradientFrom: sanitizeHexColor(d.nameGradientFrom, DEFAULT_GRADIENT_FROM),
+        nameGradientTo: sanitizeHexColor(d.nameGradientTo, DEFAULT_GRADIENT_TO),
         role: isRootAdmin ? 'admin' : d.role === 'admin' ? 'admin' : 'user',
         pointsMonth: Number(d.pointsMonth) || 0,
         pointsAll: Number(d.pointsAll) || 0,
@@ -1299,6 +1527,8 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
       avatarUrl: '',
       nameFont: 'default',
       nameColor: 'default',
+      nameGradientFrom: DEFAULT_GRADIENT_FROM,
+      nameGradientTo: DEFAULT_GRADIENT_TO,
       role,
       pointsMonth: 0,
       pointsAll: 0,
@@ -1312,6 +1542,43 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
   }
 }
 
+function mapUserDoc(d: QueryDocumentSnapshot): AppUser | null {
+  try {
+    const data = d.data();
+    return {
+      id: d.id,
+      uid: String(data.uid || d.id),
+      username: typeof data.username === 'string' ? data.username : undefined,
+      name: String(data.name || 'Thành viên'),
+      avatarUrl: sanitizeDataImageUrl(data.avatarUrl, 200000),
+      nameFont: sanitizeNameFont(data.nameFont),
+      nameColor: sanitizeNameColor(data.nameColor),
+      nameGradientFrom: sanitizeHexColor(data.nameGradientFrom, DEFAULT_GRADIENT_FROM),
+      nameGradientTo: sanitizeHexColor(data.nameGradientTo, DEFAULT_GRADIENT_TO),
+      role: data.role === 'admin' ? 'admin' : 'user',
+      pointsMonth: Number(data.pointsMonth) || 0,
+      pointsAll: Number(data.pointsAll) || 0,
+      wordsAdded: Number(data.wordsAdded) || 0,
+      joinedAt: Number(data.joinedAt) || Date.now(),
+      badges: Array.isArray(data.badges)
+        ? data.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x))
+        : [],
+      suppressedAutoBadges: Array.isArray(data.suppressedAutoBadges)
+        ? data.suppressedAutoBadges.map(String)
+        : []
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchUsersFromCloud(): Promise<AppUser[]> {
+  const path = 'users';
+  const ref = collection(db, path);
+  const snap = await getDocsFromServer(ref).catch(() => getDocs(ref));
+  return snap.docs.map(mapUserDoc).filter((u): u is AppUser => Boolean(u));
+}
+
 // ============================================================================
 // REALTIME SUBSCRIPTIONS (USERS, CUSTOM WORDS, FOLLOWS, THREADS, BADGE LIBRARY)
 // ============================================================================
@@ -1320,39 +1587,50 @@ export function subscribeUsers(
   onError?: (err: unknown) => void
 ): Unsubscribe {
   const path = 'users';
-  return onSnapshot(
-    collection(db, path),
-    snap => {
-      const list: AppUser[] = snap.docs.map(d => {
-        const data = d.data();
-        return {
-          id: d.id,
-          uid: String(data.uid || d.id),
-          username: typeof data.username === 'string' ? data.username : undefined,
-          name: String(data.name || 'Thành viên'),
-          avatarUrl: sanitizeDataImageUrl(data.avatarUrl, 200000),
-          nameFont: sanitizeNameFont(data.nameFont),
-          nameColor: sanitizeNameColor(data.nameColor),
-          role: data.role === 'admin' ? 'admin' : 'user',
-          pointsMonth: Number(data.pointsMonth) || 0,
-          pointsAll: Number(data.pointsAll) || 0,
-          wordsAdded: Number(data.wordsAdded) || 0,
-          joinedAt: Number(data.joinedAt) || Date.now(),
-          badges: Array.isArray(data.badges)
-            ? data.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x))
-            : [],
-          suppressedAutoBadges: Array.isArray(data.suppressedAutoBadges)
-            ? data.suppressedAutoBadges.map(String)
-            : []
-        };
-      });
-      onUpdate(list);
-    },
-    error => {
-      if (onError) onError(error);
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  );
+  let closed = false;
+  let activeUnsub: Unsubscribe | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryAttempt = 0;
+
+  // Immediate server fetch so page refresh never gets stuck on stale empty cache
+  void fetchUsersFromCloud()
+    .then(list => {
+      if (!closed) onUpdate(list);
+    })
+    .catch(err => {
+      console.warn('Initial fetchUsersFromCloud failed:', err);
+    });
+
+  const attach = () => {
+    if (closed) return;
+    activeUnsub = onSnapshot(
+      collection(db, path),
+      snap => {
+        retryAttempt = 0;
+        const list = snap.docs.map(mapUserDoc).filter((u): u is AppUser => Boolean(u));
+        onUpdate(list);
+      },
+      error => {
+        console.warn('subscribeUsers listener error:', error);
+        if (onError) onError(error);
+        if (!closed && retryAttempt < 5) {
+          const delay = 1500 * (retryAttempt + 1);
+          retryAttempt += 1;
+          retryTimer = setTimeout(() => {
+            if (!closed) attach();
+          }, delay);
+        }
+      }
+    );
+  };
+
+  attach();
+
+  return () => {
+    closed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (activeUnsub) activeUnsub();
+  };
 }
 
 export function subscribeCustomBadges(
@@ -1365,11 +1643,18 @@ export function subscribeCustomBadges(
     snap => {
       const list: CustomBadgeDef[] = snap.docs.map(d => {
         const data = d.data();
+        const color = sanitizeBadgeColor(data.color, 'gray');
         return {
           id: d.id,
           label: String(data.label || 'Danh hiệu'),
           icon: String(data.icon || 'star'),
-          color: BADGE_COLOR_THEMES[String(data.color || 'gold')] ? String(data.color) : 'gold',
+          color,
+          ...(color === 'gradient'
+            ? {
+                gradientFrom: sanitizeHexColor(data.gradientFrom, DEFAULT_GRADIENT_FROM),
+                gradientTo: sanitizeHexColor(data.gradientTo, DEFAULT_GRADIENT_TO)
+              }
+            : {}),
           imageUrl: sanitizeDataImageUrl(data.imageUrl, 120000),
           createdBy: String(data.createdBy || ''),
           createdAt: timestampToMillis(data.createdAt)
@@ -1378,25 +1663,32 @@ export function subscribeCustomBadges(
       onUpdate(list);
     },
     error => {
+      console.warn('subscribeCustomBadges error:', error);
       if (onError) onError(error);
-      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
 
 export async function createCustomBadgeInCloud(
   adminUid: string,
-  input: { label: string; icon: string; color: string; imageUrl?: string }
+  input: { label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string }
 ): Promise<string> {
   const badgeId = `bdg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `custom_badges/${badgeId}`;
   const safeImg = sanitizeDataImageUrl(input.imageUrl, 120000);
+  const safeColor = sanitizeBadgeColor(input.color, 'gray');
   try {
     await setDoc(doc(db, 'custom_badges', badgeId), {
       id: badgeId,
       label: input.label.trim().slice(0, 40) || 'Danh hiệu mới',
       icon: (input.icon || 'star').slice(0, 40),
-      color: BADGE_COLOR_THEMES[input.color] ? input.color : 'gold',
+      color: safeColor,
+      ...(safeColor === 'gradient'
+        ? {
+            gradientFrom: sanitizeHexColor(input.gradientFrom, DEFAULT_GRADIENT_FROM),
+            gradientTo: sanitizeHexColor(input.gradientTo, DEFAULT_GRADIENT_TO)
+          }
+        : {}),
       ...(safeImg ? { imageUrl: safeImg } : {}),
       createdBy: sanitizeId(adminUid, 'adm'),
       createdAt: serverTimestamp(),
@@ -1410,15 +1702,18 @@ export async function createCustomBadgeInCloud(
 
 export async function updateCustomBadgeInCloud(
   badgeId: string,
-  updates: { label: string; icon: string; color: string; imageUrl?: string }
+  updates: { label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string }
 ): Promise<void> {
   const path = `custom_badges/${badgeId}`;
   const safeImg = sanitizeDataImageUrl(updates.imageUrl, 120000);
+  const safeColor = sanitizeBadgeColor(updates.color, 'gray');
   try {
     await updateDoc(doc(db, 'custom_badges', badgeId), {
       label: updates.label.trim().slice(0, 40) || 'Danh hiệu',
       icon: (updates.icon || 'star').slice(0, 40),
-      color: BADGE_COLOR_THEMES[updates.color] ? updates.color : 'gold',
+      color: safeColor,
+      gradientFrom: safeColor === 'gradient' ? sanitizeHexColor(updates.gradientFrom, DEFAULT_GRADIENT_FROM) : '',
+      gradientTo: safeColor === 'gradient' ? sanitizeHexColor(updates.gradientTo, DEFAULT_GRADIENT_TO) : '',
       imageUrl: safeImg,
       updatedAt: serverTimestamp()
     });
@@ -1451,8 +1746,8 @@ export function subscribeFollows(
       onUpdate(edges);
     },
     error => {
+      console.warn('subscribeFollows error:', error);
       if (onError) onError(error);
-      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
@@ -1485,8 +1780,8 @@ export function subscribeCustomWords(
       onUpdate(words);
     },
     error => {
+      console.warn('subscribeCustomWords error:', error);
       if (onError) onError(error);
-      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
@@ -1505,8 +1800,8 @@ export function subscribeThreads(
             const data = d.data();
             const threadId = d.id;
             const [likesSnap, repliesSnap] = await Promise.all([
-              getDocs(collection(db, 'threads', threadId, 'likes')),
-              getDocs(query(collection(db, 'threads', threadId, 'replies'), orderBy('createdAt', 'asc')))
+              getDocs(collection(db, 'threads', threadId, 'likes')).catch(() => ({ docs: [] as QueryDocumentSnapshot[] })),
+              getDocs(query(collection(db, 'threads', threadId, 'replies'), orderBy('createdAt', 'asc'))).catch(() => ({ docs: [] as QueryDocumentSnapshot[] }))
             ]);
             const likes = likesSnap.docs.map(l => l.id);
             const replies: ThreadReply[] = repliesSnap.docs.map(r => {
@@ -1540,13 +1835,13 @@ export function subscribeThreads(
         );
         onUpdate(threads);
       } catch (err) {
+        console.warn('subscribeThreads parse error:', err);
         if (onError) onError(err);
-        handleFirestoreError(err, OperationType.GET, path);
       }
     },
     error => {
+      console.warn('subscribeThreads listener error:', error);
       if (onError) onError(error);
-      handleFirestoreError(error, OperationType.LIST, path);
     }
   );
 }
@@ -1768,14 +2063,21 @@ export async function adminUpdateUserInCloud(
   try {
     const cleanBadges = updates.badges.slice(0, 15).map(b => {
       const safeImg = sanitizeDataImageUrl(b.imageUrl, 120000);
+      const safeColor = sanitizeBadgeColor(b.color, 'gray');
       return {
         icon: b.icon || 'star',
         label: b.label.slice(0, 40),
-        color: BADGE_COLOR_THEMES[b.color] ? b.color : 'gold',
+        color: safeColor,
+        ...(safeColor === 'gradient'
+          ? {
+              gradientFrom: sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM),
+              gradientTo: sanitizeHexColor(b.gradientTo, DEFAULT_GRADIENT_TO)
+            }
+          : {}),
         ...(safeImg ? { imageUrl: safeImg } : {})
       };
     });
-    const cleanSuppressed = updates.suppressedAutoBadges.slice(0, 10).map(String);
+    const cleanSuppressed = updates.suppressedAutoBadges.slice(0, 20).map(String);
 
     const payload: Record<string, unknown> = {
       pointsMonth: Math.max(0, Math.round(updates.pointsMonth)),

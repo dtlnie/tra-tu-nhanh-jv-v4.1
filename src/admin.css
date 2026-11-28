@@ -1140,12 +1140,19 @@ html, body {
   display: block;
 }
 
-/* USER NAME FONTS & COLORS */
+/* USER NAME FONTS & COLORS (DISCORD NITRO STYLES) */
 .uname-font-default { font-family: inherit; }
-.uname-font-serif { font-family: Georgia, "Times New Roman", serif; }
-.uname-font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -0.02em; }
-.uname-font-display { font-weight: 900; letter-spacing: 0.02em; text-transform: uppercase; }
-.uname-font-script { font-family: "Trebuchet MS", "Comic Sans MS", cursive, sans-serif; font-style: italic; }
+.uname-font-ginto,
+.uname-font-display { font-family: "Syne", "Space Grotesk", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.015em; }
+.uname-font-sakura,
+.uname-font-serif { font-family: "Playfair Display", Georgia, "Times New Roman", serif; font-weight: 700; }
+.uname-font-mint { font-family: "Quicksand", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
+.uname-font-pixel { font-family: "Silkscreen", ui-monospace, monospace; letter-spacing: -0.02em; }
+.uname-font-neo,
+.uname-font-mono { font-family: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: -0.015em; }
+.uname-font-gothic { font-family: "Cinzel", Georgia, serif; font-weight: 800; letter-spacing: 0.04em; }
+.uname-font-handwritten,
+.uname-font-script { font-family: "Pacifico", "Trebuchet MS", cursive, sans-serif; font-weight: 400; letter-spacing: 0.01em; }
 
 .uname-color-default { color: inherit; }
 .uname-color-sky { color: #0284c7 !important; }
@@ -1173,4 +1180,42 @@ html, body {
   color: transparent !important;
   -webkit-text-fill-color: transparent;
 }
+.uname-color-custom-gradient {
+  background: linear-gradient(135deg, var(--uname-grad-from, #f472b6), var(--uname-grad-to, #60a5fa));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
+
+.badge-grad-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.badge-grad-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.grad-color-input {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
 

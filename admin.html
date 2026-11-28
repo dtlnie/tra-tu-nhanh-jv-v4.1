@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>JraiFast Admin — Cổng Quản Trị &amp; Chuyển Dữ Liệu</title>
   <meta name="description" content="Trang quản trị riêng JraiFast: đồng bộ dữ liệu lên Firebase, quản lý Bảng Vàng, danh hiệu, từ vựng đóng góp và kiểm duyệt cộng đồng." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/admin.css" />
 </head>
 <body>
@@ -262,15 +265,28 @@
                 <input type="text" id="badge-lib-label" class="field-input" maxlength="40" placeholder="VD: Đại sứ Jrai 2026..." required />
               </div>
               <div class="field-group">
-                <label for="badge-lib-color" class="field-label">Màu sắc nền &amp; viền</label>
+                <label for="badge-lib-color" class="field-label">Cấp độ màu sắc nền &amp; viền</label>
                 <select id="badge-lib-color" class="field-input">
-                  <option value="gold">Vàng kim</option>
-                  <option value="blue">Xanh lam</option>
-                  <option value="green">Ngọc lục</option>
-                  <option value="purple">Tím hoàng gia</option>
-                  <option value="rose">Đỏ ruby</option>
+                  <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
+                  <option value="green">Bậc 2: Xanh lá</option>
+                  <option value="blue">Bậc 3: Xanh dương</option>
+                  <option value="purple">Bậc 4: Tím</option>
+                  <option value="rose">Bậc 5: Đỏ</option>
+                  <option value="gold">Bậc 6: Vàng kim</option>
+                  <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
                 </select>
               </div>
+            </div>
+
+            <div id="badge-lib-grad-row" class="badge-grad-row hidden">
+              <label class="badge-grad-field">
+                <span>Màu 1</span>
+                <input type="color" id="badge-lib-grad-from" class="grad-color-input" value="#f472b6" />
+              </label>
+              <label class="badge-grad-field">
+                <span>Màu 2</span>
+                <input type="color" id="badge-lib-grad-to" class="grad-color-input" value="#60a5fa" />
+              </label>
             </div>
 
             <div class="field-group">
@@ -406,12 +422,24 @@
               <option value="">-- Chọn danh hiệu có sẵn --</option>
             </select>
             <select id="edit-badge-color" class="field-input">
-              <option value="gold">Vàng kim</option>
-              <option value="blue">Xanh lam</option>
-              <option value="green">Ngọc lục</option>
-              <option value="purple">Tím hoàng gia</option>
-              <option value="rose">Đỏ ruby</option>
+              <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
+              <option value="green">Bậc 2: Xanh lá</option>
+              <option value="blue">Bậc 3: Xanh dương</option>
+              <option value="purple">Bậc 4: Tím</option>
+              <option value="rose">Bậc 5: Đỏ</option>
+              <option value="gold">Bậc 6: Vàng kim</option>
+              <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
             </select>
+          </div>
+          <div id="edit-badge-grad-row" class="badge-grad-row hidden" style="margin-top: 6px;">
+            <label class="badge-grad-field">
+              <span>Màu 1</span>
+              <input type="color" id="edit-badge-grad-from" class="grad-color-input" value="#f472b6" />
+            </label>
+            <label class="badge-grad-field">
+              <span>Màu 2</span>
+              <input type="color" id="edit-badge-grad-to" class="grad-color-input" value="#60a5fa" />
+            </label>
           </div>
           <div class="stepper-row" style="margin-top: 6px; gap: 8px; flex-wrap: wrap;">
             <label for="edit-badge-image-file" class="btn-outline-sm" style="height: 34px; cursor: pointer;">

@@ -4495,12 +4495,19 @@ body {
   display: block;
 }
 
-/* USER NAME CUSTOM FONTS & COLORS (CRISP RENDERING) */
+/* USER NAME CUSTOM FONTS & COLORS (DISCORD NITRO STYLES + CRISP RENDERING) */
 .uname-font-default { font-family: inherit; }
-.uname-font-serif { font-family: Georgia, "Times New Roman", serif; }
-.uname-font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: -0.02em; }
-.uname-font-display { font-weight: 900; letter-spacing: 0.02em; text-transform: uppercase; }
-.uname-font-script { font-family: "Trebuchet MS", "Comic Sans MS", cursive, sans-serif; font-style: italic; }
+.uname-font-ginto,
+.uname-font-display { font-family: "Syne", "Space Grotesk", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.015em; }
+.uname-font-sakura,
+.uname-font-serif { font-family: "Playfair Display", Georgia, "Times New Roman", serif; font-weight: 700; }
+.uname-font-mint { font-family: "Quicksand", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
+.uname-font-pixel { font-family: "Silkscreen", ui-monospace, monospace; letter-spacing: -0.02em; }
+.uname-font-neo,
+.uname-font-mono { font-family: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: -0.015em; }
+.uname-font-gothic { font-family: "Cinzel", Georgia, serif; font-weight: 800; letter-spacing: 0.04em; }
+.uname-font-handwritten,
+.uname-font-script { font-family: "Pacifico", "Trebuchet MS", cursive, sans-serif; font-weight: 400; letter-spacing: 0.01em; }
 
 .uname-color-default { color: inherit; }
 .uname-color-sky { color: #0284c7 !important; }
@@ -4534,6 +4541,13 @@ body {
   color: transparent !important;
   -webkit-text-fill-color: transparent;
 }
+.uname-color-custom-gradient {
+  background: linear-gradient(135deg, var(--uname-grad-from, #f472b6), var(--uname-grad-to, #60a5fa));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
 .lb-glass-banner .uname-color-gradient-sunset {
   background: linear-gradient(135deg, #fdba74, #f9a8d4);
   -webkit-background-clip: text;
@@ -4547,6 +4561,150 @@ body {
   background-clip: text;
   color: transparent !important;
   -webkit-text-fill-color: transparent;
+}
+
+/* COMMUNITY MEMBERS DIRECTORY STRIP */
+.comm-members-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.comm-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comm-members-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.comm-members-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.comm-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  max-width: 190px;
+}
+
+.comm-member-chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.comm-member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 120px;
+}
+
+/* 2-COLOR GRADIENT PICKER & NITRO FONT CHIPS */
+.cust-font-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cust-font-sub {
+  font-family: system-ui, sans-serif !important;
+  font-style: normal !important;
+  font-weight: 600 !important;
+  font-size: 0.66rem;
+  color: var(--text-muted);
+}
+
+.cust-grad-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.badge-grad-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.badge-grad-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.grad-color-input {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cust-grad-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cust-grad-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cust-grad-preset-btn:hover {
+  border-color: var(--accent);
 }
 
 /* PASSWORD RULES & FIELD HINTS */
@@ -4597,4 +4755,5 @@ body {
   line-height: 1.4;
   color: var(--text-muted);
 }
+
 

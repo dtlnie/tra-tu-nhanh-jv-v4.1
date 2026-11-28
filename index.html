@@ -10,6 +10,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -202,6 +205,17 @@
               <button class="comm-filter-pill" data-tag="ngữ-pháp">#ngữ-pháp</button>
               <button class="comm-filter-pill" data-tag="văn-hóa">#văn-hóa</button>
               <button class="comm-filter-pill" data-tag="giao-lưu">#giao-lưu</button>
+            </div>
+          </div>
+
+          <!-- COMMUNITY MEMBERS DIRECTORY STRIP -->
+          <div id="comm-members-section" class="comm-members-card">
+            <div class="comm-members-head">
+              <span class="comm-members-title">Thành viên cộng đồng</span>
+              <span id="comm-members-count" class="count-tag">0</span>
+            </div>
+            <div id="comm-members-strip" class="comm-members-strip">
+              <!-- Populated by app.js -->
             </div>
           </div>
 
@@ -657,7 +671,7 @@
                     <input type="tel" id="input-link-phone" class="field-input" placeholder="+84912345678" maxlength="15" />
                   </div>
                 </div>
-                <p class="field-hint">Email được kiểm tra định dạng và máy chủ thư thực tế; SĐT phải đúng chuẩn Việt Nam +84. Nên bấm "Liên kết thêm Google" để xác thực chính chủ Gmail.</p>
+                <p class="field-hint">Email được kiểm tra định dạng và máy chủ thư thực tế; SĐT phải đúng đầu số di động Việt Nam sau +84 (Viettel 32-39/86/96-98, Vinaphone 81-85/88/91/94, MobiFone 70/76-79/89/90/93, Vietnamobile 52/56/58/92, Gmobile 59/99, Wintel 55/87 — đổi số 0 đầu thành +84).</p>
                 <div class="contact-actions-row">
                   <button type="submit" id="btn-save-contact-link" class="btn-primary">Lưu Email / SĐT</button>
                   <button type="button" id="btn-link-google-account" class="btn-secondary-sm hidden">
@@ -1154,12 +1168,25 @@
               </select>
 
               <select id="select-badge-color" class="field-input badge-color-select" aria-label="Màu danh hiệu">
-                <option value="gold">Vàng kim</option>
-                <option value="blue">Xanh lam</option>
-                <option value="green">Ngọc lục</option>
-                <option value="purple">Tím hoàng gia</option>
-                <option value="rose">Đỏ ruby</option>
+                <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
+                <option value="green">Bậc 2: Xanh lá</option>
+                <option value="blue">Bậc 3: Xanh dương</option>
+                <option value="purple">Bậc 4: Tím</option>
+                <option value="rose">Bậc 5: Đỏ</option>
+                <option value="gold">Bậc 6: Vàng kim</option>
+                <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
               </select>
+            </div>
+
+            <div id="main-badge-grad-row" class="badge-grad-row hidden">
+              <label class="badge-grad-field">
+                <span>Màu 1</span>
+                <input type="color" id="main-badge-grad-from" class="grad-color-input" value="#f472b6" />
+              </label>
+              <label class="badge-grad-field">
+                <span>Màu 2</span>
+                <input type="color" id="main-badge-grad-to" class="grad-color-input" value="#60a5fa" />
+              </label>
             </div>
 
             <div class="badge-upload-row">
@@ -1258,6 +1285,19 @@
         <div class="field-item">
           <label class="field-label">Màu sắc tên hiển thị</label>
           <div id="cust-color-picker" class="cust-color-grid"></div>
+          <div id="cust-grad-row" class="cust-grad-row hidden">
+            <div class="badge-grad-row">
+              <label class="badge-grad-field">
+                <span>Màu đầu</span>
+                <input type="color" id="cust-grad-from" class="grad-color-input" value="#f472b6" />
+              </label>
+              <label class="badge-grad-field">
+                <span>Màu cuối</span>
+                <input type="color" id="cust-grad-to" class="grad-color-input" value="#60a5fa" />
+              </label>
+            </div>
+            <div id="cust-grad-presets" class="cust-grad-presets"></div>
+          </div>
         </div>
 
         <div class="admin-modal-footer">

@@ -6,13 +6,17 @@ import {
   type ThreadPost,
   CUSTOM_BADGE_CATALOG,
   PRESET_BADGE_TEMPLATES,
+  DEFAULT_GRADIENT_FROM,
+  DEFAULT_GRADIENT_TO,
   getBadgeEmblemSvg,
   getBadgeVisualHtml,
   renderBadgeSymbolHtml,
   renderUserAvatarHtml,
-  getStyledNameClasses,
+  getStyledNameAttrs,
   compressImageFileToDataUrl,
   sanitizeDataImageUrl,
+  sanitizeHexColor,
+  sanitizeBadgeColor,
   getUserBadges,
   escapeHtml,
   formatGoogleAuthError,
@@ -294,13 +298,19 @@ function renderAdminUsersList(): void {
     return;
   }
 
+  function getUserPostsCount(uid: string): number {
+    if (!uid) return 0;
+    return state.threads.filter(t => t.authorUid === uid || t.authorId === uid).length;
+  }
+
   filtered.forEach(user => {
     const rankPos = sorted.findIndex(x => x.id === user.id) + 1;
     const rankStr = String(rankPos).padStart(2, '0');
-    const badgesHtml = getUserBadges(user, user.id === top1Id)
+    const badgesHtml = getUserBadges(user, user.id === top1Id, { postsCount: getUserPostsCount(user.uid) })
       .map(b => renderBadgeSymbolHtml(b, 'sm'))
       .join('');
     const isSelf = state.currentAdminUid === user.uid;
+    const nameAttrs = getStyledNameAttrs(user);
 
     const row = document.createElement('div');
     row.className = 'admin-list-row';
@@ -310,7 +320,7 @@ function renderAdminUsersList(): void {
         <div class="avatar-circle-sm">${renderUserAvatarHtml(user, 34)}</div>
         <div class="row-text-stack">
           <div class="row-title-line">
-            <span class="${getStyledNameClasses(user)}">${escapeHtml(user.name)}</span>
+            <span class="${nameAttrs.className}"${nameAttrs.styleAttr}>${escapeHtml(user.name)}</span>
             ${badgesHtml}
             <span class="role-pill ${user.role === 'admin' ? 'is-admin' : ''}">${user.role === 'admin' ? 'Admin' : 'Thành viên'}</span>
             ${user.username ? `<span class="role-pill">@${escapeHtml(user.username)}</span>` : ''}
@@ -437,11 +447,12 @@ function renderAdminThreadsList(): void {
     const replies = Array.isArray(thread.replies) ? thread.replies : [];
 
     const threadAuthor = state.users.find(u => u.uid === thread.authorUid);
+    const authorNameAttrs = getStyledNameAttrs(threadAuthor);
     card.innerHTML = `
       <div class="mod-thread-head">
         <div class="row-text-stack">
           <div class="row-title-line">
-            <span class="${getStyledNameClasses(threadAuthor)}">${escapeHtml(threadAuthor?.name || thread.authorName)}</span>
+            <span class="${authorNameAttrs.className}"${authorNameAttrs.styleAttr}>${escapeHtml(threadAuthor?.name || thread.authorName)}</span>
             <span class="role-pill">#${escapeHtml(thread.tag)}</span>
             ${thread.isPinned ? '<span class="role-pill is-admin">Đã ghim</span>' : ''}
           </div>
@@ -506,23 +517,32 @@ function renderAdminThreadsList(): void {
 // ============================================================================
 // BADGE STUDIO (GLOBAL PRESETS & CLOUD CUSTOM BADGES)
 // ============================================================================
+function syncStudioGradRow(): void {
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('badge-lib-color')?.value, 'gray');
+  getEl('badge-lib-grad-row')?.classList.toggle('hidden', color !== 'gradient');
+}
+
 function renderBadgeStudioPreview(): void {
   const previewEl = getEl('badge-lib-preview');
   const label = getEl<HTMLInputElement>('badge-lib-label')?.value.trim() || 'Tên huy hiệu';
-  const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('badge-lib-color')?.value, 'gray');
+  const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+  const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-to')?.value, DEFAULT_GRADIENT_TO);
   const clearBtn = getEl('btn-badge-lib-clear-img');
   if (clearBtn) clearBtn.classList.toggle('hidden', !state.studioImageUrl);
   if (!previewEl) return;
 
   previewEl.innerHTML = `
-    ${getBadgeVisualHtml({ icon: state.studioSelectedEmblem, color, imageUrl: state.studioImageUrl, label }, 20)}
+    ${getBadgeVisualHtml({ icon: state.studioSelectedEmblem, color, gradientFrom, gradientTo, imageUrl: state.studioImageUrl, label }, 20)}
     <span>${escapeHtml(label)}</span>
   `;
 }
 
 function renderBadgeStudioEmblemPicker(): void {
   const picker = getEl('badge-lib-emblem-picker');
-  const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('badge-lib-color')?.value, 'gray');
+  const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+  const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-to')?.value, DEFAULT_GRADIENT_TO);
   if (!picker) return;
   picker.innerHTML = '';
 
@@ -531,7 +551,7 @@ function renderBadgeStudioEmblemPicker(): void {
     btn.type = 'button';
     btn.className = `emblem-pick-btn ${state.studioSelectedEmblem === item.key && !state.studioImageUrl ? 'active' : ''}`;
     btn.title = item.name;
-    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 22);
+    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 22, gradientFrom, gradientTo);
     btn.addEventListener('click', () => {
       state.studioSelectedEmblem = item.key;
       state.studioImageUrl = '';
@@ -549,38 +569,51 @@ function resetBadgeStudioForm(): void {
   const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
   const lblInp = getEl<HTMLInputElement>('badge-lib-label');
   const colSel = getEl<HTMLSelectElement>('badge-lib-color');
+  const gFromInp = getEl<HTMLInputElement>('badge-lib-grad-from');
+  const gToInp = getEl<HTMLInputElement>('badge-lib-grad-to');
   const heading = getEl('badge-studio-heading');
   const saveBtn = getEl('btn-badge-lib-save');
   const cancelBtn = getEl('btn-badge-lib-cancel');
   if (idInp) idInp.value = '';
   if (lblInp) lblInp.value = '';
-  if (colSel) colSel.value = 'gold';
+  if (colSel) colSel.value = 'gray';
+  if (gFromInp) gFromInp.value = DEFAULT_GRADIENT_FROM;
+  if (gToInp) gToInp.value = DEFAULT_GRADIENT_TO;
   if (heading) heading.textContent = 'Tạo & Sửa Huy Hiệu Mới';
   if (saveBtn) saveBtn.textContent = '+ Tạo huy hiệu lên Cloud';
   cancelBtn?.classList.add('hidden');
+  syncStudioGradRow();
   renderBadgeStudioEmblemPicker();
   renderBadgeStudioPreview();
 }
 
-function loadBadgeIntoStudio(b: { id?: string; label: string; icon: string; color: string; imageUrl?: string }, isEdit = true): void {
+function loadBadgeIntoStudio(
+  b: { id?: string; label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string },
+  isEdit = true
+): void {
   state.studioEditingBadgeId = isEdit && b.id ? b.id : null;
   state.studioSelectedEmblem = b.icon || 'star';
   state.studioImageUrl = sanitizeDataImageUrl(b.imageUrl, 120000);
   const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
   const lblInp = getEl<HTMLInputElement>('badge-lib-label');
   const colSel = getEl<HTMLSelectElement>('badge-lib-color');
+  const gFromInp = getEl<HTMLInputElement>('badge-lib-grad-from');
+  const gToInp = getEl<HTMLInputElement>('badge-lib-grad-to');
   const heading = getEl('badge-studio-heading');
   const saveBtn = getEl('btn-badge-lib-save');
   const cancelBtn = getEl('btn-badge-lib-cancel');
 
   if (idInp) idInp.value = state.studioEditingBadgeId || '';
   if (lblInp) lblInp.value = b.label;
-  if (colSel) colSel.value = b.color || 'gold';
+  if (colSel) colSel.value = sanitizeBadgeColor(b.color, 'gray');
+  if (gFromInp) gFromInp.value = sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM);
+  if (gToInp) gToInp.value = sanitizeHexColor(b.gradientTo, DEFAULT_GRADIENT_TO);
   if (heading) heading.textContent = isEdit ? `Đang sửa: ${b.label}` : 'Nhân bản & Sửa Huy Hiệu';
   if (saveBtn) saveBtn.textContent = isEdit ? 'Lưu cập nhật huy hiệu' : '+ Lưu thành huy hiệu mới';
   if (isEdit) cancelBtn?.classList.remove('hidden');
   else cancelBtn?.classList.add('hidden');
 
+  syncStudioGradRow();
   renderBadgeStudioEmblemPicker();
   renderBadgeStudioPreview();
   lblInp?.focus();
@@ -596,7 +629,7 @@ function renderPresetBadgesGrid(): void {
     card.className = 'preset-badge-card';
     card.innerHTML = `
       <div class="preset-badge-left">
-        ${getBadgeEmblemSvg(tpl.icon, tpl.color, 22)}
+        ${getBadgeEmblemSvg(tpl.icon, tpl.color, 22, tpl.gradientFrom, tpl.gradientTo)}
         <span class="preset-badge-label" title="${escapeHtml(tpl.label)}">${escapeHtml(tpl.label)}</span>
       </div>
       <button type="button" class="btn-sm-action accent" title="Chuyển sang khung tạo để sửa tên/ảnh">Sửa mẫu</button>
@@ -677,6 +710,8 @@ function renderPresetBadgeSelectOptions(): void {
       opt.textContent = `[Cloud] ${b.label}`;
       opt.dataset.icon = b.icon;
       opt.dataset.color = b.color;
+      if (b.gradientFrom) opt.dataset.gradientFrom = b.gradientFrom;
+      if (b.gradientTo) opt.dataset.gradientTo = b.gradientTo;
       if (b.imageUrl) opt.dataset.imageUrl = b.imageUrl;
       sel.appendChild(opt);
     }
@@ -691,6 +726,8 @@ function renderPresetBadgeSelectOptions(): void {
       opt.textContent = tpl.label;
       opt.dataset.icon = tpl.icon;
       opt.dataset.color = tpl.color;
+      if (tpl.gradientFrom) opt.dataset.gradientFrom = tpl.gradientFrom;
+      if (tpl.gradientTo) opt.dataset.gradientTo = tpl.gradientTo;
       sel.appendChild(opt);
     }
   });
@@ -702,7 +739,7 @@ function renderQuickCloudBadgesForUser(): void {
   if (!wrap) return;
   wrap.innerHTML = '';
 
-  const items: Array<{ label: string; icon: string; color: string; imageUrl?: string }> = [
+  const items: Array<{ label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string }> = [
     ...state.customBadges,
     ...PRESET_BADGE_TEMPLATES.filter(t => !state.customBadges.some(c => c.label.toLowerCase() === t.label.toLowerCase())).slice(0, 6)
   ];
@@ -718,6 +755,10 @@ function renderQuickCloudBadgesForUser(): void {
           icon: item.icon,
           label: item.label,
           color: item.color,
+          ...(item.color === 'gradient' ? {
+            gradientFrom: sanitizeHexColor(item.gradientFrom, DEFAULT_GRADIENT_FROM),
+            gradientTo: sanitizeHexColor(item.gradientTo, DEFAULT_GRADIENT_TO)
+          } : {}),
           ...(item.imageUrl ? { imageUrl: item.imageUrl } : {})
         });
         renderEditBadgeChips();
@@ -728,6 +769,11 @@ function renderQuickCloudBadgesForUser(): void {
     });
     wrap.appendChild(btn);
   });
+}
+
+function syncEditUserBadgeGradRow(): void {
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('edit-badge-color')?.value, 'gray');
+  getEl('edit-badge-grad-row')?.classList.toggle('hidden', color !== 'gradient');
 }
 
 function renderEditUserBadgeImagePreview(): void {
@@ -741,7 +787,7 @@ function renderEditUserBadgeImagePreview(): void {
     prev.innerHTML = '';
   } else {
     prev.classList.remove('hidden');
-    prev.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gold', imageUrl: state.userBadgeImageUrl, label: 'Ảnh' }, 20)}<span>Ảnh đã tải</span>`;
+    prev.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gray', imageUrl: state.userBadgeImageUrl, label: 'Ảnh' }, 20)}<span>Ảnh đã tải</span>`;
   }
 }
 
@@ -752,20 +798,29 @@ function resetUserBadgeChipEditor(): void {
   const titleEl = getEl('edit-badge-editor-title');
   const customInp = getEl<HTMLInputElement>('edit-custom-badge');
   const presetSel = getEl<HTMLSelectElement>('edit-preset-badge');
+  const colSel = getEl<HTMLSelectElement>('edit-badge-color');
+  const gFromInp = getEl<HTMLInputElement>('edit-badge-grad-from');
+  const gToInp = getEl<HTMLInputElement>('edit-badge-grad-to');
   const addBtn = getEl('btn-add-badge');
   const cancelBtn = getEl('btn-cancel-badge-chip-edit');
   if (titleEl) titleEl.textContent = 'Thêm hoặc chỉnh sửa danh hiệu';
   if (customInp) customInp.value = '';
   if (presetSel) presetSel.value = '';
+  if (colSel) colSel.value = 'gray';
+  if (gFromInp) gFromInp.value = DEFAULT_GRADIENT_FROM;
+  if (gToInp) gToInp.value = DEFAULT_GRADIENT_TO;
   if (addBtn) addBtn.textContent = '+ Thêm';
   cancelBtn?.classList.add('hidden');
+  syncEditUserBadgeGradRow();
   renderEditUserBadgeImagePreview();
   renderEmblemPicker();
 }
 
 function renderEmblemPicker(): void {
   const picker = getEl('edit-emblem-picker');
-  const color = getEl<HTMLSelectElement>('edit-badge-color')?.value || 'gold';
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('edit-badge-color')?.value, 'gray');
+  const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('edit-badge-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+  const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('edit-badge-grad-to')?.value, DEFAULT_GRADIENT_TO);
   if (!picker) return;
   picker.innerHTML = '';
 
@@ -774,7 +829,7 @@ function renderEmblemPicker(): void {
     btn.type = 'button';
     btn.className = `emblem-pick-btn ${state.selectedEmblemKey === item.key && !state.userBadgeImageUrl ? 'active' : ''}`;
     btn.title = item.name;
-    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 24);
+    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 24, gradientFrom, gradientTo);
     btn.addEventListener('click', () => {
       state.selectedEmblemKey = item.key;
       state.userBadgeImageUrl = '';
@@ -811,13 +866,18 @@ function renderEditBadgeChips(): void {
       const titleEl = getEl('edit-badge-editor-title');
       const customInp = getEl<HTMLInputElement>('edit-custom-badge');
       const colSel = getEl<HTMLSelectElement>('edit-badge-color');
+      const gFromInp = getEl<HTMLInputElement>('edit-badge-grad-from');
+      const gToInp = getEl<HTMLInputElement>('edit-badge-grad-to');
       const addBtn = getEl('btn-add-badge');
       const cancelBtn = getEl('btn-cancel-badge-chip-edit');
       if (titleEl) titleEl.textContent = `Đang sửa danh hiệu: ${b.label}`;
       if (customInp) customInp.value = b.label;
-      if (colSel) colSel.value = b.color || 'gold';
+      if (colSel) colSel.value = sanitizeBadgeColor(b.color, 'gray');
+      if (gFromInp) gFromInp.value = sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM);
+      if (gToInp) gToInp.value = sanitizeHexColor(b.gradientTo, DEFAULT_GRADIENT_TO);
       if (addBtn) addBtn.textContent = 'Cập nhật';
       cancelBtn?.classList.remove('hidden');
+      syncEditUserBadgeGradRow();
       renderEditUserBadgeImagePreview();
       renderEmblemPicker();
       customInp?.focus();
@@ -840,10 +900,11 @@ function openEditUserModal(uid: string): void {
 
   const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
   const isTop1 = sorted[0]?.uid === user.uid;
+  const postsCount = state.threads.filter(t => t.authorUid === user.uid || t.authorId === user.uid).length;
 
   state.editingUserId = uid;
   state.tempSuppressedAuto = [...(user.suppressedAutoBadges || [])];
-  state.tempBadges = getUserBadges(user, isTop1).map(b => ({ ...b }));
+  state.tempBadges = getUserBadges(user, isTop1, { postsCount }).map(b => ({ ...b }));
 
   const nameInput = getEl<HTMLInputElement>('edit-user-name');
   const mInput = getEl<HTMLInputElement>('edit-points-month');
@@ -1020,10 +1081,18 @@ function bindEvents(): void {
 
   // Badge Studio Events
   renderPresetBadgesGrid();
-  renderBadgeStudioEmblemPicker();
-  renderBadgeStudioPreview();
+  resetBadgeStudioForm();
   getEl('badge-lib-label')?.addEventListener('input', renderBadgeStudioPreview);
   getEl('badge-lib-color')?.addEventListener('change', () => {
+    syncStudioGradRow();
+    renderBadgeStudioEmblemPicker();
+    renderBadgeStudioPreview();
+  });
+  getEl('badge-lib-grad-from')?.addEventListener('input', () => {
+    renderBadgeStudioEmblemPicker();
+    renderBadgeStudioPreview();
+  });
+  getEl('badge-lib-grad-to')?.addEventListener('input', () => {
     renderBadgeStudioEmblemPicker();
     renderBadgeStudioPreview();
   });
@@ -1051,7 +1120,9 @@ function bindEvents(): void {
   getEl<HTMLFormElement>('form-badge-studio')?.addEventListener('submit', async e => {
     e.preventDefault();
     const label = getEl<HTMLInputElement>('badge-lib-label')?.value.trim() || '';
-    const color = getEl<HTMLSelectElement>('badge-lib-color')?.value || 'gold';
+    const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('badge-lib-color')?.value, 'gray');
+    const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+    const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('badge-lib-grad-to')?.value, DEFAULT_GRADIENT_TO);
     if (!label) {
       showToast('Vui lòng nhập tên huy hiệu.', true);
       return;
@@ -1062,6 +1133,7 @@ function bindEvents(): void {
           label,
           icon: state.studioSelectedEmblem,
           color,
+          ...(color === 'gradient' ? { gradientFrom, gradientTo } : {}),
           imageUrl: state.studioImageUrl
         });
         showToast(`Đã cập nhật huy hiệu "${label}"!`);
@@ -1070,6 +1142,7 @@ function bindEvents(): void {
           label,
           icon: state.studioSelectedEmblem,
           color,
+          ...(color === 'gradient' ? { gradientFrom, gradientTo } : {}),
           imageUrl: state.studioImageUrl
         });
         showToast(`Đã tạo huy hiệu "${label}" lên Cloud!`);
@@ -1084,7 +1157,12 @@ function bindEvents(): void {
   // Edit User Modal
   getEl('btn-close-edit-user')?.addEventListener('click', closeEditUserModal);
   getEl('btn-cancel-edit-user')?.addEventListener('click', closeEditUserModal);
-  getEl('edit-badge-color')?.addEventListener('change', renderEmblemPicker);
+  getEl('edit-badge-color')?.addEventListener('change', () => {
+    syncEditUserBadgeGradRow();
+    renderEmblemPicker();
+  });
+  getEl('edit-badge-grad-from')?.addEventListener('input', renderEmblemPicker);
+  getEl('edit-badge-grad-to')?.addEventListener('input', renderEmblemPicker);
   getEl<HTMLSelectElement>('edit-preset-badge')?.addEventListener('change', e => {
     const sel = e.target as HTMLSelectElement;
     const opt = sel.selectedOptions?.[0];
@@ -1092,9 +1170,18 @@ function bindEvents(): void {
     if (opt.dataset.icon) state.selectedEmblemKey = opt.dataset.icon;
     if (opt.dataset.color) {
       const colSel = getEl<HTMLSelectElement>('edit-badge-color');
-      if (colSel) colSel.value = opt.dataset.color;
+      if (colSel) colSel.value = sanitizeBadgeColor(opt.dataset.color, 'gray');
+    }
+    if (opt.dataset.gradientFrom) {
+      const gFromInp = getEl<HTMLInputElement>('edit-badge-grad-from');
+      if (gFromInp) gFromInp.value = sanitizeHexColor(opt.dataset.gradientFrom, DEFAULT_GRADIENT_FROM);
+    }
+    if (opt.dataset.gradientTo) {
+      const gToInp = getEl<HTMLInputElement>('edit-badge-grad-to');
+      if (gToInp) gToInp.value = sanitizeHexColor(opt.dataset.gradientTo, DEFAULT_GRADIENT_TO);
     }
     state.userBadgeImageUrl = opt.dataset.imageUrl || '';
+    syncEditUserBadgeGradRow();
     renderEditUserBadgeImagePreview();
     renderEmblemPicker();
   });
@@ -1123,7 +1210,9 @@ function bindEvents(): void {
     const custom = getEl<HTMLInputElement>('edit-custom-badge')?.value.trim() || '';
     const preset = getEl<HTMLSelectElement>('edit-preset-badge')?.value.trim() || '';
     const label = (custom || preset).slice(0, 40);
-    const color = getEl<HTMLSelectElement>('edit-badge-color')?.value || 'gold';
+    const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('edit-badge-color')?.value, 'gray');
+    const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('edit-badge-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+    const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('edit-badge-grad-to')?.value, DEFAULT_GRADIENT_TO);
     if (!label) {
       showToast('Vui lòng chọn hoặc nhập tên danh hiệu.');
       return;
@@ -1133,6 +1222,7 @@ function bindEvents(): void {
       icon: state.selectedEmblemKey,
       label,
       color,
+      ...(color === 'gradient' ? { gradientFrom, gradientTo } : {}),
       ...(state.userBadgeImageUrl ? { imageUrl: state.userBadgeImageUrl } : {})
     };
 
@@ -1151,7 +1241,13 @@ function bindEvents(): void {
     if (!state.tempBadges.some(b => b.label.toLowerCase() === label.toLowerCase())) {
       state.tempBadges.push(nextBadge);
       const lower = label.toLowerCase();
+      if (lower.includes('thành viên mới')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_newbie');
+      if (lower.includes('từ đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_word');
+      if (lower.includes('đăng bài đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_post');
       if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
+      if (lower.includes('dịch giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib15');
+      if (lower.includes('cây bút')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_active_author');
+      if (lower.includes('học giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_scholar');
       if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
       if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
       if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');

@@ -11,13 +11,20 @@ import {
   PRESET_BADGE_TEMPLATES,
   NAME_FONTS,
   NAME_COLORS,
+  DISCORD_GRADIENT_PRESETS,
+  DEFAULT_GRADIENT_FROM,
+  DEFAULT_GRADIENT_TO,
   getBadgeEmblemSvg,
   getBadgeVisualHtml,
   renderBadgeSymbolHtml,
   renderUserAvatarHtml,
   getStyledNameClasses,
+  getStyledNameAttrs,
+  applyStyledNameToElement,
   compressImageFileToDataUrl,
   sanitizeDataImageUrl,
+  sanitizeHexColor,
+  sanitizeBadgeColor,
   sanitizeNameFont,
   sanitizeNameColor,
   getUserBadges,
@@ -33,6 +40,7 @@ import {
   subscribeAuth,
   checkIsFirebaseAdmin,
   ensureUserProfile,
+  fetchUsersFromCloud,
   subscribeUsers,
   subscribeCustomBadges,
   subscribeFollows,
@@ -219,7 +227,9 @@ import {
       name: '',
       avatarUrl: '',
       nameFont: 'default',
-      nameColor: 'default'
+      nameColor: 'default',
+      nameGradientFrom: DEFAULT_GRADIENT_FROM,
+      nameGradientTo: DEFAULT_GRADIENT_TO
     }
   };
 
@@ -264,6 +274,8 @@ import {
 
     // Tab 2: Community (Threads style)
     commTagFilterList: document.getElementById('comm-tag-filter-list'),
+    commMembersCount: document.getElementById('comm-members-count'),
+    commMembersStrip: document.getElementById('comm-members-strip'),
     composerAvatar: document.getElementById('composer-avatar'),
     threadsInputText: document.getElementById('threads-input-text'),
     threadsComposerTag: document.getElementById('threads-composer-tag'),
@@ -424,6 +436,9 @@ import {
     adminEmblemPicker: document.getElementById('admin-emblem-picker'),
     selectPresetBadge: document.getElementById('select-preset-badge'),
     selectBadgeColor: document.getElementById('select-badge-color'),
+    mainBadgeGradRow: document.getElementById('main-badge-grad-row'),
+    mainBadgeGradFrom: document.getElementById('main-badge-grad-from'),
+    mainBadgeGradTo: document.getElementById('main-badge-grad-to'),
     mainEditBadgeImageFile: document.getElementById('main-edit-badge-image-file'),
     mainEditBadgeImgPreview: document.getElementById('main-edit-badge-img-preview'),
     btnClearMainBadgeImg: document.getElementById('btn-clear-main-badge-img'),
@@ -446,6 +461,10 @@ import {
     inputCustDisplayName: document.getElementById('input-cust-display-name'),
     custFontPicker: document.getElementById('cust-font-picker'),
     custColorPicker: document.getElementById('cust-color-picker'),
+    custGradRow: document.getElementById('cust-grad-row'),
+    custGradFrom: document.getElementById('cust-grad-from'),
+    custGradTo: document.getElementById('cust-grad-to'),
+    custGradPresets: document.getElementById('cust-grad-presets'),
     btnCancelCust: document.getElementById('btn-cancel-cust')
   };
 
@@ -590,7 +609,23 @@ import {
           state.users[existingIdx] = finalProfile;
         }
 
+        // Bảo đảm sau khi đăng nhập luôn lấy đầy đủ danh sách người dùng từ máy chủ
+        fetchUsersFromCloud()
+          .then(serverUsers => {
+            if (Array.isArray(serverUsers) && serverUsers.length > 0) {
+              const merged = serverUsers.map(u => (u.id === finalProfile.id ? { ...u, role: finalProfile.role } : u));
+              if (!merged.some(u => u.id === finalProfile.id)) merged.unshift(finalProfile);
+              state.users = merged;
+              updateAuthUI();
+              renderCommunityMembers();
+              renderThreadsFeed();
+              renderLeaderboard();
+            }
+          })
+          .catch(() => {});
+
         updateAuthUI();
+        renderCommunityMembers();
         renderThreadsFeed();
         renderLeaderboard();
       } catch (err) {
@@ -602,7 +637,6 @@ import {
     // Real-time cloud listeners (public non-PII collections)
     subscribeUsers(
       users => {
-        state.users = users;
         if (state.currentUser) {
           const updatedMe = users.find(u => u.id === state.currentUser.id);
           if (updatedMe) {
@@ -612,15 +646,18 @@ import {
             };
           }
         }
+        state.users = users;
         updateAuthUI();
+        renderCommunityMembers();
         renderLeaderboard();
         renderThreadsFeed();
         if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
           openUserProfileModal(state.activeViewingUserId);
         }
       },
-      () => {
-        /* fallback silently if offline */
+      err => {
+        console.error('Lỗi đồng bộ danh sách thành viên:', err);
+        showToast('Đang thử kết nối lại danh sách thành viên từ máy chủ...', true);
       }
     );
 
@@ -883,14 +920,14 @@ import {
       }
       if (el.profileDisplayName) {
         el.profileDisplayName.textContent = user.name;
-        el.profileDisplayName.className = `profile-name ${getStyledNameClasses(user)}`;
+        applyStyledNameToElement(el.profileDisplayName, user, 'profile-name');
       }
       if (el.profileCrownBadge) el.profileCrownBadge.classList.toggle('hidden', !isAdmin);
 
       if (el.profileBadgesRow) {
         const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
         const isTop1 = sorted[0] && sorted[0].id === user.id;
-        const badges = getUserBadges(user, isTop1);
+        const badges = getUserBadges(user, isTop1, { postsCount: getUserPostsCount(user.id) });
         el.profileBadgesRow.innerHTML = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       }
 
@@ -929,11 +966,52 @@ import {
   }
 
   // ==========================================================================
-  // THREADS COMMUNITY (Firebase Firestore Real-time)
+  // THREADS COMMUNITY & MEMBERS DIRECTORY (Firebase Firestore Real-time)
   // ==========================================================================
+  function getUserPostsCount(uid) {
+    if (!uid) return 0;
+    return state.threads.filter(t => t.authorId === uid || t.authorUid === uid).length;
+  }
+
+  function renderCommunityMembers() {
+    if (!el.commMembersStrip) return;
+    if (el.commMembersCount) el.commMembersCount.textContent = String(state.users.length);
+
+    if (state.users.length === 0) {
+      el.commMembersStrip.innerHTML = '<span style="font-size: 0.76rem; color: var(--text-muted);">Đang tải danh sách thành viên...</span>';
+      return;
+    }
+
+    const sorted = [...state.users].sort((a, b) => {
+      const pDiff = (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0);
+      if (pDiff !== 0) return pDiff;
+      return (Number(b.joinedAt) || 0) - (Number(a.joinedAt) || 0);
+    });
+    const top1Id = sorted[0]?.id;
+
+    el.commMembersStrip.innerHTML = '';
+    sorted.forEach(u => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'comm-member-chip';
+      chip.setAttribute('data-user-id', u.id);
+      chip.setAttribute('title', `Xem hồ sơ ${u.name}`);
+      const nameAttrs = getStyledNameAttrs(u);
+      const topBadge = getUserBadges(u, u.id === top1Id, { postsCount: getUserPostsCount(u.id) })[0];
+      const badgeHtml = topBadge ? renderBadgeSymbolHtml(topBadge, 'sm') : '';
+      chip.innerHTML = `
+        <span style="width: 22px; height: 22px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: inline-flex;">${renderUserAvatarHtml(u, 22)}</span>
+        <span class="comm-member-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${escapeHTML(u.name)}</span>
+        ${badgeHtml}
+      `;
+      el.commMembersStrip.appendChild(chip);
+    });
+  }
+
   function initThreadsCommunity() {
     subscribeThreads(threads => {
       state.threads = threads;
+      renderCommunityMembers();
       renderThreadsFeed();
       if (state.activeReplyingThreadId) {
         const activeThread = state.threads.find(t => t.id === state.activeReplyingThreadId);
@@ -943,6 +1021,7 @@ import {
         openUserProfileModal(state.activeViewingUserId);
       }
     });
+    renderCommunityMembers();
     renderThreadsFeed();
   }
 
@@ -1053,8 +1132,9 @@ import {
         </span>` : '';
       const parentAuthor = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
       const parentAuthorId = thread.authorId || (parentAuthor ? parentAuthor.id : '');
-      const parentBadges = getUserBadges(parentAuthor, false).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+      const parentBadges = getUserBadges(parentAuthor, false, { postsCount: getUserPostsCount(parentAuthorId) }).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       const parentDisplayName = parentAuthor ? parentAuthor.name : thread.authorName;
+      const parentNameAttrs = getStyledNameAttrs(parentAuthor);
 
       el.replyModalParentPost.innerHTML = `
         <div class="thread-item-card mini">
@@ -1063,7 +1143,7 @@ import {
               <div class="user-avatar-sm" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(parentAuthor, 32)}</div>
               <div class="thread-author-meta">
                 <div class="author-name-badge">
-                  <span class="author-name ${getStyledNameClasses(parentAuthor)}" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
+                  <span class="author-name ${parentNameAttrs.className}"${parentNameAttrs.styleAttr} data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
                   ${parentBadges}
                 </div>
                 <span class="thread-time-tag">${formatRelativeTime(thread.createdAt)}</span>
@@ -1108,8 +1188,9 @@ import {
       const repAuthor = state.users.find(u => u.id === rep.authorId || u.name === rep.authorName);
       const repAuthorId = rep.authorId || (repAuthor ? repAuthor.id : '');
       const repDisplayName = repAuthor ? repAuthor.name : rep.authorName;
+      const repNameAttrs = getStyledNameAttrs(repAuthor);
       const repBadgesHtml = repAuthor
-        ? getUserBadges(repAuthor, false).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
+        ? getUserBadges(repAuthor, false, { postsCount: getUserPostsCount(repAuthor.id) }).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
         : (rep.authorRole === 'admin' ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm') : '');
       const isCanDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
 
@@ -1117,7 +1198,7 @@ import {
         <div class="user-avatar-xs" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
         <div class="reply-bubble">
           <div class="reply-header-line">
-            <span class="reply-author-name ${getStyledNameClasses(repAuthor)}" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
+            <span class="reply-author-name ${repNameAttrs.className}"${repNameAttrs.styleAttr} data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
             ${repBadgesHtml}
             <span class="reply-time">${formatRelativeTime(rep.createdAt)}</span>
             ${isCanDelete ? `<button class="btn-del-reply" title="Xóa trả lời">×</button>` : ''}
@@ -1211,7 +1292,8 @@ import {
       const authorUser = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
       const authorId = thread.authorId || (authorUser ? authorUser.id : '');
       const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
-      const authorBadges = getUserBadges(authorUser, false);
+      const authorNameAttrs = getStyledNameAttrs(authorUser);
+      const authorBadges = getUserBadges(authorUser, false, { postsCount: getUserPostsCount(authorId) });
       const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       const pinLabel = thread.isPinned ? `
         <span class="pinned-tag">
@@ -1225,7 +1307,7 @@ import {
           <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${renderUserAvatarHtml(authorUser, 38)}</div>
           <div class="thread-header-meta">
             <div class="thread-author-line">
-              <span class="thread-user-name ${getStyledNameClasses(authorUser)}" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
+              <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
               ${badgesHtml}
               <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
             </div>
@@ -1438,8 +1520,9 @@ import {
 
         const score = Number(user[scoreKey]) || 0;
         const words = Number(user.wordsAdded) || 0;
-        const userBadges = getUserBadges(user, rankNum === 1).slice(0, 3);
+        const userBadges = getUserBadges(user, rankNum === 1, { postsCount: getUserPostsCount(user.id) }).slice(0, 3);
         const badgesHtml = userBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const podiumNameAttrs = getStyledNameAttrs(user);
 
         return `
           <div class="lb-glass-trophy-block ${rankClass}" data-user-id="${user.id}" title="Bấm để xem hồ sơ ${escapeHTML(user.name)}">
@@ -1450,7 +1533,7 @@ import {
               ${renderUserAvatarHtml(user, rankNum === 1 ? 40 : 34)}
             </div>
             <div class="lb-podium-name-row">
-              <span class="lb-podium-user-name ${getStyledNameClasses(user)}">${escapeHTML(user.name)}</span>
+              <span class="lb-podium-user-name ${podiumNameAttrs.className}"${podiumNameAttrs.styleAttr}>${escapeHTML(user.name)}</span>
             </div>
             <div class="lb-podium-badges-row">${badgesHtml}</div>
             <span class="lb-podium-points-pill">${score} pts</span>
@@ -1470,8 +1553,9 @@ import {
     if (el.lbBestPlayerCard) {
       if (top1) {
         const top1Score = Number(top1[scoreKey]) || 0;
-        const top1Badges = getUserBadges(top1, true).slice(0, 4);
+        const top1Badges = getUserBadges(top1, true, { postsCount: getUserPostsCount(top1.id) }).slice(0, 4);
         const top1BadgesHtml = top1Badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const top1NameAttrs = getStyledNameAttrs(top1);
 
         el.lbBestPlayerCard.innerHTML = `
           <div class="bp-left-col" data-user-id="${top1.id}" title="Xem hồ sơ người dẫn đầu" style="cursor: pointer;">
@@ -1487,7 +1571,7 @@ import {
             <div style="width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: flex; flex-shrink: 0;">
               ${renderUserAvatarHtml(top1, 24)}
             </div>
-            <span class="bp-name-text ${getStyledNameClasses(top1)}">${escapeHTML(top1.name)}</span>
+            <span class="bp-name-text ${top1NameAttrs.className}"${top1NameAttrs.styleAttr}>${escapeHTML(top1.name)}</span>
             <span class="lb-row-badges">${top1BadgesHtml}</span>
           </div>
         `;
@@ -1508,7 +1592,7 @@ import {
         if (el.myRankNumber) el.myRankNumber.textContent = `#${formattedMyRank}`;
         if (el.myRankName) {
           el.myRankName.textContent = state.currentUser.name;
-          el.myRankName.className = `my-rank-name ${getStyledNameClasses(state.currentUser)}`;
+          applyStyledNameToElement(el.myRankName, state.currentUser, 'my-rank-name');
         }
         if (el.myRankDetail) {
           el.myRankDetail.textContent = `${myScore} điểm cống hiến · Đã đóng góp ${state.currentUser.wordsAdded || 0} từ`;
@@ -1518,6 +1602,8 @@ import {
         if (el.myRankName) {
           el.myRankName.textContent = 'Chưa đăng nhập';
           el.myRankName.className = 'my-rank-name';
+          el.myRankName.style.removeProperty('--uname-grad-from');
+          el.myRankName.style.removeProperty('--uname-grad-to');
         }
         if (el.myRankDetail) el.myRankDetail.textContent = 'Đăng nhập để nhận điểm và ghi danh bảng vàng';
       }
@@ -1538,8 +1624,9 @@ import {
         const rankPos = index + 1;
         const rankStr = rankPos < 10 ? `0${rankPos}` : `${rankPos}`;
         const isMe = state.currentUser && state.currentUser.id === u.id;
-        const badges = getUserBadges(u, rankPos === 1);
+        const badges = getUserBadges(u, rankPos === 1, { postsCount: getUserPostsCount(u.id) });
         const badgesHtml = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const rowNameAttrs = getStyledNameAttrs(u);
 
         const row = document.createElement('div');
         row.className = `lb-glass-row ${isMe ? 'is-me' : ''}`;
@@ -1551,7 +1638,7 @@ import {
           <div class="lb-row-user-col">
             <div class="lb-row-avatar">${renderUserAvatarHtml(u, 28)}</div>
             <div class="lb-row-name-wrap">
-              <span class="lb-row-name ${getStyledNameClasses(u)}">${escapeHTML(u.name)}</span>
+              <span class="lb-row-name ${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(u.name)}</span>
               <span class="lb-row-badges">${badgesHtml}</span>
             </div>
           </div>
@@ -1577,7 +1664,7 @@ import {
     }
     if (el.modalProfileName) {
       el.modalProfileName.textContent = user.name;
-      el.modalProfileName.className = `up-name ${getStyledNameClasses(user)}`;
+      applyStyledNameToElement(el.modalProfileName, user, 'up-name');
     }
 
     // Top 1 user ID hiện tại
@@ -1587,7 +1674,7 @@ import {
     const isTop1 = sorted[0] && sorted[0].id === user.id;
 
     if (el.modalProfileBadges) {
-      const badges = getUserBadges(user, isTop1);
+      const badges = getUserBadges(user, isTop1, { postsCount: getUserPostsCount(user.id) });
       el.modalProfileBadges.innerHTML = badges.map(b => renderBadgeSymbolHtml(b)).join('');
     }
 
@@ -1722,6 +1809,8 @@ import {
         opt.textContent = `[Cloud] ${b.label}`;
         opt.dataset.icon = b.icon;
         opt.dataset.color = b.color;
+        if (b.gradientFrom) opt.dataset.gradientFrom = b.gradientFrom;
+        if (b.gradientTo) opt.dataset.gradientTo = b.gradientTo;
         if (b.imageUrl) opt.dataset.imageUrl = b.imageUrl;
         el.selectPresetBadge.appendChild(opt);
       }
@@ -1736,6 +1825,8 @@ import {
         opt.textContent = tpl.label;
         opt.dataset.icon = tpl.icon;
         opt.dataset.color = tpl.color;
+        if (tpl.gradientFrom) opt.dataset.gradientFrom = tpl.gradientFrom;
+        if (tpl.gradientTo) opt.dataset.gradientTo = tpl.gradientTo;
         el.selectPresetBadge.appendChild(opt);
       }
     });
@@ -1763,6 +1854,10 @@ import {
             icon: item.icon,
             label: item.label,
             color: item.color,
+            ...(item.color === 'gradient' ? {
+              gradientFrom: sanitizeHexColor(item.gradientFrom, DEFAULT_GRADIENT_FROM),
+              gradientTo: sanitizeHexColor(item.gradientTo, DEFAULT_GRADIENT_TO)
+            } : {}),
             ...(item.imageUrl ? { imageUrl: item.imageUrl } : {})
           });
           renderAdminEditBadges();
@@ -1775,6 +1870,11 @@ import {
     });
   }
 
+  function syncMainBadgeGradVisibility() {
+    const isGrad = el.selectBadgeColor?.value === 'gradient';
+    el.mainBadgeGradRow?.classList.toggle('hidden', !isGrad);
+  }
+
   function renderMainBadgeImagePreview() {
     const hasImg = Boolean(state.mainUserBadgeImageUrl);
     el.btnClearMainBadgeImg?.classList.toggle('hidden', !hasImg);
@@ -1784,7 +1884,7 @@ import {
       el.mainEditBadgeImgPreview.innerHTML = '';
     } else {
       el.mainEditBadgeImgPreview.classList.remove('hidden');
-      el.mainEditBadgeImgPreview.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gold', imageUrl: state.mainUserBadgeImageUrl, label: 'Ảnh' }, 18)}<span>Ảnh đã tải</span>`;
+      el.mainEditBadgeImgPreview.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gray', imageUrl: state.mainUserBadgeImageUrl, label: 'Ảnh' }, 18)}<span>Ảnh đã tải</span>`;
     }
   }
 
@@ -1794,16 +1894,22 @@ import {
     state.selectedEmblemKey = 'star';
     if (el.mainBadgeEditorTitle) el.mainBadgeEditorTitle.textContent = 'Chọn biểu tượng tự vẽ hoặc tải ảnh huy hiệu:';
     if (el.selectPresetBadge) el.selectPresetBadge.value = '';
+    if (el.selectBadgeColor) el.selectBadgeColor.value = 'gray';
+    if (el.mainBadgeGradFrom) el.mainBadgeGradFrom.value = DEFAULT_GRADIENT_FROM;
+    if (el.mainBadgeGradTo) el.mainBadgeGradTo.value = DEFAULT_GRADIENT_TO;
     if (el.inputCustomBadge) el.inputCustomBadge.value = '';
     if (el.btnAddBadgeToUser) el.btnAddBadgeToUser.textContent = '+ Thêm danh hiệu';
     el.btnCancelMainBadgeEdit?.classList.add('hidden');
+    syncMainBadgeGradVisibility();
     renderMainBadgeImagePreview();
     renderAdminEmblemPicker();
   }
 
   function renderAdminEmblemPicker() {
     if (!el.adminEmblemPicker) return;
-    const chosenColor = el.selectBadgeColor?.value || 'gold';
+    const chosenColor = sanitizeBadgeColor(el.selectBadgeColor?.value, 'gray');
+    const gFrom = el.mainBadgeGradFrom?.value || DEFAULT_GRADIENT_FROM;
+    const gTo = el.mainBadgeGradTo?.value || DEFAULT_GRADIENT_TO;
     el.adminEmblemPicker.innerHTML = '';
 
     CUSTOM_BADGE_CATALOG.forEach(item => {
@@ -1813,7 +1919,7 @@ import {
       btn.setAttribute('data-emblem-key', item.key);
       btn.setAttribute('title', item.name);
       btn.setAttribute('aria-label', item.name);
-      btn.innerHTML = getBadgeEmblemSvg(item.key, chosenColor, 24);
+      btn.innerHTML = getBadgeEmblemSvg(item.key, chosenColor, 24, gFrom, gTo);
       btn.addEventListener('click', () => {
         state.selectedEmblemKey = item.key;
         state.mainUserBadgeImageUrl = '';
@@ -1840,7 +1946,7 @@ import {
 
     state.activeEditingUserId = userId;
     state.tempSuppressedAuto = Array.isArray(target.suppressedAutoBadges) ? [...target.suppressedAutoBadges] : [];
-    state.tempEditBadges = getUserBadges(target, isTop1).map(b => ({ ...b }));
+    state.tempEditBadges = getUserBadges(target, isTop1, { postsCount: getUserPostsCount(target.id) }).map(b => ({ ...b }));
 
     if (el.adminEditUserId) el.adminEditUserId.value = target.id;
     if (el.adminEditTargetName) el.adminEditTargetName.textContent = target.name;
@@ -1890,9 +1996,12 @@ import {
         state.mainUserBadgeImageUrl = sanitizeDataImageUrl(badge.imageUrl, 120000);
         if (el.mainBadgeEditorTitle) el.mainBadgeEditorTitle.textContent = `Đang sửa danh hiệu: ${badge.label}`;
         if (el.inputCustomBadge) el.inputCustomBadge.value = badge.label;
-        if (el.selectBadgeColor) el.selectBadgeColor.value = badge.color || 'gold';
+        if (el.selectBadgeColor) el.selectBadgeColor.value = sanitizeBadgeColor(badge.color, 'gray');
+        if (el.mainBadgeGradFrom) el.mainBadgeGradFrom.value = sanitizeHexColor(badge.gradientFrom, DEFAULT_GRADIENT_FROM);
+        if (el.mainBadgeGradTo) el.mainBadgeGradTo.value = sanitizeHexColor(badge.gradientTo, DEFAULT_GRADIENT_TO);
         if (el.btnAddBadgeToUser) el.btnAddBadgeToUser.textContent = 'Cập nhật danh hiệu';
         el.btnCancelMainBadgeEdit?.classList.remove('hidden');
+        syncMainBadgeGradVisibility();
         renderMainBadgeImagePreview();
         renderAdminEmblemPicker();
         el.inputCustomBadge?.focus();
@@ -1913,8 +2022,10 @@ import {
     const preset = el.selectPresetBadge?.value?.trim();
     const custom = el.inputCustomBadge?.value?.trim();
     const badgeLabel = (custom || preset || '').slice(0, 40);
-    const chosenColor = el.selectBadgeColor?.value || 'gold';
+    const chosenColor = sanitizeBadgeColor(el.selectBadgeColor?.value, 'gray');
     const chosenIcon = state.selectedEmblemKey || 'star';
+    const gradFrom = sanitizeHexColor(el.mainBadgeGradFrom?.value, DEFAULT_GRADIENT_FROM);
+    const gradTo = sanitizeHexColor(el.mainBadgeGradTo?.value, DEFAULT_GRADIENT_TO);
 
     if (!badgeLabel) {
       showToast('Vui lòng chọn hoặc nhập tên danh hiệu.');
@@ -1925,6 +2036,7 @@ import {
       icon: chosenIcon,
       label: badgeLabel,
       color: chosenColor,
+      ...(chosenColor === 'gradient' ? { gradientFrom: gradFrom, gradientTo: gradTo } : {}),
       ...(state.mainUserBadgeImageUrl ? { imageUrl: state.mainUserBadgeImageUrl } : {})
     };
 
@@ -1944,7 +2056,13 @@ import {
     if (!exists) {
       state.tempEditBadges.push(nextBadge);
       const lower = badgeLabel.toLowerCase();
+      if (lower.includes('thành viên mới')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_newbie');
+      if (lower.includes('từ đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_word');
+      if (lower.includes('đăng bài đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_post');
       if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
+      if (lower.includes('dịch giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib15');
+      if (lower.includes('cây bút')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_active_author');
+      if (lower.includes('học giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_scholar');
       if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
       if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
       if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');
@@ -2020,6 +2138,10 @@ import {
         icon: b.icon,
         label: b.label,
         color: b.color,
+        ...(b.color === 'gradient' ? {
+          gradientFrom: sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM),
+          gradientTo: sanitizeHexColor(b.gradientTo, DEFAULT_GRADIENT_TO)
+        } : {}),
         ...(b.imageUrl ? { imageUrl: b.imageUrl } : {})
       }));
 
@@ -2040,7 +2162,7 @@ import {
   }
 
   // ==========================================================================
-  // PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, FONT, COLOR)
+  // PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, NITRO FONTS, 2-COLOR GRADIENT)
   // ==========================================================================
   function renderCustPreview() {
     if (el.custPreviewAvatar) {
@@ -2051,7 +2173,7 @@ import {
     }
     if (el.custPreviewName) {
       el.custPreviewName.textContent = state.custDraft.name || 'Tên người dùng';
-      el.custPreviewName.className = `cust-preview-name ${getStyledNameClasses(state.custDraft)}`;
+      applyStyledNameToElement(el.custPreviewName, state.custDraft, 'cust-preview-name');
     }
   }
 
@@ -2062,7 +2184,7 @@ import {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `cust-font-chip uname-font-${f.key} ${state.custDraft.nameFont === f.key ? 'active' : ''}`;
-      btn.textContent = f.label;
+      btn.innerHTML = `<span>${escapeHTML(f.label)}</span><span class="cust-font-sub">${escapeHTML(f.nitroNote)}</span>`;
       btn.addEventListener('click', () => {
         state.custDraft.nameFont = f.key;
         renderCustFontPicker();
@@ -2072,15 +2194,38 @@ import {
     });
   }
 
+  function renderCustGradPresets() {
+    if (!el.custGradPresets) return;
+    el.custGradPresets.innerHTML = '';
+    DISCORD_GRADIENT_PRESETS.forEach(preset => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cust-grad-preset-btn';
+      btn.innerHTML = `<span class="swatch-dot" style="background: linear-gradient(135deg, ${preset.from}, ${preset.to});"></span><span>${escapeHTML(preset.label)}</span>`;
+      btn.addEventListener('click', () => {
+        state.custDraft.nameGradientFrom = preset.from;
+        state.custDraft.nameGradientTo = preset.to;
+        if (el.custGradFrom) el.custGradFrom.value = preset.from;
+        if (el.custGradTo) el.custGradTo.value = preset.to;
+        renderCustColorPicker();
+        renderCustPreview();
+      });
+      el.custGradPresets.appendChild(btn);
+    });
+  }
+
   function renderCustColorPicker() {
     if (!el.custColorPicker) return;
     el.custColorPicker.innerHTML = '';
     NAME_COLORS.forEach(c => {
+      const swatchBg = c.key === 'custom-gradient'
+        ? `linear-gradient(135deg, ${state.custDraft.nameGradientFrom}, ${state.custDraft.nameGradientTo})`
+        : c.swatch;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `cust-color-swatch ${state.custDraft.nameColor === c.key ? 'active' : ''}`;
       btn.innerHTML = `
-        <span class="swatch-dot" style="background: ${c.swatch};"></span>
+        <span class="swatch-dot" style="background: ${swatchBg};"></span>
         <span>${escapeHTML(c.label)}</span>
       `;
       btn.addEventListener('click', () => {
@@ -2090,6 +2235,9 @@ import {
       });
       el.custColorPicker.appendChild(btn);
     });
+    if (el.custGradRow) {
+      el.custGradRow.classList.toggle('hidden', state.custDraft.nameColor !== 'custom-gradient');
+    }
   }
 
   function openProfileCustomizeModal() {
@@ -2098,10 +2246,15 @@ import {
       name: state.currentUser.name || '',
       avatarUrl: sanitizeDataImageUrl(state.currentUser.avatarUrl, 200000),
       nameFont: sanitizeNameFont(state.currentUser.nameFont),
-      nameColor: sanitizeNameColor(state.currentUser.nameColor)
+      nameColor: sanitizeNameColor(state.currentUser.nameColor),
+      nameGradientFrom: sanitizeHexColor(state.currentUser.nameGradientFrom, DEFAULT_GRADIENT_FROM),
+      nameGradientTo: sanitizeHexColor(state.currentUser.nameGradientTo, DEFAULT_GRADIENT_TO)
     };
     if (el.inputCustDisplayName) el.inputCustDisplayName.value = state.custDraft.name;
+    if (el.custGradFrom) el.custGradFrom.value = state.custDraft.nameGradientFrom;
+    if (el.custGradTo) el.custGradTo.value = state.custDraft.nameGradientTo;
     renderCustFontPicker();
+    renderCustGradPresets();
     renderCustColorPicker();
     renderCustPreview();
     el.profileCustomizeModal?.classList.remove('hidden');
@@ -2124,7 +2277,9 @@ import {
         name: nameCheck.name,
         avatarUrl: state.custDraft.avatarUrl,
         nameFont: state.custDraft.nameFont,
-        nameColor: state.custDraft.nameColor
+        nameColor: state.custDraft.nameColor,
+        nameGradientFrom: state.custDraft.nameGradientFrom,
+        nameGradientTo: state.custDraft.nameGradientTo
       });
       closeProfileCustomizeModal();
       showToast('Đã lưu tùy chỉnh hồ sơ lên Firebase!');
@@ -2159,6 +2314,16 @@ import {
       state.custDraft.name = e.target.value;
       renderCustPreview();
     });
+    el.custGradFrom?.addEventListener('input', (e) => {
+      state.custDraft.nameGradientFrom = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_FROM);
+      renderCustColorPicker();
+      renderCustPreview();
+    });
+    el.custGradTo?.addEventListener('input', (e) => {
+      state.custDraft.nameGradientTo = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_TO);
+      renderCustColorPicker();
+      renderCustPreview();
+    });
     el.inputCustAvatarFile?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -2184,13 +2349,27 @@ import {
     el.adminUserEditModal?.addEventListener('click', (e) => {
       if (e.target === el.adminUserEditModal) closeAdminEditUserModal();
     });
-    el.selectBadgeColor?.addEventListener('change', renderAdminEmblemPicker);
+    el.selectBadgeColor?.addEventListener('change', () => {
+      syncMainBadgeGradVisibility();
+      renderAdminEmblemPicker();
+    });
+    el.mainBadgeGradFrom?.addEventListener('input', renderAdminEmblemPicker);
+    el.mainBadgeGradTo?.addEventListener('input', renderAdminEmblemPicker);
     el.selectPresetBadge?.addEventListener('change', (e) => {
       const opt = e.target.selectedOptions?.[0];
       if (!opt || !opt.value) return;
       if (opt.dataset.icon) state.selectedEmblemKey = opt.dataset.icon;
-      if (opt.dataset.color && el.selectBadgeColor) el.selectBadgeColor.value = opt.dataset.color;
+      if (opt.dataset.color && el.selectBadgeColor) {
+        el.selectBadgeColor.value = sanitizeBadgeColor(opt.dataset.color, 'gray');
+      }
+      if (opt.dataset.gradientFrom && el.mainBadgeGradFrom) {
+        el.mainBadgeGradFrom.value = sanitizeHexColor(opt.dataset.gradientFrom, DEFAULT_GRADIENT_FROM);
+      }
+      if (opt.dataset.gradientTo && el.mainBadgeGradTo) {
+        el.mainBadgeGradTo.value = sanitizeHexColor(opt.dataset.gradientTo, DEFAULT_GRADIENT_TO);
+      }
       state.mainUserBadgeImageUrl = opt.dataset.imageUrl || '';
+      syncMainBadgeGradVisibility();
       renderMainBadgeImagePreview();
       renderAdminEmblemPicker();
     });
@@ -2310,9 +2489,10 @@ import {
         ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm')
         : '<span class="role-tag">Thành viên</span>';
 
+      const rowNameAttrs = getStyledNameAttrs(user);
       row.innerHTML = `
         <div class="user-meta-left" data-user-id="${user.id}" title="Xem hồ sơ" style="cursor: pointer;">
-          <div class="user-row-name">#${idx + 1} <span class="${getStyledNameClasses(user)}">${escapeHTML(user.name)}</span> ${crown}</div>
+          <div class="user-row-name">#${idx + 1} <span class="${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(user.name)}</span> ${crown}</div>
           <span class="user-row-stats">Điểm tháng: ${user.pointsMonth || 0} · Vĩnh viễn: ${user.pointsAll || 0} · ${user.wordsAdded || 0} từ</span>
         </div>
         <div class="user-row-actions">
@@ -3179,6 +3359,7 @@ import {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     if (targetTabId === 'tab-community') {
+      renderCommunityMembers();
       renderThreadsFeed();
     } else if (targetTabId === 'tab-leaderboard') {
       renderLeaderboard();
