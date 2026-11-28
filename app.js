@@ -46,10 +46,13 @@ import {
   subscribeFollows,
   subscribeCustomWords,
   subscribeThreads,
+  subscribeSystemBadges,
   contributeWordToCloud,
   createThreadInCloud,
   toggleLikeInCloud,
   addReplyInCloud,
+  updateReplyInCloud,
+  updateThreadInCloud,
   deleteReplyInCloud,
   togglePinThreadInCloud,
   deleteThreadInCloud,
@@ -68,7 +71,12 @@ import {
   validateDisplayName,
   validateStrongPassword,
   validateVietnamPhone,
-  verifyEmailAddressExists
+  verifyEmailAddressExists,
+  validateWordContribution,
+  hasUnlockedProfileEffects,
+  canCustomizeMilestoneBadge,
+  PROFILE_STYLE_REQUIRED_BADGES,
+  SYSTEM_DEFAULT_BADGES
 } from './src/firebase-client.ts';
 
 (() => {
@@ -200,6 +208,7 @@ import {
     privateInfo: { email: '', phone: '', authType: 'google' },
     users: [],
     customBadges: [],
+    systemOverrides: {},
     followEdges: [],
     favoriteWordIds: [],
     favoritesUnsub: null,
@@ -208,6 +217,8 @@ import {
     threads: [],
     activeTagFilter: 'all',
     activeReplyingThreadId: null,
+    editingReplyId: null,
+    editingThreadId: null,
 
     // Leaderboard
     activeLbPeriod: 'month', // 'month' hoặc 'all'
@@ -229,7 +240,9 @@ import {
       nameFont: 'default',
       nameColor: 'default',
       nameGradientFrom: DEFAULT_GRADIENT_FROM,
-      nameGradientTo: DEFAULT_GRADIENT_TO
+      nameGradientTo: DEFAULT_GRADIENT_TO,
+      badgeGradientFrom: DEFAULT_GRADIENT_FROM,
+      badgeGradientTo: DEFAULT_GRADIENT_TO
     }
   };
 
@@ -456,6 +469,7 @@ import {
     formProfileCustomize: document.getElementById('form-profile-customize'),
     custPreviewAvatar: document.getElementById('cust-preview-avatar'),
     custPreviewName: document.getElementById('cust-preview-name'),
+    custUnlockNotice: document.getElementById('cust-unlock-notice'),
     inputCustAvatarFile: document.getElementById('input-cust-avatar-file'),
     btnCustResetAvatar: document.getElementById('btn-cust-reset-avatar'),
     inputCustDisplayName: document.getElementById('input-cust-display-name'),
@@ -465,6 +479,11 @@ import {
     custGradFrom: document.getElementById('cust-grad-from'),
     custGradTo: document.getElementById('cust-grad-to'),
     custGradPresets: document.getElementById('cust-grad-presets'),
+    custMilestoneBadgeBox: document.getElementById('cust-milestone-badge-box'),
+    custMilestoneBadgePreview: document.getElementById('cust-milestone-badge-preview'),
+    custBadgeGradFrom: document.getElementById('cust-badge-grad-from'),
+    custBadgeGradTo: document.getElementById('cust-badge-grad-to'),
+    btnResetMilestoneColors: document.getElementById('btn-reset-milestone-colors'),
     btnCancelCust: document.getElementById('btn-cancel-cust')
   };
 
@@ -593,6 +612,7 @@ import {
         state.favoritesUnsub = subscribeFavorites(finalProfile.id, favIds => {
           state.favoriteWordIds = favIds;
           updateFavButtonState();
+          updateAuthUI();
         });
 
         if (finalProfile.role === 'admin') {
@@ -669,6 +689,20 @@ import {
         if (state.activeEditingUserId && !el.adminUserEditModal?.classList.contains('hidden')) {
           renderMainPresetBadgeOptions();
           renderMainQuickCloudBadges();
+        }
+      },
+      () => {}
+    );
+
+    subscribeSystemBadges(
+      overrides => {
+        state.systemOverrides = overrides;
+        updateAuthUI();
+        renderCommunityMembers();
+        renderLeaderboard();
+        renderThreadsFeed();
+        if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
+          openUserProfileModal(state.activeViewingUserId);
         }
       },
       () => {}
@@ -929,7 +963,7 @@ import {
       if (el.profileBadgesRow) {
         const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
         const isTop1 = sorted[0] && sorted[0].id === user.id;
-        const badges = getUserBadges(user, isTop1, { postsCount: getUserPostsCount(user.id) });
+        const badges = getUserBadges(user, isTop1, getUserBadgeStats(user.id), state.systemOverrides);
         el.profileBadgesRow.innerHTML = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       }
 
@@ -975,6 +1009,20 @@ import {
     return state.threads.filter(t => t.authorId === uid || t.authorUid === uid).length;
   }
 
+  function getUserBadgeStats(uid) {
+    return {
+      postsCount: getUserPostsCount(uid),
+      favoritesCount: state.currentUser && state.currentUser.id === uid ? state.favoriteWordIds.length : 0
+    };
+  }
+
+  function getCurrentUserBadgeCount() {
+    if (!state.currentUser) return 0;
+    const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
+    const isTop1 = sorted[0] && sorted[0].id === state.currentUser.id;
+    return getUserBadges(state.currentUser, isTop1, getUserBadgeStats(state.currentUser.id), state.systemOverrides).length;
+  }
+
   function renderCommunityMembers() {
     if (!el.commMembersStrip) return;
     if (el.commMembersCount) el.commMembersCount.textContent = String(state.users.length);
@@ -999,7 +1047,7 @@ import {
       chip.setAttribute('data-user-id', u.id);
       chip.setAttribute('title', `Xem hồ sơ ${u.name}`);
       const nameAttrs = getStyledNameAttrs(u);
-      const topBadge = getUserBadges(u, u.id === top1Id, { postsCount: getUserPostsCount(u.id) })[0];
+      const topBadge = getUserBadges(u, u.id === top1Id, getUserBadgeStats(u.id), state.systemOverrides)[0];
       const badgeHtml = topBadge ? renderBadgeSymbolHtml(topBadge, 'sm') : '';
       chip.innerHTML = `
         <span style="width: 22px; height: 22px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: inline-flex;">${renderUserAvatarHtml(u, 22)}</span>
@@ -1134,7 +1182,7 @@ import {
         </span>` : '';
       const parentAuthor = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
       const parentAuthorId = thread.authorId || (parentAuthor ? parentAuthor.id : '');
-      const parentBadges = getUserBadges(parentAuthor, false, { postsCount: getUserPostsCount(parentAuthorId) }).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+      const parentBadges = getUserBadges(parentAuthor, false, getUserBadgeStats(parentAuthorId), state.systemOverrides).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       const parentDisplayName = parentAuthor ? parentAuthor.name : thread.authorName;
       const parentNameAttrs = getStyledNameAttrs(parentAuthor);
 
@@ -1158,6 +1206,7 @@ import {
       `;
     }
 
+    state.editingReplyId = null;
     renderReplyList(thread);
 
     if (el.threadsReplyModal) el.threadsReplyModal.classList.remove('hidden');
@@ -1169,6 +1218,7 @@ import {
 
   function closeReplyModal() {
     state.activeReplyingThreadId = null;
+    state.editingReplyId = null;
     if (el.threadsReplyModal) el.threadsReplyModal.classList.add('hidden');
   }
 
@@ -1192,9 +1242,11 @@ import {
       const repDisplayName = repAuthor ? repAuthor.name : rep.authorName;
       const repNameAttrs = getStyledNameAttrs(repAuthor);
       const repBadgesHtml = repAuthor
-        ? getUserBadges(repAuthor, false, { postsCount: getUserPostsCount(repAuthor.id) }).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
+        ? getUserBadges(repAuthor, false, getUserBadgeStats(repAuthor.id), state.systemOverrides).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
         : (rep.authorRole === 'admin' ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm') : '');
-      const isCanDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
+      const isCanEditOrDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
+      const isEditingThis = Boolean(isCanEditOrDelete && state.editingReplyId === rep.id);
+      const editedTagHtml = rep.editedAt ? '<span class="reply-edited-tag">(đã sửa)</span>' : '';
 
       item.innerHTML = `
         <div class="user-avatar-xs" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
@@ -1203,13 +1255,55 @@ import {
             <span class="reply-author-name ${repNameAttrs.className}"${repNameAttrs.styleAttr} data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
             ${repBadgesHtml}
             <span class="reply-time">${formatRelativeTime(rep.createdAt)}</span>
-            ${isCanDelete ? `<button class="btn-del-reply" title="Xóa trả lời">×</button>` : ''}
+            ${editedTagHtml}
+            ${isCanEditOrDelete ? `
+              <span class="reply-header-actions">
+                <button type="button" class="btn-edit-reply" title="Sửa bình luận" aria-label="Sửa bình luận">${getPencilSvg(12)}</button>
+                <button type="button" class="btn-del-reply" title="Xóa trả lời">×</button>
+              </span>
+            ` : ''}
           </div>
-          <p class="reply-text">${escapeHTML(rep.text)}</p>
+          ${isEditingThis ? `
+            <form class="reply-edit-form">
+              <input type="text" class="reply-edit-input" maxlength="400" value="${escapeHTML(rep.text)}" required />
+              <div class="reply-edit-actions">
+                <button type="button" class="btn-secondary-sm btn-cancel-reply-edit">Hủy</button>
+                <button type="submit" class="btn-user-action-sm promote">Lưu</button>
+              </div>
+            </form>
+          ` : `<p class="reply-text">${escapeHTML(rep.text)}</p>`}
         </div>
       `;
 
-      if (isCanDelete) {
+      if (isCanEditOrDelete) {
+        item.querySelector('.btn-edit-reply')?.addEventListener('click', () => {
+          state.editingReplyId = state.editingReplyId === rep.id ? null : rep.id;
+          renderReplyList(thread);
+        });
+
+        item.querySelector('.btn-cancel-reply-edit')?.addEventListener('click', () => {
+          state.editingReplyId = null;
+          renderReplyList(thread);
+        });
+
+        item.querySelector('.reply-edit-form')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const input = item.querySelector('.reply-edit-input');
+          const nextText = cleanString(input?.value || '');
+          if (!nextText) {
+            showToast('Nội dung bình luận không được để trống.', true);
+            return;
+          }
+          try {
+            await updateReplyInCloud(thread.id, rep.id, nextText);
+            state.editingReplyId = null;
+            showToast('Đã cập nhật bình luận!');
+          } catch (err) {
+            console.error(err);
+            showToast(formatActionError(err, 'Không thể sửa bình luận.'), true);
+          }
+        });
+
         item.querySelector('.btn-del-reply')?.addEventListener('click', async () => {
           try {
             await deleteReplyInCloud(thread, rep.id);
@@ -1222,6 +1316,10 @@ import {
       }
 
       el.replyModalRepliesList.appendChild(item);
+      if (isEditingThis) {
+        const editInp = item.querySelector('.reply-edit-input');
+        editInp?.focus();
+      }
     });
   }
 
@@ -1295,13 +1393,14 @@ import {
       const authorId = thread.authorId || (authorUser ? authorUser.id : '');
       const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
       const authorNameAttrs = getStyledNameAttrs(authorUser);
-      const authorBadges = getUserBadges(authorUser, false, { postsCount: getUserPostsCount(authorId) });
+      const authorBadges = getUserBadges(authorUser, false, getUserBadgeStats(authorId), state.systemOverrides);
       const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
       const pinLabel = thread.isPinned ? `
         <span class="pinned-tag">
           ${getPinSvg(11)}
           <span>Đã ghim</span>
         </span>` : '';
+      const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
 
       card.id = `thread-card-${thread.id}`;
       card.innerHTML = `
@@ -1324,6 +1423,9 @@ import {
                     ${getPinSvg(14)}
                   </button>
                 ` : ''}
+                <button class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
+                  ${getPencilSvg(13)}
+                </button>
                 <button class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
                   ${getTrashSvg(14)}
                 </button>
@@ -1333,7 +1435,15 @@ import {
         </div>
 
         <div class="thread-content-body">
-          <p class="thread-post-text">${escapeHTML(thread.content)}</p>
+          ${isEditingPost ? `
+            <form class="reply-edit-form post-edit-form">
+              <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500" required>${escapeHTML(thread.content)}</textarea>
+              <div class="reply-edit-actions">
+                <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
+                <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
+              </div>
+            </form>
+          ` : `<p class="thread-post-text">${escapeHTML(thread.content)}</p>`}
         </div>
 
         <div class="thread-footer-interactions">
@@ -1362,6 +1472,35 @@ import {
 
       const btnPin = card.querySelector('.btn-pin-post');
       btnPin?.addEventListener('click', () => togglePinThread(thread.id));
+
+      const btnEditPost = card.querySelector('.btn-edit-post');
+      btnEditPost?.addEventListener('click', () => {
+        state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
+        renderThreadsFeed();
+      });
+
+      card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', () => {
+        state.editingThreadId = null;
+        renderThreadsFeed();
+      });
+
+      card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const input = card.querySelector('.post-edit-input');
+        const nextText = cleanString(input?.value || '');
+        if (!nextText) {
+          showToast('Nội dung bài viết không được để trống.', true);
+          return;
+        }
+        try {
+          await updateThreadInCloud(thread.id, nextText);
+          state.editingThreadId = null;
+          showToast('Đã cập nhật bài viết!');
+        } catch (err) {
+          console.error(err);
+          showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
+        }
+      });
 
       const btnDelete = card.querySelector('.btn-delete-post');
       btnDelete?.addEventListener('click', () => deleteThread(thread.id));
@@ -1522,7 +1661,7 @@ import {
 
         const score = Number(user[scoreKey]) || 0;
         const words = Number(user.wordsAdded) || 0;
-        const userBadges = getUserBadges(user, rankNum === 1, { postsCount: getUserPostsCount(user.id) }).slice(0, 3);
+        const userBadges = getUserBadges(user, rankNum === 1, getUserBadgeStats(user.id), state.systemOverrides).slice(0, 3);
         const badgesHtml = userBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
         const podiumNameAttrs = getStyledNameAttrs(user);
 
@@ -1555,7 +1694,7 @@ import {
     if (el.lbBestPlayerCard) {
       if (top1) {
         const top1Score = Number(top1[scoreKey]) || 0;
-        const top1Badges = getUserBadges(top1, true, { postsCount: getUserPostsCount(top1.id) }).slice(0, 4);
+        const top1Badges = getUserBadges(top1, true, getUserBadgeStats(top1.id), state.systemOverrides).slice(0, 4);
         const top1BadgesHtml = top1Badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
         const top1NameAttrs = getStyledNameAttrs(top1);
 
@@ -1626,7 +1765,7 @@ import {
         const rankPos = index + 1;
         const rankStr = rankPos < 10 ? `0${rankPos}` : `${rankPos}`;
         const isMe = state.currentUser && state.currentUser.id === u.id;
-        const badges = getUserBadges(u, rankPos === 1, { postsCount: getUserPostsCount(u.id) });
+        const badges = getUserBadges(u, rankPos === 1, getUserBadgeStats(u.id), state.systemOverrides);
         const badgesHtml = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
         const rowNameAttrs = getStyledNameAttrs(u);
 
@@ -1676,7 +1815,7 @@ import {
     const isTop1 = sorted[0] && sorted[0].id === user.id;
 
     if (el.modalProfileBadges) {
-      const badges = getUserBadges(user, isTop1, { postsCount: getUserPostsCount(user.id) });
+      const badges = getUserBadges(user, isTop1, getUserBadgeStats(user.id), state.systemOverrides);
       el.modalProfileBadges.innerHTML = badges.map(b => renderBadgeSymbolHtml(b)).join('');
     }
 
@@ -1948,7 +2087,7 @@ import {
 
     state.activeEditingUserId = userId;
     state.tempSuppressedAuto = Array.isArray(target.suppressedAutoBadges) ? [...target.suppressedAutoBadges] : [];
-    state.tempEditBadges = getUserBadges(target, isTop1, { postsCount: getUserPostsCount(target.id) }).map(b => ({ ...b }));
+    state.tempEditBadges = getUserBadges(target, isTop1, getUserBadgeStats(target.id), state.systemOverrides).map(b => ({ ...b }));
 
     if (el.adminEditUserId) el.adminEditUserId.value = target.id;
     if (el.adminEditTargetName) el.adminEditTargetName.textContent = target.name;
@@ -2058,17 +2197,11 @@ import {
     if (!exists) {
       state.tempEditBadges.push(nextBadge);
       const lower = badgeLabel.toLowerCase();
-      if (lower.includes('thành viên mới')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_newbie');
-      if (lower.includes('từ đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_word');
-      if (lower.includes('đăng bài đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_post');
-      if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
-      if (lower.includes('dịch giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib15');
-      if (lower.includes('cây bút')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_active_author');
-      if (lower.includes('học giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_scholar');
-      if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
-      if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
-      if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');
-      if (lower.includes('admin')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_admin');
+      SYSTEM_DEFAULT_BADGES.forEach(def => {
+        if (lower.includes(def.label.toLowerCase())) {
+          state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== def.autoKey);
+        }
+      });
       renderAdminEditBadges();
       showToast(`Đã thêm danh hiệu "${badgeLabel}".`);
     } else {
@@ -2166,6 +2299,24 @@ import {
   // ==========================================================================
   // PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, NITRO FONTS, 2-COLOR GRADIENT)
   // ==========================================================================
+  function getProfileCustomizePermissions() {
+    const badgeCount = getCurrentUserBadgeCount();
+    const unlockedEffects = hasUnlockedProfileEffects(state.currentUser, badgeCount);
+    const unlockedMilestone = canCustomizeMilestoneBadge(state.currentUser);
+    return { badgeCount, unlockedEffects, unlockedMilestone };
+  }
+
+  function renderCustMilestoneBadgePreview() {
+    if (!el.custMilestoneBadgePreview) return;
+    el.custMilestoneBadgePreview.innerHTML = getBadgeVisualHtml({
+      icon: 'book',
+      color: 'gradient',
+      gradientFrom: state.custDraft.badgeGradientFrom,
+      gradientTo: state.custDraft.badgeGradientTo,
+      label: 'Người đóng góp (100+ từ)'
+    }, 28);
+  }
+
   function renderCustPreview() {
     if (el.custPreviewAvatar) {
       el.custPreviewAvatar.innerHTML = renderUserAvatarHtml({
@@ -2181,13 +2332,25 @@ import {
 
   function renderCustFontPicker() {
     if (!el.custFontPicker) return;
+    const { badgeCount, unlockedEffects } = getProfileCustomizePermissions();
     el.custFontPicker.innerHTML = '';
     NAME_FONTS.forEach(f => {
+      const isLocked = !unlockedEffects && f.key !== 'default';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cust-font-chip uname-font-${f.key} ${state.custDraft.nameFont === f.key ? 'active' : ''}`;
-      btn.innerHTML = `<span>${escapeHTML(f.label)}</span><span class="cust-font-sub">${escapeHTML(f.nitroNote)}</span>`;
+      btn.className = `cust-font-chip uname-font-${f.key} ${state.custDraft.nameFont === f.key ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
+      btn.innerHTML = `
+        <div style="display:flex;align-items:center;gap:6px;width:100%;">
+          <span>${escapeHTML(f.label)}</span>
+          ${isLocked ? `<span class="lock-badge-mini">Cần ${PROFILE_STYLE_REQUIRED_BADGES}+ danh hiệu</span>` : ''}
+        </div>
+        <span class="cust-font-sub">${escapeHTML(f.nitroNote)}</span>
+      `;
       btn.addEventListener('click', () => {
+        if (isLocked) {
+          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để đổi font chữ (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
+          return;
+        }
         state.custDraft.nameFont = f.key;
         renderCustFontPicker();
         renderCustPreview();
@@ -2218,19 +2381,27 @@ import {
 
   function renderCustColorPicker() {
     if (!el.custColorPicker) return;
+    const { badgeCount, unlockedEffects } = getProfileCustomizePermissions();
     el.custColorPicker.innerHTML = '';
     NAME_COLORS.forEach(c => {
+      const isGradientChoice = c.key === 'gradient-sunset' || c.key === 'gradient-ocean' || c.key === 'custom-gradient';
+      const isLocked = !unlockedEffects && isGradientChoice;
       const swatchBg = c.key === 'custom-gradient'
         ? `linear-gradient(135deg, ${state.custDraft.nameGradientFrom}, ${state.custDraft.nameGradientTo})`
         : c.swatch;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cust-color-swatch ${state.custDraft.nameColor === c.key ? 'active' : ''}`;
+      btn.className = `cust-color-swatch ${state.custDraft.nameColor === c.key ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
       btn.innerHTML = `
         <span class="swatch-dot" style="background: ${swatchBg};"></span>
         <span>${escapeHTML(c.label)}</span>
+        ${isLocked ? `<span class="lock-badge-mini">3+ DH</span>` : ''}
       `;
       btn.addEventListener('click', () => {
+        if (isLocked) {
+          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để dùng tên chuyển màu (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
+          return;
+        }
         state.custDraft.nameColor = c.key;
         renderCustColorPicker();
         renderCustPreview();
@@ -2238,23 +2409,46 @@ import {
       el.custColorPicker.appendChild(btn);
     });
     if (el.custGradRow) {
-      el.custGradRow.classList.toggle('hidden', state.custDraft.nameColor !== 'custom-gradient');
+      el.custGradRow.classList.toggle('hidden', !unlockedEffects || state.custDraft.nameColor !== 'custom-gradient');
     }
   }
 
   function openProfileCustomizeModal() {
     if (!state.currentUser) return;
+    const { badgeCount, unlockedEffects, unlockedMilestone } = getProfileCustomizePermissions();
+    const rawFont = sanitizeNameFont(state.currentUser.nameFont);
+    const rawColor = sanitizeNameColor(state.currentUser.nameColor);
+    const isGrad = rawColor === 'gradient-sunset' || rawColor === 'gradient-ocean' || rawColor === 'custom-gradient';
+
     state.custDraft = {
       name: state.currentUser.name || '',
       avatarUrl: sanitizeDataImageUrl(state.currentUser.avatarUrl, 200000),
-      nameFont: sanitizeNameFont(state.currentUser.nameFont),
-      nameColor: sanitizeNameColor(state.currentUser.nameColor),
+      nameFont: unlockedEffects ? rawFont : 'default',
+      nameColor: unlockedEffects || !isGrad ? rawColor : 'default',
       nameGradientFrom: sanitizeHexColor(state.currentUser.nameGradientFrom, DEFAULT_GRADIENT_FROM),
-      nameGradientTo: sanitizeHexColor(state.currentUser.nameGradientTo, DEFAULT_GRADIENT_TO)
+      nameGradientTo: sanitizeHexColor(state.currentUser.nameGradientTo, DEFAULT_GRADIENT_TO),
+      badgeGradientFrom: sanitizeHexColor(state.currentUser.badgeGradientFrom, DEFAULT_GRADIENT_FROM),
+      badgeGradientTo: sanitizeHexColor(state.currentUser.badgeGradientTo, DEFAULT_GRADIENT_TO)
     };
     if (el.inputCustDisplayName) el.inputCustDisplayName.value = state.custDraft.name;
     if (el.custGradFrom) el.custGradFrom.value = state.custDraft.nameGradientFrom;
     if (el.custGradTo) el.custGradTo.value = state.custDraft.nameGradientTo;
+    if (el.custBadgeGradFrom) el.custBadgeGradFrom.value = state.custDraft.badgeGradientFrom;
+    if (el.custBadgeGradTo) el.custBadgeGradTo.value = state.custDraft.badgeGradientTo;
+
+    if (el.custUnlockNotice) {
+      if (!unlockedEffects) {
+        el.custUnlockNotice.textContent = `Bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu. Đạt từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để mở khóa kiểu chữ (Font) và tên chuyển màu!`;
+        el.custUnlockNotice.classList.remove('hidden');
+      } else {
+        el.custUnlockNotice.classList.add('hidden');
+      }
+    }
+    if (el.custMilestoneBadgeBox) {
+      el.custMilestoneBadgeBox.classList.toggle('hidden', !unlockedMilestone);
+      if (unlockedMilestone) renderCustMilestoneBadgePreview();
+    }
+
     renderCustFontPicker();
     renderCustGradPresets();
     renderCustColorPicker();
@@ -2274,15 +2468,30 @@ import {
       showToast(nameCheck.error || 'Tên hiển thị không hợp lệ.', true);
       return;
     }
+    const { unlockedEffects, unlockedMilestone } = getProfileCustomizePermissions();
     try {
-      await updateOwnProfileInCloud(state.currentUser.id, {
-        name: nameCheck.name,
-        avatarUrl: state.custDraft.avatarUrl,
-        nameFont: state.custDraft.nameFont,
-        nameColor: state.custDraft.nameColor,
-        nameGradientFrom: state.custDraft.nameGradientFrom,
-        nameGradientTo: state.custDraft.nameGradientTo
-      });
+      await updateOwnProfileInCloud(
+        state.currentUser.id,
+        {
+          name: nameCheck.name,
+          avatarUrl: state.custDraft.avatarUrl,
+          nameFont: unlockedEffects ? state.custDraft.nameFont : 'default',
+          nameColor: unlockedEffects ? state.custDraft.nameColor : (
+            state.custDraft.nameColor === 'gradient-sunset' ||
+            state.custDraft.nameColor === 'gradient-ocean' ||
+            state.custDraft.nameColor === 'custom-gradient'
+              ? 'default'
+              : state.custDraft.nameColor
+          ),
+          nameGradientFrom: state.custDraft.nameGradientFrom,
+          nameGradientTo: state.custDraft.nameGradientTo,
+          ...(unlockedMilestone ? {
+            badgeGradientFrom: state.custDraft.badgeGradientFrom,
+            badgeGradientTo: state.custDraft.badgeGradientTo
+          } : {})
+        },
+        { unlockedEffects, unlockedMilestoneBadge: unlockedMilestone }
+      );
       closeProfileCustomizeModal();
       showToast('Đã lưu tùy chỉnh hồ sơ lên Firebase!');
     } catch (err) {
@@ -2325,6 +2534,21 @@ import {
       state.custDraft.nameGradientTo = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_TO);
       renderCustColorPicker();
       renderCustPreview();
+    });
+    el.custBadgeGradFrom?.addEventListener('input', (e) => {
+      state.custDraft.badgeGradientFrom = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_FROM);
+      renderCustMilestoneBadgePreview();
+    });
+    el.custBadgeGradTo?.addEventListener('input', (e) => {
+      state.custDraft.badgeGradientTo = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_TO);
+      renderCustMilestoneBadgePreview();
+    });
+    el.btnResetMilestoneColors?.addEventListener('click', () => {
+      state.custDraft.badgeGradientFrom = DEFAULT_GRADIENT_FROM;
+      state.custDraft.badgeGradientTo = DEFAULT_GRADIENT_TO;
+      if (el.custBadgeGradFrom) el.custBadgeGradFrom.value = DEFAULT_GRADIENT_FROM;
+      if (el.custBadgeGradTo) el.custBadgeGradTo.value = DEFAULT_GRADIENT_TO;
+      renderCustMilestoneBadgePreview();
     });
     el.inputCustAvatarFile?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
@@ -2614,7 +2838,8 @@ import {
   }
 
   function mergeDictionaries() {
-    state.dictionary = [...state.baseDictionary, ...state.customWords];
+    const approvedWords = state.customWords.filter(w => w.status !== 'pending' && w.status !== 'rejected');
+    state.dictionary = [...state.baseDictionary, ...approvedWords];
     if (el.statBadge) {
       el.statBadge.textContent = `${state.dictionary.length} từ vựng`;
     }
@@ -3246,13 +3471,20 @@ import {
     const exJrai = cleanString(el.inputNewExJrai?.value);
     const audioJrai = cleanString(el.inputNewAudioJrai?.value);
 
-    if (!vi || !jrai) {
-      showToast('Vui lòng điền đủ Tiếng Việt và Tiếng Jrai.');
+    const spamCheck = validateWordContribution({
+      tiengViet: vi,
+      tiengJrai: jrai,
+      viDuViet: exVi,
+      viDuJrai: exJrai,
+      amThanhJrai: audioJrai
+    });
+    if (!spamCheck.valid) {
+      showToast(spamCheck.error || 'Từ đóng góp chứa nội dung spam hoặc liên kết không hợp lệ.', true);
       return;
     }
 
     try {
-      await contributeWordToCloud(state.currentUser, {
+      const res = await contributeWordToCloud(state.currentUser, {
         tiengViet: vi,
         tiengJrai: jrai,
         loaiTu: type,
@@ -3261,22 +3493,25 @@ import {
         amThanhJrai: audioJrai
       });
 
-      showToast(`+1 Điểm Bảng Vàng! Đã đồng bộ từ "${vi}".`);
       el.formAddWord?.reset();
-
-      setTimeout(() => {
-        switchTab('tab-translate');
-        if (el.searchInput) {
-          state.direction = 'vi-jrai';
-          if (el.sourceLangLabel) el.sourceLangLabel.textContent = 'Tiếng Việt';
-          if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
-          el.searchInput.value = vi;
-          performSearch(vi);
-        }
-      }, 450);
+      if (res.status === 'approved') {
+        showToast(`+1 Điểm Bảng Vàng! Đã đồng bộ từ "${vi}".`);
+        setTimeout(() => {
+          switchTab('tab-translate');
+          if (el.searchInput) {
+            state.direction = 'vi-jrai';
+            if (el.sourceLangLabel) el.sourceLangLabel.textContent = 'Tiếng Việt';
+            if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
+            el.searchInput.value = vi;
+            performSearch(vi);
+          }
+        }, 450);
+      } else {
+        showToast(`Đã gửi từ "${vi}"! Vui lòng chờ Quản trị viên duyệt để vào từ điển và cộng +1 điểm.`);
+      }
     } catch (err) {
       console.error(err);
-      showToast('Không thể lưu từ mới lên Firebase.', true);
+      showToast(formatActionError(err, 'Không thể gửi từ mới lên Firebase.'), true);
     }
   }
 
@@ -3297,12 +3532,17 @@ import {
     }
 
     myWords.forEach(word => {
+      const status = word.status || 'approved';
+      const statusLabel = status === 'pending' ? 'Chờ duyệt' : status === 'rejected' ? 'Từ chối' : 'Đã duyệt';
+      const statusClass = status === 'pending' ? 'is-pending' : status === 'rejected' ? 'is-rejected' : 'is-approved';
       const item = document.createElement('div');
       item.className = 'custom-word-row';
       item.innerHTML = `
         <div>
           <span style="font-weight: 600;">${escapeHTML(word.tiengViet)}</span> ➔ <span style="color: var(--accent); font-weight: 600;">${escapeHTML(word.tiengJrai)}</span>
           <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px;">(${escapeHTML(word.loaiTu)})</span>
+          <span class="word-status-pill ${statusClass}" style="margin-left: 6px;">${statusLabel}</span>
+          ${status === 'rejected' && word.rejectReason ? `<div class="word-reject-reason">Lý do: ${escapeHTML(word.rejectReason)}</div>` : ''}
         </div>
         <button class="delete-item-btn" title="Xóa từ này" aria-label="Xóa">
           ${getTrashSvg(15)}
@@ -3320,9 +3560,11 @@ import {
   async function deleteUserWord(wordId) {
     if (!state.currentUser) return;
     const isAdmin = state.currentUser.role === 'admin';
+    const targetWord = state.customWords.find(w => w.id === wordId);
+    const shouldDeduct = Boolean(isAdmin && targetWord && (targetWord.status || 'approved') === 'approved');
     try {
-      await deleteWordInCloud(wordId, isAdmin ? state.currentUser : null);
-      showToast('Đã xóa từ khỏi từ điển.');
+      await deleteWordInCloud(wordId, shouldDeduct ? state.currentUser : null);
+      showToast('Đã xóa từ khỏi danh sách.');
     } catch (err) {
       console.error(err);
       showToast('Không thể xóa từ này.', true);

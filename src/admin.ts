@@ -4,8 +4,11 @@ import {
   type CustomBadgeDef,
   type CustomWord,
   type ThreadPost,
+  type SystemBadgeDef,
+  type SystemBadgeOverride,
   CUSTOM_BADGE_CATALOG,
   PRESET_BADGE_TEMPLATES,
+  SYSTEM_DEFAULT_BADGES,
   DEFAULT_GRADIENT_FROM,
   DEFAULT_GRADIENT_TO,
   getBadgeEmblemSvg,
@@ -27,18 +30,24 @@ import {
   ensureUserProfile,
   subscribeUsers,
   subscribeCustomBadges,
+  subscribeSystemBadges,
   subscribeCustomWords,
   subscribeThreads,
   createCustomBadgeInCloud,
   updateCustomBadgeInCloud,
   deleteCustomBadgeInCloud,
+  saveSystemBadgeOverrideInCloud,
+  resetSystemBadgeOverrideInCloud,
   adminUpdateUserInCloud,
   adminResetMonthlyPointsInCloud,
   adminDeleteUserInCloud,
+  approveWordInCloud,
+  rejectWordInCloud,
   deleteWordInCloud,
   adminUpdateWordInCloud,
   togglePinThreadInCloud,
   deleteThreadInCloud,
+  updateReplyInCloud,
   deleteReplyInCloud,
   migrateLegacyDataToCloud,
   tryAutoMigrateLegacyOnAdminLogin
@@ -50,9 +59,11 @@ interface AdminState {
   currentAdminEmail: string | null;
   users: AppUser[];
   customBadges: CustomBadgeDef[];
+  systemOverrides: Record<string, SystemBadgeOverride>;
   customWords: CustomWord[];
   threads: ThreadPost[];
   lbPeriod: 'month' | 'all';
+  wordStatusFilter: 'pending' | 'approved' | 'rejected' | 'all';
   editingUserId: string | null;
   tempBadges: BadgeObj[];
   tempSuppressedAuto: string[];
@@ -60,6 +71,7 @@ interface AdminState {
   userBadgeImageUrl: string;
   editingBadgeChipIdx: number | null;
   studioEditingBadgeId: string | null;
+  studioEditingSystemKey: string | null;
   studioSelectedEmblem: string;
   studioImageUrl: string;
   editingWordId: string | null;
@@ -71,9 +83,11 @@ const state: AdminState = {
   currentAdminEmail: null,
   users: [],
   customBadges: [],
+  systemOverrides: {},
   customWords: [],
   threads: [],
   lbPeriod: 'month',
+  wordStatusFilter: 'pending',
   editingUserId: null,
   tempBadges: [],
   tempSuppressedAuto: [],
@@ -81,6 +95,7 @@ const state: AdminState = {
   userBadgeImageUrl: '',
   editingBadgeChipIdx: null,
   studioEditingBadgeId: null,
+  studioEditingSystemKey: null,
   studioSelectedEmblem: 'star',
   studioImageUrl: '',
   editingWordId: null,
@@ -306,7 +321,7 @@ function renderAdminUsersList(): void {
   filtered.forEach(user => {
     const rankPos = sorted.findIndex(x => x.id === user.id) + 1;
     const rankStr = String(rankPos).padStart(2, '0');
-    const badgesHtml = getUserBadges(user, user.id === top1Id, { postsCount: getUserPostsCount(user.uid) })
+    const badgesHtml = getUserBadges(user, user.id === top1Id, { postsCount: getUserPostsCount(user.uid), favoritesCount: 0 }, state.systemOverrides)
       .map(b => renderBadgeSymbolHtml(b, 'sm'))
       .join('');
     const isSelf = state.currentAdminUid === user.uid;
@@ -355,25 +370,36 @@ function renderAdminUsersList(): void {
 function renderAdminWordsList(): void {
   const listEl = getEl('admin-words-list');
   const countEl = getEl('admin-words-filtered-count');
+  const pendingBadge = getEl('admin-pending-words-badge');
   if (!listEl) return;
 
+  const pendingCount = state.customWords.filter(w => w.status === 'pending').length;
+  if (pendingBadge) pendingBadge.textContent = String(pendingCount);
+
   const q = (getEl<HTMLInputElement>('admin-word-search')?.value || '').trim().toLowerCase();
-  const filtered = state.customWords.filter(w =>
-    !q ||
-    w.tiengViet.toLowerCase().includes(q) ||
-    w.tiengJrai.toLowerCase().includes(q) ||
-    w.contributedBy.toLowerCase().includes(q)
-  );
+  const filtered = state.customWords.filter(w => {
+    const status = w.status || 'approved';
+    const matchStatus = state.wordStatusFilter === 'all' || status === state.wordStatusFilter;
+    const matchQ = !q ||
+      w.tiengViet.toLowerCase().includes(q) ||
+      w.tiengJrai.toLowerCase().includes(q) ||
+      w.contributedBy.toLowerCase().includes(q);
+    return matchStatus && matchQ;
+  });
 
   if (countEl) countEl.textContent = `${filtered.length} từ`;
   listEl.innerHTML = '';
 
   if (filtered.length === 0) {
-    listEl.innerHTML = '<p class="empty-notice">Chưa có từ vựng đóng góp nào khớp tìm kiếm.</p>';
+    listEl.innerHTML = '<p class="empty-notice">Không có từ vựng nào trong mục này.</p>';
     return;
   }
 
   filtered.forEach(w => {
+    const status = w.status || 'approved';
+    const statusLabel = status === 'pending' ? 'Chờ duyệt' : status === 'rejected' ? 'Từ chối' : 'Đã duyệt';
+    const statusClass = status === 'pending' ? 'is-pending' : status === 'rejected' ? 'is-rejected' : 'is-approved';
+
     const row = document.createElement('div');
     row.className = 'admin-list-row';
     row.innerHTML = `
@@ -383,25 +409,53 @@ function renderAdminWordsList(): void {
             <span>${escapeHtml(w.tiengViet)}</span>
             <span style="color: var(--accent);">→ ${escapeHtml(w.tiengJrai)}</span>
             <span class="role-pill">${escapeHtml(w.loaiTu)}</span>
+            <span class="word-status-pill ${statusClass}">${statusLabel}</span>
           </div>
           <span class="row-sub-line">
             Đóng góp bởi: <strong>${escapeHtml(w.contributedBy)}</strong>
             ${w.viDuViet ? ` · VD: "${escapeHtml(w.viDuViet)}"` : ''}
+            ${status === 'rejected' && w.rejectReason ? ` · Lý do: ${escapeHtml(w.rejectReason)}` : ''}
           </span>
         </div>
       </div>
       <div class="row-actions-group">
+        ${status !== 'approved' ? `<button type="button" class="btn-sm-action success" data-act="approve-word">Duyệt (+1đ)</button>` : ''}
+        ${status !== 'rejected' ? `<button type="button" class="btn-sm-action danger" data-act="reject-word">Từ chối</button>` : ''}
         <button type="button" class="btn-sm-action accent" data-act="edit-word">Sửa</button>
         <button type="button" class="btn-sm-action danger" data-act="delete-word">Xóa từ</button>
       </div>
     `;
 
+    row.querySelector('[data-act="approve-word"]')?.addEventListener('click', async () => {
+      try {
+        await approveWordInCloud(w, state.currentAdminUid || 'admin');
+        showToast(`Đã duyệt từ "${w.tiengViet}" và cộng +1 điểm cho ${w.contributedBy}!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể duyệt từ vựng.', true);
+      }
+    });
+
+    row.querySelector('[data-act="reject-word"]')?.addEventListener('click', async () => {
+      const reason = prompt(`Nhập lý do từ chối từ "${w.tiengViet}":`, 'Spam hoặc chưa đạt chuẩn từ vựng');
+      if (reason === null) return;
+      try {
+        await rejectWordInCloud(w.id, state.currentAdminUid || 'admin', reason.trim() || 'Spam hoặc chưa đạt chuẩn');
+        showToast(`Đã từ chối từ "${w.tiengViet}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể từ chối từ vựng.', true);
+      }
+    });
+
     row.querySelector('[data-act="edit-word"]')?.addEventListener('click', () => openEditWordModal(w));
     row.querySelector('[data-act="delete-word"]')?.addEventListener('click', async () => {
-      const contributor = state.users.find(u => u.uid === w.contributedByUserId || u.name === w.contributedBy) || null;
+      const contributor = status === 'approved'
+        ? (state.users.find(u => u.uid === w.contributedByUserId || u.name === w.contributedBy) || null)
+        : null;
       const msg = contributor
         ? `Xóa từ "${w.tiengViet}" và trừ 1 điểm đóng góp của ${contributor.name}?`
-        : `Xác nhận xóa từ "${w.tiengViet}" khỏi từ điển?`;
+        : `Xác nhận xóa từ "${w.tiengViet}" khỏi danh sách?`;
       if (!confirm(msg)) return;
       try {
         await deleteWordInCloud(w.id, contributor);
@@ -494,10 +548,29 @@ function renderAdminThreadsList(): void {
         const repRow = document.createElement('div');
         repRow.className = 'mod-reply-row';
         repRow.innerHTML = `
-          <span><strong>${escapeHtml(rep.authorName)}:</strong> ${escapeHtml(rep.text)}</span>
-          <button type="button" class="btn-sm-action danger" style="height: 26px; padding: 0 8px;">Xóa</button>
+          <span><strong>${escapeHtml(rep.authorName)}:</strong> ${escapeHtml(rep.text)}${rep.editedAt ? ' <em style="color:var(--text-muted);font-size:0.7rem;">(đã sửa)</em>' : ''}</span>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            <button type="button" class="btn-sm-action accent" data-rep-act="edit" style="height: 26px; padding: 0 8px;">Sửa</button>
+            <button type="button" class="btn-sm-action danger" data-rep-act="delete" style="height: 26px; padding: 0 8px;">Xóa</button>
+          </div>
         `;
-        repRow.querySelector('button')?.addEventListener('click', async () => {
+        repRow.querySelector('[data-rep-act="edit"]')?.addEventListener('click', async () => {
+          const nextText = prompt(`Sửa bình luận của ${rep.authorName}:`, rep.text);
+          if (nextText === null) return;
+          const clean = nextText.trim();
+          if (!clean) {
+            showToast('Nội dung bình luận không được để trống.', true);
+            return;
+          }
+          try {
+            await updateReplyInCloud(thread.id, rep.id, clean);
+            showToast('Đã cập nhật bình luận.');
+          } catch (err) {
+            console.error(err);
+            showToast('Không thể sửa bình luận.', true);
+          }
+        });
+        repRow.querySelector('[data-rep-act="delete"]')?.addEventListener('click', async () => {
           try {
             await deleteReplyInCloud(thread, rep.id);
             showToast('Đã xóa bình luận.');
@@ -564,9 +637,11 @@ function renderBadgeStudioEmblemPicker(): void {
 
 function resetBadgeStudioForm(): void {
   state.studioEditingBadgeId = null;
+  state.studioEditingSystemKey = null;
   state.studioSelectedEmblem = 'star';
   state.studioImageUrl = '';
   const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
+  const sysInp = getEl<HTMLInputElement>('badge-lib-system-key');
   const lblInp = getEl<HTMLInputElement>('badge-lib-label');
   const colSel = getEl<HTMLSelectElement>('badge-lib-color');
   const gFromInp = getEl<HTMLInputElement>('badge-lib-grad-from');
@@ -575,6 +650,7 @@ function resetBadgeStudioForm(): void {
   const saveBtn = getEl('btn-badge-lib-save');
   const cancelBtn = getEl('btn-badge-lib-cancel');
   if (idInp) idInp.value = '';
+  if (sysInp) sysInp.value = '';
   if (lblInp) lblInp.value = '';
   if (colSel) colSel.value = 'gray';
   if (gFromInp) gFromInp.value = DEFAULT_GRADIENT_FROM;
@@ -592,9 +668,11 @@ function loadBadgeIntoStudio(
   isEdit = true
 ): void {
   state.studioEditingBadgeId = isEdit && b.id ? b.id : null;
+  state.studioEditingSystemKey = null;
   state.studioSelectedEmblem = b.icon || 'star';
   state.studioImageUrl = sanitizeDataImageUrl(b.imageUrl, 120000);
   const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
+  const sysInp = getEl<HTMLInputElement>('badge-lib-system-key');
   const lblInp = getEl<HTMLInputElement>('badge-lib-label');
   const colSel = getEl<HTMLSelectElement>('badge-lib-color');
   const gFromInp = getEl<HTMLInputElement>('badge-lib-grad-from');
@@ -604,6 +682,7 @@ function loadBadgeIntoStudio(
   const cancelBtn = getEl('btn-badge-lib-cancel');
 
   if (idInp) idInp.value = state.studioEditingBadgeId || '';
+  if (sysInp) sysInp.value = '';
   if (lblInp) lblInp.value = b.label;
   if (colSel) colSel.value = sanitizeBadgeColor(b.color, 'gray');
   if (gFromInp) gFromInp.value = sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM);
@@ -619,24 +698,85 @@ function loadBadgeIntoStudio(
   lblInp?.focus();
 }
 
+function loadSystemBadgeIntoStudio(def: SystemBadgeDef, ov?: SystemBadgeOverride): void {
+  state.studioEditingBadgeId = null;
+  state.studioEditingSystemKey = def.autoKey;
+  state.studioSelectedEmblem = ov?.icon || def.icon || 'star';
+  state.studioImageUrl = sanitizeDataImageUrl(ov?.imageUrl, 120000);
+  const idInp = getEl<HTMLInputElement>('badge-lib-editing-id');
+  const sysInp = getEl<HTMLInputElement>('badge-lib-system-key');
+  const lblInp = getEl<HTMLInputElement>('badge-lib-label');
+  const colSel = getEl<HTMLSelectElement>('badge-lib-color');
+  const gFromInp = getEl<HTMLInputElement>('badge-lib-grad-from');
+  const gToInp = getEl<HTMLInputElement>('badge-lib-grad-to');
+  const heading = getEl('badge-studio-heading');
+  const saveBtn = getEl('btn-badge-lib-save');
+  const cancelBtn = getEl('btn-badge-lib-cancel');
+
+  const color = sanitizeBadgeColor(ov?.color || def.color, 'gray');
+  if (idInp) idInp.value = '';
+  if (sysInp) sysInp.value = def.autoKey;
+  if (lblInp) lblInp.value = ov?.label || def.label;
+  if (colSel) colSel.value = color;
+  if (gFromInp) gFromInp.value = sanitizeHexColor(ov?.gradientFrom || def.gradientFrom, DEFAULT_GRADIENT_FROM);
+  if (gToInp) gToInp.value = sanitizeHexColor(ov?.gradientTo || def.gradientTo, DEFAULT_GRADIENT_TO);
+  if (heading) heading.textContent = `Sửa danh hiệu hệ thống: ${def.label}`;
+  if (saveBtn) saveBtn.textContent = 'Lưu danh hiệu hệ thống';
+  cancelBtn?.classList.remove('hidden');
+
+  syncStudioGradRow();
+  renderBadgeStudioEmblemPicker();
+  renderBadgeStudioPreview();
+  lblInp?.focus();
+}
+
 function renderPresetBadgesGrid(): void {
   const grid = getEl('admin-preset-badges-grid');
+  const countEl = getEl('admin-system-badges-count');
+  if (countEl) countEl.textContent = `${SYSTEM_DEFAULT_BADGES.length} danh hiệu`;
   if (!grid) return;
   grid.innerHTML = '';
 
-  PRESET_BADGE_TEMPLATES.forEach(tpl => {
+  SYSTEM_DEFAULT_BADGES.forEach(def => {
+    const ov = state.systemOverrides[def.autoKey];
+    const resolved = {
+      icon: ov?.icon || def.icon,
+      label: ov?.label || def.label,
+      color: sanitizeBadgeColor(ov?.color || def.color, 'gray'),
+      gradientFrom: ov?.gradientFrom || def.gradientFrom,
+      gradientTo: ov?.gradientTo || def.gradientTo,
+      imageUrl: ov?.imageUrl || ''
+    };
+    const isOverridden = Boolean(ov);
+
     const card = document.createElement('div');
-    card.className = 'preset-badge-card';
+    card.className = 'preset-badge-card system-badge-card';
     card.innerHTML = `
       <div class="preset-badge-left">
-        ${getBadgeEmblemSvg(tpl.icon, tpl.color, 22, tpl.gradientFrom, tpl.gradientTo)}
-        <span class="preset-badge-label" title="${escapeHtml(tpl.label)}">${escapeHtml(tpl.label)}</span>
+        ${getBadgeVisualHtml(resolved, 22)}
+        <span class="preset-badge-label" title="${escapeHtml(resolved.label)}">${escapeHtml(resolved.label)}</span>
+        ${isOverridden ? '<span class="role-pill is-admin" style="font-size:0.64rem;">Đã sửa</span>' : ''}
       </div>
-      <button type="button" class="btn-sm-action accent" title="Chuyển sang khung tạo để sửa tên/ảnh">Sửa mẫu</button>
+      <div class="system-badge-rule">${escapeHtml(def.ruleDesc)}</div>
+      <div class="system-badge-actions">
+        <button type="button" class="btn-sm-action accent" data-sys-act="edit">Sửa mặc định</button>
+        ${isOverridden ? '<button type="button" class="btn-sm-action danger" data-sys-act="reset">Khôi phục</button>' : ''}
+      </div>
     `;
-    card.querySelector('button')?.addEventListener('click', () => {
-      loadBadgeIntoStudio(tpl, false);
-      showToast(`Đã nạp mẫu "${tpl.label}" vào khung thiết kế!`);
+    card.querySelector('[data-sys-act="edit"]')?.addEventListener('click', () => {
+      loadSystemBadgeIntoStudio(def, ov);
+      showToast(`Đang chỉnh sửa danh hiệu hệ thống "${resolved.label}"`);
+    });
+    card.querySelector('[data-sys-act="reset"]')?.addEventListener('click', async () => {
+      if (!confirm(`Khôi phục danh hiệu "${def.label}" về mặc định ban đầu?`)) return;
+      try {
+        await resetSystemBadgeOverrideInCloud(def.autoKey);
+        if (state.studioEditingSystemKey === def.autoKey) resetBadgeStudioForm();
+        showToast(`Đã khôi phục "${def.label}" về mặc định.`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể khôi phục danh hiệu mặc định.', true);
+      }
     });
     grid.appendChild(card);
   });
@@ -904,7 +1044,7 @@ function openEditUserModal(uid: string): void {
 
   state.editingUserId = uid;
   state.tempSuppressedAuto = [...(user.suppressedAutoBadges || [])];
-  state.tempBadges = getUserBadges(user, isTop1, { postsCount }).map(b => ({ ...b }));
+  state.tempBadges = getUserBadges(user, isTop1, { postsCount, favoritesCount: 0 }, state.systemOverrides).map(b => ({ ...b }));
 
   const nameInput = getEl<HTMLInputElement>('edit-user-name');
   const mInput = getEl<HTMLInputElement>('edit-points-month');
@@ -974,6 +1114,11 @@ function startAdminSubscriptions(): void {
       renderCustomBadgesLibrary();
       renderPresetBadgeSelectOptions();
       renderQuickCloudBadgesForUser();
+    }),
+    subscribeSystemBadges(overrides => {
+      state.systemOverrides = overrides;
+      renderAdminUsersList();
+      renderPresetBadgesGrid();
     }),
     subscribeCustomWords(words => {
       state.customWords = words;
@@ -1076,11 +1221,56 @@ function bindEvents(): void {
 
   // Words & Threads filters
   getEl('admin-word-search')?.addEventListener('input', renderAdminWordsList);
+  document.querySelectorAll<HTMLButtonElement>('#admin-words-filter-bar [data-word-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextStatus = btn.getAttribute('data-word-status') as AdminState['wordStatusFilter'] | null;
+      if (!nextStatus) return;
+      state.wordStatusFilter = nextStatus;
+      document.querySelectorAll('#admin-words-filter-bar [data-word-status]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderAdminWordsList();
+    });
+  });
+  getEl('btn-admin-delete-rejected')?.addEventListener('click', async () => {
+    const rejected = state.customWords.filter(w => w.status === 'rejected');
+    if (rejected.length === 0) {
+      showToast('Không có từ nào đang bị từ chối.');
+      return;
+    }
+    if (!confirm(`Xóa vĩnh viễn toàn bộ ${rejected.length} từ bị từ chối/spam?`)) return;
+    try {
+      for (const w of rejected) {
+        await deleteWordInCloud(w.id, null);
+      }
+      showToast(`Đã xóa ${rejected.length} từ bị từ chối.`);
+    } catch (err) {
+      console.error(err);
+      showToast('Có lỗi khi xóa danh sách từ bị từ chối.', true);
+    }
+  });
   getEl('admin-thread-search')?.addEventListener('input', renderAdminThreadsList);
   getEl('admin-thread-tag-filter')?.addEventListener('change', renderAdminThreadsList);
 
   // Badge Studio Events
   renderPresetBadgesGrid();
+  getEl('btn-admin-reset-all-system-badges')?.addEventListener('click', async () => {
+    const keys = Object.keys(state.systemOverrides);
+    if (keys.length === 0) {
+      showToast('Tất cả danh hiệu hệ thống đang ở trạng thái mặc định.');
+      return;
+    }
+    if (!confirm(`Khôi phục toàn bộ ${keys.length} danh hiệu hệ thống đã chỉnh sửa về mặc định?`)) return;
+    try {
+      for (const k of keys) {
+        await resetSystemBadgeOverrideInCloud(k);
+      }
+      if (state.studioEditingSystemKey) resetBadgeStudioForm();
+      showToast('Đã khôi phục toàn bộ danh hiệu hệ thống về mặc định.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể khôi phục toàn bộ danh hiệu.', true);
+    }
+  });
   resetBadgeStudioForm();
   getEl('badge-lib-label')?.addEventListener('input', renderBadgeStudioPreview);
   getEl('badge-lib-color')?.addEventListener('change', () => {
@@ -1128,7 +1318,20 @@ function bindEvents(): void {
       return;
     }
     try {
-      if (state.studioEditingBadgeId) {
+      if (state.studioEditingSystemKey) {
+        await saveSystemBadgeOverrideInCloud(
+          state.studioEditingSystemKey,
+          state.currentAdminUid || 'admin',
+          {
+            label,
+            icon: state.studioSelectedEmblem,
+            color,
+            ...(color === 'gradient' ? { gradientFrom, gradientTo } : {}),
+            imageUrl: state.studioImageUrl
+          }
+        );
+        showToast(`Đã cập nhật danh hiệu hệ thống "${label}"!`);
+      } else if (state.studioEditingBadgeId) {
         await updateCustomBadgeInCloud(state.studioEditingBadgeId, {
           label,
           icon: state.studioSelectedEmblem,
@@ -1241,17 +1444,11 @@ function bindEvents(): void {
     if (!state.tempBadges.some(b => b.label.toLowerCase() === label.toLowerCase())) {
       state.tempBadges.push(nextBadge);
       const lower = label.toLowerCase();
-      if (lower.includes('thành viên mới')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_newbie');
-      if (lower.includes('từ đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_word');
-      if (lower.includes('đăng bài đầu tiên')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_first_post');
-      if (lower.includes('đóng góp')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib');
-      if (lower.includes('dịch giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_contrib15');
-      if (lower.includes('cây bút')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_active_author');
-      if (lower.includes('học giả')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_scholar');
-      if (lower.includes('1 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year1');
-      if (lower.includes('2 năm')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_year2');
-      if (lower.includes('top 1')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_top1');
-      if (lower.includes('admin')) state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== 'auto_admin');
+      SYSTEM_DEFAULT_BADGES.forEach(def => {
+        if (lower.includes(def.label.toLowerCase())) {
+          state.tempSuppressedAuto = state.tempSuppressedAuto.filter(k => k !== def.autoKey);
+        }
+      });
       renderEditBadgeChips();
     } else {
       showToast('Thành viên đã có danh hiệu này rồi.');

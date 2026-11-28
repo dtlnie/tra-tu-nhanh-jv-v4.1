@@ -238,9 +238,20 @@
     <!-- TAB 3: TỪ VỰNG ĐÓNG GÓP -->
     <section id="tab-words" class="admin-tab-panel">
       <div class="admin-card">
-        <div class="toolbar-row">
+        <div class="toolbar-row" style="flex-wrap: wrap;">
           <input type="text" id="admin-word-search" class="search-box-input" placeholder="Tìm tiếng Việt, tiếng Jrai hoặc người đóng góp..." />
           <span id="admin-words-filtered-count" class="role-pill">0 từ</span>
+        </div>
+        <div class="toolbar-row" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div id="admin-words-filter-bar" class="admin-word-filter-pills">
+            <button type="button" class="btn-word-filter active" data-word-status="pending">
+              Chờ duyệt <span id="admin-pending-words-badge" class="pending-count-pill">0</span>
+            </button>
+            <button type="button" class="btn-word-filter" data-word-status="approved">Đã duyệt</button>
+            <button type="button" class="btn-word-filter" data-word-status="rejected">Từ chối</button>
+            <button type="button" class="btn-word-filter" data-word-status="all">Tất cả</button>
+          </div>
+          <button type="button" id="btn-admin-delete-rejected" class="btn-sm-action danger">Xóa hết từ bị từ chối/spam</button>
         </div>
         <div id="admin-words-list" class="admin-items-list"></div>
       </div>
@@ -259,6 +270,7 @@
           </p>
           <form id="form-badge-studio" class="form-stack">
             <input type="hidden" id="badge-lib-editing-id" />
+            <input type="hidden" id="badge-lib-system-key" />
             <div class="score-grid-3">
               <div class="field-group">
                 <label for="badge-lib-label" class="field-label">Tên huy hiệu</label>
@@ -268,12 +280,13 @@
                 <label for="badge-lib-color" class="field-label">Cấp độ màu sắc nền &amp; viền</label>
                 <select id="badge-lib-color" class="field-input">
                   <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
-                  <option value="green">Bậc 2: Xanh lá</option>
-                  <option value="blue">Bậc 3: Xanh dương</option>
-                  <option value="purple">Bậc 4: Tím</option>
-                  <option value="rose">Bậc 5: Đỏ</option>
-                  <option value="gold">Bậc 6: Vàng kim</option>
-                  <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
+                  <option value="silver">Bậc 2: Bạc (Đóng góp khởi đầu)</option>
+                  <option value="green">Bậc 3: Xanh lá</option>
+                  <option value="blue">Bậc 4: Xanh dương</option>
+                  <option value="purple">Bậc 5: Tím</option>
+                  <option value="rose">Bậc 6: Đỏ</option>
+                  <option value="gold">Bậc 7: Vàng kim</option>
+                  <option value="gradient">Bậc 8: Chuyển màu (2 màu tự chọn)</option>
                 </select>
               </div>
             </div>
@@ -313,12 +326,15 @@
         </div>
 
         <div class="admin-card">
-          <div class="admin-card-head">
-            <h2 class="admin-card-title">Kho Huy Hiệu Tạo Sẵn (Hệ thống)</h2>
-            <span class="role-pill">12 mẫu</span>
+          <div class="admin-card-head" style="flex-wrap: wrap; gap: 8px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <h2 class="admin-card-title">Danh Hiệu Mặc Định Hệ Thống (Có thể sửa)</h2>
+              <span id="admin-system-badges-count" class="role-pill">20 danh hiệu</span>
+            </div>
+            <button type="button" id="btn-admin-reset-all-system-badges" class="btn-outline-sm">Khôi phục tất cả mặc định</button>
           </div>
           <p class="admin-card-desc">
-            Các danh hiệu mẫu dựng sẵn để bạn bấm gắn nhanh cho thành viên hoặc nhân bản sang kho tùy chỉnh để sửa tên &amp; hình.
+            Toàn bộ danh hiệu tự động cấp theo mốc hoạt động của thành viên. Bạn có thể bấm Sửa để đổi tên, màu sắc, biểu tượng hoặc tải ảnh riêng cho từng danh hiệu mặc định.
           </p>
           <div id="admin-preset-badges-grid" class="preset-badges-grid"></div>
         </div>
@@ -423,12 +439,13 @@
             </select>
             <select id="edit-badge-color" class="field-input">
               <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
-              <option value="green">Bậc 2: Xanh lá</option>
-              <option value="blue">Bậc 3: Xanh dương</option>
-              <option value="purple">Bậc 4: Tím</option>
-              <option value="rose">Bậc 5: Đỏ</option>
-              <option value="gold">Bậc 6: Vàng kim</option>
-              <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
+              <option value="silver">Bậc 2: Bạc (Đóng góp khởi đầu)</option>
+              <option value="green">Bậc 3: Xanh lá</option>
+              <option value="blue">Bậc 4: Xanh dương</option>
+              <option value="purple">Bậc 5: Tím</option>
+              <option value="rose">Bậc 6: Đỏ</option>
+              <option value="gold">Bậc 7: Vàng kim</option>
+              <option value="gradient">Bậc 8: Chuyển màu (2 màu tự chọn)</option>
             </select>
           </div>
           <div id="edit-badge-grad-row" class="badge-grad-row hidden" style="margin-top: 6px;">

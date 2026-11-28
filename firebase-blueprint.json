@@ -24,12 +24,17 @@
         "nameColor": { "type": "string", "enum": ["default", "sky", "emerald", "gold", "rose", "violet", "gradient-sunset", "gradient-ocean", "custom-gradient"] },
         "nameGradientFrom": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
         "nameGradientTo": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "badgeGradientFrom": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
+        "badgeGradientTo": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
         "role": { "type": "string", "enum": ["user", "admin"] },
         "pointsMonth": { "type": "integer" },
         "pointsAll": { "type": "integer" },
         "wordsAdded": { "type": "integer" },
+        "quizCount": { "type": "integer" },
+        "bestQuizScore": { "type": "integer" },
+        "lastQuizId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "badges": { "type": "array", "description": "Up to 15 custom emblem or image badge objects." },
-        "suppressedAutoBadges": { "type": "array", "description": "Up to 20 suppressed auto badge keys." },
+        "suppressedAutoBadges": { "type": "array", "description": "Up to 25 suppressed auto badge keys." },
         "lastWordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "joinedAt": { "type": "integer" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -69,7 +74,7 @@
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "label": { "type": "string", "minLength": 1, "maxLength": 40 },
         "icon": { "type": "string", "maxLength": 40 },
-        "color": { "type": "string", "enum": ["gray", "green", "blue", "purple", "rose", "gold", "gradient"] },
+        "color": { "type": "string", "enum": ["gray", "silver", "green", "blue", "purple", "rose", "gold", "gradient"] },
         "gradientFrom": { "type": "string", "maxLength": 7 },
         "gradientTo": { "type": "string", "maxLength": 7 },
         "imageUrl": { "type": "string", "maxLength": 120000 },
@@ -78,6 +83,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "label", "icon", "color", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SystemBadgeOverride": {
+      "title": "SystemBadgeOverride",
+      "description": "Admin customization for a system default automatic badge.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "enum": ["gray", "silver", "green", "blue", "purple", "rose", "gold", "gradient"] },
+        "gradientFrom": { "type": "string", "maxLength": 7 },
+        "gradientTo": { "type": "string", "maxLength": 7 },
+        "imageUrl": { "type": "string", "maxLength": 120000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "icon", "color", "updatedBy", "updatedAt"]
     },
     "FollowEdge": {
       "title": "FollowEdge",
@@ -92,7 +114,7 @@
     },
     "CustomWord": {
       "title": "CustomWord",
-      "description": "Community-contributed Vietnamese-Jrai dictionary entry.",
+      "description": "Community-contributed Vietnamese-Jrai dictionary entry with moderation status.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -102,6 +124,10 @@
         "viDuViet": { "type": "string", "maxLength": 400 },
         "viDuJrai": { "type": "string", "maxLength": 400 },
         "amThanhJrai": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectReason": { "type": "string", "maxLength": 200 },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
         "contributedBy": { "type": "string", "maxLength": 80 },
         "contributedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -148,7 +174,8 @@
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "authorRole": { "type": "string", "enum": ["user", "admin"] },
         "text": { "type": "string", "minLength": 1, "maxLength": 400 },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "createdAt": { "type": "string", "format": "date-time" },
+        "editedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "authorUid", "authorName", "authorRole", "text", "createdAt"]
     },
@@ -191,6 +218,10 @@
     "/custom_badges/{badgeId}": {
       "schema": { "$ref": "#/entities/CustomBadge" },
       "description": "Admin-managed library of custom badges and uploaded emblems."
+    },
+    "/system_badge_overrides/{badgeKey}": {
+      "schema": { "$ref": "#/entities/SystemBadgeOverride" },
+      "description": "Admin customizations for default automatic system badges."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

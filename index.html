@@ -746,10 +746,10 @@
             <div class="contribute-word-card">
               <div class="panel-header">
                 <div class="badge-title-row">
-                  <h3 class="panel-title">Đóng Góp Từ Mới (+1 Điểm Bảng Vàng)</h3>
-                  <span class="reward-tag">+1 điểm / từ</span>
+                  <h3 class="panel-title">Đóng Góp Từ Mới (Chờ Duyệt +1đ)</h3>
+                  <span class="reward-tag">+1 điểm / từ duyệt</span>
                 </div>
-                <p class="panel-desc">Từ vựng được kiểm duyệt và đồng bộ vào từ điển, giúp cộng đồng phong phú hơn.</p>
+                <p class="panel-desc">Từ mới sẽ được quản trị viên kiểm duyệt trước khi vào từ điển và cộng điểm. Hệ thống tự động từ chối liên kết (link) và nội dung spam.</p>
               </div>
 
               <form id="form-add-word" class="standard-form">
@@ -792,7 +792,7 @@
                 </div>
 
                 <button type="submit" class="btn-primary-full">
-                  Lưu từ mới & Nhận +1 điểm đóng góp
+                  Gửi từ mới chờ duyệt (+1 điểm khi duyệt)
                 </button>
               </form>
 
@@ -1169,12 +1169,13 @@
 
               <select id="select-badge-color" class="field-input badge-color-select" aria-label="Màu danh hiệu">
                 <option value="gray" selected>Bậc 1: Xám (Mặc định · Dễ lấy)</option>
-                <option value="green">Bậc 2: Xanh lá</option>
-                <option value="blue">Bậc 3: Xanh dương</option>
-                <option value="purple">Bậc 4: Tím</option>
-                <option value="rose">Bậc 5: Đỏ</option>
-                <option value="gold">Bậc 6: Vàng kim</option>
-                <option value="gradient">Bậc 7: Chuyển màu (2 màu tự chọn)</option>
+                <option value="silver">Bậc 2: Bạc (Đóng góp khởi đầu)</option>
+                <option value="green">Bậc 3: Xanh lá</option>
+                <option value="blue">Bậc 4: Xanh dương</option>
+                <option value="purple">Bậc 5: Tím</option>
+                <option value="rose">Bậc 6: Đỏ</option>
+                <option value="gold">Bậc 7: Vàng kim</option>
+                <option value="gradient">Bậc 8: Chuyển màu (2 màu tự chọn)</option>
               </select>
             </div>
 
@@ -1275,6 +1276,9 @@
           <input type="text" id="input-cust-display-name" class="field-input" minlength="2" maxlength="24" placeholder="Nhập tên hiển thị của bạn..." required />
         </div>
 
+        <!-- 3-BADGE UNLOCK NOTICE -->
+        <div id="cust-unlock-notice" class="cust-unlock-notice hidden"></div>
+
         <!-- NAME FONT PICKER -->
         <div class="field-item">
           <label class="field-label">Kiểu chữ (Font) cho tên</label>
@@ -1297,6 +1301,28 @@
               </label>
             </div>
             <div id="cust-grad-presets" class="cust-grad-presets"></div>
+          </div>
+        </div>
+
+        <!-- 100+ WORDS MILESTONE BADGE CUSTOMIZATION -->
+        <div id="cust-milestone-badge-box" class="field-item cust-milestone-box hidden">
+          <label class="field-label">Tùy biến màu huy hiệu Đóng Góp (100+ từ)</label>
+          <div class="cust-milestone-preview-row">
+            <span id="cust-milestone-badge-preview"></span>
+            <span class="field-hint">Chọn 2 màu chuyển sắc riêng cho huy hiệu Người đóng góp của bạn.</span>
+          </div>
+          <div class="badge-grad-row">
+            <label class="badge-grad-field">
+              <span>Màu 1</span>
+              <input type="color" id="cust-badge-grad-from" class="grad-color-input" value="#f472b6" />
+            </label>
+            <label class="badge-grad-field">
+              <span>Màu 2</span>
+              <input type="color" id="cust-badge-grad-to" class="grad-color-input" value="#60a5fa" />
+            </label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+            <button type="button" id="btn-reset-milestone-colors" class="btn-secondary-sm">Đặt lại mặc định</button>
           </div>
         </div>
 

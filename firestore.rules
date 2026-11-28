@@ -46,6 +46,11 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function hasNoSpamLink(val) {
+      return val is string &&
+        !val.lower().matches('.*(https?://|www\\.|t\\.me/|discord\\.gg|bit\\.ly|tinyurl|zalo\\.me|\\.(com|net|org|vn|xyz|io|app|info|me|ly)(/|$)).*');
+    }
+
     // 3. Entity Validation Blueprints
     function isValidAdminRecord(data) {
       return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
@@ -59,26 +64,35 @@ service cloud.firestore {
       return val is string && val.size() <= maxLen && (val == '' || val.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
+    function isValidHexOrEmpty(val) {
+      return val is string && (val == '' || val.matches('^#[0-9a-fA-F]{6}$'));
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'name', 'role', 'pointsMonth', 'pointsAll', 'wordsAdded', 'joinedAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'username', 'name', 'avatarUrl', 'nameFont', 'nameColor', 'nameGradientFrom', 'nameGradientTo', 'role', 'pointsMonth', 'pointsAll', 'wordsAdded', 'badges', 'suppressedAutoBadges', 'lastWordId', 'joinedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'name', 'avatarUrl', 'nameFont', 'nameColor', 'nameGradientFrom', 'nameGradientTo', 'badgeGradientFrom', 'badgeGradientTo', 'role', 'pointsMonth', 'pointsAll', 'wordsAdded', 'quizCount', 'bestQuizScore', 'lastQuizId', 'badges', 'suppressedAutoBadges', 'lastWordId', 'joinedAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         (!('avatarUrl' in data) || isValidDataImageUrl(data.avatarUrl, 200000)) &&
         (!('nameFont' in data) || (data.nameFont in ['default', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'gothic', 'handwritten', 'serif', 'mono', 'display', 'script'])) &&
         (!('nameColor' in data) || (data.nameColor in ['default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean', 'custom-gradient'])) &&
-        (!('nameGradientFrom' in data) || (data.nameGradientFrom is string && (data.nameGradientFrom == '' || data.nameGradientFrom.matches('^#[0-9a-fA-F]{6}$')))) &&
-        (!('nameGradientTo' in data) || (data.nameGradientTo is string && (data.nameGradientTo == '' || data.nameGradientTo.matches('^#[0-9a-fA-F]{6}$')))) &&
+        (!('nameGradientFrom' in data) || isValidHexOrEmpty(data.nameGradientFrom)) &&
+        (!('nameGradientTo' in data) || isValidHexOrEmpty(data.nameGradientTo)) &&
+        (!('badgeGradientFrom' in data) || isValidHexOrEmpty(data.badgeGradientFrom)) &&
+        (!('badgeGradientTo' in data) || isValidHexOrEmpty(data.badgeGradientTo)) &&
         data.role in ['user', 'admin'] &&
         data.pointsMonth is int && data.pointsMonth >= 0 && data.pointsMonth <= 1000000 &&
         data.pointsAll is int && data.pointsAll >= 0 && data.pointsAll <= 1000000 &&
         data.wordsAdded is int && data.wordsAdded >= 0 && data.wordsAdded <= 1000000 &&
+        (!('quizCount' in data) || (data.quizCount is int && data.quizCount >= 0 && data.quizCount <= 1000000)) &&
+        (!('bestQuizScore' in data) || (data.bestQuizScore is int && data.bestQuizScore >= 0 && data.bestQuizScore <= 10)) &&
+        (!('lastQuizId' in data) || isValidId(data.lastQuizId)) &&
         data.joinedAt is int && data.joinedAt >= 0 &&
         data.updatedAt is timestamp &&
         (!('lastWordId' in data) || isValidId(data.lastWordId)) &&
         (!('badges' in data) || (data.badges is list && data.badges.size() <= 15 && (data.badges.size() == 0 || data.badges[0] is map))) &&
-        (!('suppressedAutoBadges' in data) || (data.suppressedAutoBadges is list && data.suppressedAutoBadges.size() <= 20 && (data.suppressedAutoBadges.size() == 0 || data.suppressedAutoBadges[0] is string)));
+        (!('suppressedAutoBadges' in data) || (data.suppressedAutoBadges is list && data.suppressedAutoBadges.size() <= 25 && (data.suppressedAutoBadges.size() == 0 || data.suppressedAutoBadges[0] is string)));
     }
 
     function isValidPrivateInfo(data) {
@@ -107,12 +121,26 @@ service cloud.firestore {
         isValidId(data.id) &&
         data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
         data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
-        data.color in ['gray', 'green', 'blue', 'purple', 'rose', 'gold', 'gradient'] &&
-        (!('gradientFrom' in data) || (data.gradientFrom is string && (data.gradientFrom == '' || data.gradientFrom.matches('^#[0-9a-fA-F]{6}$')))) &&
-        (!('gradientTo' in data) || (data.gradientTo is string && (data.gradientTo == '' || data.gradientTo.matches('^#[0-9a-fA-F]{6}$')))) &&
+        data.color in ['gray', 'silver', 'green', 'blue', 'purple', 'rose', 'gold', 'gradient'] &&
+        (!('gradientFrom' in data) || isValidHexOrEmpty(data.gradientFrom)) &&
+        (!('gradientTo' in data) || isValidHexOrEmpty(data.gradientTo)) &&
         (!('imageUrl' in data) || isValidDataImageUrl(data.imageUrl, 120000)) &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemBadgeOverride(data) {
+      return data.keys().hasAll(['id', 'label', 'icon', 'color', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'label', 'icon', 'color', 'gradientFrom', 'gradientTo', 'imageUrl', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
+        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
+        data.color in ['gray', 'silver', 'green', 'blue', 'purple', 'rose', 'gold', 'gradient'] &&
+        (!('gradientFrom' in data) || isValidHexOrEmpty(data.gradientFrom)) &&
+        (!('gradientTo' in data) || isValidHexOrEmpty(data.gradientTo)) &&
+        (!('imageUrl' in data) || isValidDataImageUrl(data.imageUrl, 120000)) &&
+        isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
 
@@ -127,14 +155,18 @@ service cloud.firestore {
 
     function isValidCustomWord(data) {
       return data.keys().hasAll(['id', 'tiengViet', 'tiengJrai', 'loaiTu', 'contributedBy', 'contributedByUserId', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'tiengViet', 'tiengJrai', 'loaiTu', 'viDuViet', 'viDuJrai', 'amThanhJrai', 'contributedBy', 'contributedByUserId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'tiengViet', 'tiengJrai', 'loaiTu', 'viDuViet', 'viDuJrai', 'amThanhJrai', 'status', 'rejectReason', 'reviewedBy', 'reviewedAt', 'contributedBy', 'contributedByUserId', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
-        data.tiengViet is string && data.tiengViet.size() >= 1 && data.tiengViet.size() <= 160 &&
-        data.tiengJrai is string && data.tiengJrai.size() >= 1 && data.tiengJrai.size() <= 160 &&
+        data.tiengViet is string && data.tiengViet.size() >= 1 && data.tiengViet.size() <= 160 && hasNoSpamLink(data.tiengViet) &&
+        data.tiengJrai is string && data.tiengJrai.size() >= 1 && data.tiengJrai.size() <= 160 && hasNoSpamLink(data.tiengJrai) &&
         data.loaiTu is string && data.loaiTu.size() >= 1 && data.loaiTu.size() <= 60 &&
         isOptionalString(data, 'viDuViet', 400) &&
         isOptionalString(data, 'viDuJrai', 400) &&
         isOptionalString(data, 'amThanhJrai', 300) &&
+        (!('status' in data) || (data.status in ['pending', 'approved', 'rejected'])) &&
+        isOptionalString(data, 'rejectReason', 200) &&
+        (!('reviewedBy' in data) || isValidId(data.reviewedBy)) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
         data.contributedBy is string && data.contributedBy.size() >= 1 && data.contributedBy.size() <= 80 &&
         isValidId(data.contributedByUserId) &&
         data.createdAt is timestamp &&
@@ -166,13 +198,14 @@ service cloud.firestore {
 
     function isValidThreadReply(data) {
       return data.keys().hasAll(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'createdAt', 'editedAt']) &&
         isValidId(data.id) &&
         isValidId(data.authorUid) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
         data.authorRole in ['user', 'admin'] &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
-        data.createdAt is timestamp;
+        data.createdAt is timestamp &&
+        (!('editedAt' in data) || data.editedAt is timestamp);
     }
 
     function isValidFavoriteWord(data) {
@@ -225,6 +258,14 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(badgeId);
     }
 
+    match /system_badge_overrides/{badgeKey} {
+      allow get: if isValidId(badgeKey);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(badgeKey) && isValidSystemBadgeOverride(incoming()) && incoming().id == badgeKey && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(badgeKey) && isValidSystemBadgeOverride(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(badgeKey);
+    }
+
     match /users/{userId} {
       // Public non-PII profiles for leaderboard & community attribution
       allow get: if isValidId(userId);
@@ -232,20 +273,17 @@ service cloud.firestore {
 
       allow create: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == userId && incoming().name.size() >= 2 && incoming().name.size() <= 24 && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isOwner(userId) && incoming().role == 'user' && incoming().pointsMonth == 0 && incoming().pointsAll == 0 && incoming().wordsAdded == 0 && !('badges' in incoming()) && !('suppressedAutoBadges' in incoming()) && !('lastWordId' in incoming()))
+        (isOwner(userId) && incoming().role == 'user' && incoming().pointsMonth == 0 && incoming().pointsAll == 0 && incoming().wordsAdded == 0 && !('badges' in incoming()) && !('suppressedAutoBadges' in incoming()) && !('lastWordId' in incoming()) && !('lastQuizId' in incoming()))
       );
 
       allow update: if isValidId(userId) && isValidUserProfile(incoming()) && incoming().uid == existing().uid && incoming().joinedAt == existing().joinedAt && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarUrl', 'nameFont', 'nameColor', 'nameGradientFrom', 'nameGradientTo', 'updatedAt']) && (incoming().name == existing().name || (incoming().name.size() >= 2 && incoming().name.size() <= 24))) ||
-        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['pointsMonth', 'pointsAll', 'wordsAdded', 'lastWordId', 'updatedAt']) &&
-          incoming().pointsMonth == existing().pointsMonth + 1 &&
-          incoming().pointsAll == existing().pointsAll + 1 &&
-          incoming().wordsAdded == existing().wordsAdded + 1 &&
-          ('lastWordId' in incoming()) &&
-          !exists(/databases/$(database)/documents/custom_words/$(incoming().lastWordId)) &&
-          existsAfter(/databases/$(database)/documents/custom_words/$(incoming().lastWordId)) &&
-          getAfter(/databases/$(database)/documents/custom_words/$(incoming().lastWordId)).data.contributedByUserId == request.auth.uid)
+        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatarUrl', 'nameFont', 'nameColor', 'nameGradientFrom', 'nameGradientTo', 'badgeGradientFrom', 'badgeGradientTo', 'updatedAt']) && (incoming().name == existing().name || (incoming().name.size() >= 2 && incoming().name.size() <= 24))) ||
+        (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['quizCount', 'bestQuizScore', 'lastQuizId', 'updatedAt']) &&
+          ('lastQuizId' in incoming()) &&
+          !exists(/databases/$(database)/documents/users/$(userId)/quiz_attempts/$(incoming().lastQuizId)) &&
+          existsAfter(/databases/$(database)/documents/users/$(userId)/quiz_attempts/$(incoming().lastQuizId)) &&
+          ((!('quizCount' in existing()) && incoming().quizCount == 1) || (('quizCount' in existing()) && incoming().quizCount == existing().quizCount + 1)))
       );
 
       allow delete: if isAdmin() && isValidId(userId);
@@ -292,7 +330,7 @@ service cloud.firestore {
       allow list: if true;
       allow create: if isValidId(wordId) && isValidCustomWord(incoming()) && incoming().id == wordId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isSignedIn() && incoming().contributedByUserId == request.auth.uid)
+        (isSignedIn() && incoming().contributedByUserId == request.auth.uid && incoming().status == 'pending' && !('reviewedBy' in incoming()) && !('reviewedAt' in incoming()))
       );
       allow update: if isAdmin() && isValidId(wordId) && isValidCustomWord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isValidId(wordId) && isSignedIn() && (existing().contributedByUserId == request.auth.uid || isAdmin());
@@ -338,7 +376,15 @@ service cloud.firestore {
           isAdmin() ||
           (isSignedIn() && incoming().authorUid == request.auth.uid && incoming().authorRole == 'user')
         );
-        allow update: if false;
+        allow update: if isSignedIn() && isValidId(threadId) && isValidId(replyId) && isValidThreadReply(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().authorName == existing().authorName &&
+          incoming().authorRole == existing().authorRole &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().editedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt']) &&
+          (existing().authorUid == request.auth.uid || isAdmin());
         allow delete: if isValidId(threadId) && isValidId(replyId) && isSignedIn() && (
           existing().authorUid == request.auth.uid ||
           isAdmin() ||

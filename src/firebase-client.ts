@@ -194,6 +194,28 @@ export interface CustomBadgeDef {
   createdAt?: number;
 }
 
+export interface SystemBadgeDef {
+  autoKey: string;
+  label: string;
+  icon: string;
+  color: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  ruleDesc: string;
+}
+
+export interface SystemBadgeOverride {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  imageUrl?: string;
+  updatedBy: string;
+  updatedAt?: number;
+}
+
 export interface AppUser {
   id: string;
   uid: string;
@@ -204,10 +226,15 @@ export interface AppUser {
   nameColor?: NameColorKey;
   nameGradientFrom?: string;
   nameGradientTo?: string;
+  badgeGradientFrom?: string;
+  badgeGradientTo?: string;
   role: 'user' | 'admin';
   pointsMonth: number;
   pointsAll: number;
   wordsAdded: number;
+  quizCount?: number;
+  bestQuizScore?: number;
+  lastQuizId?: string;
   joinedAt: number;
   badges: BadgeObj[];
   suppressedAutoBadges: string[];
@@ -216,6 +243,8 @@ export interface AppUser {
   account?: string;
   phone?: string;
 }
+
+export type WordModerationStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CustomWord {
   id: string;
@@ -226,6 +255,10 @@ export interface CustomWord {
   viDuJrai: string;
   amThanhViet?: string;
   amThanhJrai: string;
+  status?: WordModerationStatus;
+  rejectReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: number;
   isUserAdded?: boolean;
   contributedBy: string;
   contributedByUserId: string;
@@ -240,6 +273,7 @@ export interface ThreadReply {
   authorRole: 'user' | 'admin';
   text: string;
   createdAt: number;
+  editedAt?: number;
 }
 
 export interface ThreadPost {
@@ -284,17 +318,18 @@ export function timestampToMillis(val: unknown): number {
 }
 
 // ============================================================================
-// CUSTOM HAND-DRAWN SVG BADGE CATALOG & 7-TIER PROGRESSION
-// Bậc 1: Xám (Mặc định) -> Xanh lá -> Xanh dương -> Tím -> Đỏ -> Vàng -> Chuyển màu 2 màu
+// CUSTOM HAND-DRAWN SVG BADGE CATALOG & 8-TIER PROGRESSION
+// Bậc 1: Xám -> Bậc 2: Bạc -> Xanh lá -> Xanh dương -> Tím -> Đỏ -> Vàng -> Chuyển màu 2 màu
 // ============================================================================
 export const BADGE_COLOR_TIERS: Array<{ key: string; label: string; rank: number }> = [
   { key: 'gray', label: 'Bậc 1: Xám (Mặc định · Dễ lấy)', rank: 1 },
-  { key: 'green', label: 'Bậc 2: Xanh lá', rank: 2 },
-  { key: 'blue', label: 'Bậc 3: Xanh dương', rank: 3 },
-  { key: 'purple', label: 'Bậc 4: Tím', rank: 4 },
-  { key: 'rose', label: 'Bậc 5: Đỏ', rank: 5 },
-  { key: 'gold', label: 'Bậc 6: Vàng kim', rank: 6 },
-  { key: 'gradient', label: 'Bậc 7: Chuyển màu (2 màu tự chọn)', rank: 7 }
+  { key: 'silver', label: 'Bậc 2: Bạc (Đóng góp khởi đầu)', rank: 2 },
+  { key: 'green', label: 'Bậc 3: Xanh lá', rank: 3 },
+  { key: 'blue', label: 'Bậc 4: Xanh dương', rank: 4 },
+  { key: 'purple', label: 'Bậc 5: Tím', rank: 5 },
+  { key: 'rose', label: 'Bậc 6: Đỏ', rank: 6 },
+  { key: 'gold', label: 'Bậc 7: Vàng kim', rank: 7 },
+  { key: 'gradient', label: 'Bậc 8: Chuyển màu (2 màu tự chọn)', rank: 8 }
 ];
 
 export const BADGE_COLOR_THEMES: Record<
@@ -302,6 +337,7 @@ export const BADGE_COLOR_THEMES: Record<
   { bg: string; stroke: string; fill: string; accent: string; text: string }
 > = {
   gray: { bg: '#f1f5f9', stroke: '#64748b', fill: '#94a3b8', accent: '#e2e8f0', text: '#334155' },
+  silver: { bg: '#f8fafc', stroke: '#475569', fill: '#cbd5e1', accent: '#94a3b8', text: '#1e293b' },
   green: { bg: '#dcfce7', stroke: '#15803d', fill: '#22c55e', accent: '#86efac', text: '#14532d' },
   blue: { bg: '#dbeafe', stroke: '#1d4ed8', fill: '#3b82f6', accent: '#93c5fd', text: '#1e3a8a' },
   purple: { bg: '#f3e8ff', stroke: '#7e22ce', fill: '#a855f7', accent: '#d8b4fe', text: '#581c87' },
@@ -460,6 +496,7 @@ export function applyStyledNameToElement(
 }
 
 export const CUSTOM_BADGE_CATALOG = [
+  { key: 'newcomer', name: 'Cư dân mới (NEW)' },
   { key: 'crown', name: 'Vương miện' },
   { key: 'trophy', name: 'Cúp quán quân' },
   { key: 'star', name: 'Ngôi sao đóng góp' },
@@ -471,9 +508,44 @@ export const CUSTOM_BADGE_CATALOG = [
   { key: 'flame', name: 'Ngọn lửa nhiệt huyết' },
   { key: 'diamond', name: 'Kim cương danh dự' },
   { key: 'medal', name: 'Huy chương danh dự' },
-  { key: 'book', name: 'Sách từ điển vàng' },
+  { key: 'book', name: 'Sách từ điển' },
   { key: 'compass', name: 'La bàn khám phá' },
   { key: 'spark', name: 'Tia sáng ngôn ngữ' }
+];
+
+export const NEWCOMER_TTL_MS = 30 * 86400000;
+export const PROFILE_STYLE_REQUIRED_BADGES = 3;
+export const MILESTONE_CUSTOM_BADGE_WORDS = 100;
+
+export const SYSTEM_DEFAULT_BADGES: SystemBadgeDef[] = [
+  { autoKey: 'auto_newcomer', label: 'Cư dân mới đến', icon: 'newcomer', color: 'gray', ruleDesc: 'Tự cấp khi tạo tài khoản · Tự ẩn sau 30 ngày' },
+  { autoKey: 'auto_contrib_1', label: 'Người đóng góp (1+ từ)', icon: 'book', color: 'silver', ruleDesc: 'Hạng Bạc · Khi có 1 từ được Admin duyệt' },
+  { autoKey: 'auto_contrib_5', label: 'Người đóng góp II (5+ từ)', icon: 'book', color: 'green', ruleDesc: 'Thăng hạng Xanh lá · Đạt 5 từ được duyệt' },
+  { autoKey: 'auto_contrib_10', label: 'Người đóng góp III (10+ từ)', icon: 'book', color: 'blue', ruleDesc: 'Thăng hạng Xanh dương · Đạt 10 từ được duyệt' },
+  { autoKey: 'auto_contrib_20', label: 'Dịch giả Jrai (20+ từ)', icon: 'book', color: 'purple', ruleDesc: 'Thăng hạng Tím · Đạt 20 từ được duyệt' },
+  { autoKey: 'auto_contrib_35', label: 'Học giả Tây Nguyên (35+ từ)', icon: 'book', color: 'rose', ruleDesc: 'Thăng hạng Đỏ · Đạt 35 từ được duyệt' },
+  {
+    autoKey: 'auto_contrib_100',
+    label: 'Đại sứ Ngôn ngữ (100+ từ)',
+    icon: 'book',
+    color: 'gradient',
+    gradientFrom: '#f472b6',
+    gradientTo: '#60a5fa',
+    ruleDesc: 'Đạt 100+ từ · Mở khóa tùy biến 2 màu huy hiệu'
+  },
+  { autoKey: 'auto_post_1', label: 'Đăng bài đầu tiên', icon: 'quill', color: 'gray', ruleDesc: 'Đăng bài thảo luận đầu tiên' },
+  { autoKey: 'auto_post_5', label: 'Cây bút cộng đồng (5+ bài)', icon: 'quill', color: 'green', ruleDesc: 'Đăng 5 bài thảo luận' },
+  { autoKey: 'auto_post_15', label: 'Ngòi bút năng nổ (15+ bài)', icon: 'quill', color: 'blue', ruleDesc: 'Đăng 15 bài thảo luận' },
+  { autoKey: 'auto_post_30', label: 'Người truyền lửa (30+ bài)', icon: 'flame', color: 'purple', ruleDesc: 'Đăng 30 bài thảo luận' },
+  { autoKey: 'auto_quiz_1', label: 'Tân binh luyện từ', icon: 'compass', color: 'gray', ruleDesc: 'Hoàn thành 1 lượt luyện tập 10 từ' },
+  { autoKey: 'auto_quiz_5', label: 'Chăm chỉ luyện từ (5+ lượt)', icon: 'compass', color: 'green', ruleDesc: 'Hoàn thành 5 lượt luyện tập 10 từ' },
+  { autoKey: 'auto_quiz_15', label: 'Bậc thầy trí nhớ (15+ lượt)', icon: 'diamond', color: 'blue', ruleDesc: 'Hoàn thành 15 lượt luyện tập 10 từ' },
+  { autoKey: 'auto_quiz_perfect', label: 'Thủ khoa 10/10', icon: 'medal', color: 'gold', ruleDesc: 'Đạt điểm tuyệt đối 10/10 bài kiểm tra' },
+  { autoKey: 'auto_fav_10', label: 'Người sưu tầm (10+ từ lưu)', icon: 'spark', color: 'green', ruleDesc: 'Lưu ít nhất 10 từ yêu thích' },
+  { autoKey: 'auto_year1', label: '1 năm đồng hành', icon: 'year1', color: 'green', ruleDesc: 'Tài khoản gắn bó 1 năm' },
+  { autoKey: 'auto_year2', label: '2 năm đồng hành', icon: 'year2', color: 'purple', ruleDesc: 'Tài khoản gắn bó 2 năm' },
+  { autoKey: 'auto_admin', label: 'Quản trị viên (Admin)', icon: 'crown', color: 'gold', ruleDesc: 'Quản trị viên hệ thống' },
+  { autoKey: 'auto_top1', label: 'Top 1 Bảng Vàng', icon: 'trophy', color: 'gold', ruleDesc: 'Đứng hạng 1 Bảng Vàng' }
 ];
 
 export const PRESET_BADGE_TEMPLATES: Array<{
@@ -483,18 +555,18 @@ export const PRESET_BADGE_TEMPLATES: Array<{
   gradientFrom?: string;
   gradientTo?: string;
 }> = [
-  { label: 'Thành viên mới', icon: 'spark', color: 'gray' },
+  { label: 'Cư dân mới đến', icon: 'newcomer', color: 'gray' },
   { label: 'Đăng bài đầu tiên', icon: 'quill', color: 'gray' },
-  { label: 'Từ đầu tiên', icon: 'book', color: 'gray' },
+  { label: 'Người đóng góp (1+ từ)', icon: 'book', color: 'silver' },
   { label: '1 năm đồng hành', icon: 'year1', color: 'green' },
-  { label: 'Người đóng góp', icon: 'star', color: 'green' },
-  { label: 'Dịch giả tích cực', icon: 'quill', color: 'blue' },
-  { label: 'Thành viên tiên phong', icon: 'compass', color: 'blue' },
+  { label: 'Người đóng góp II (5+ từ)', icon: 'book', color: 'green' },
+  { label: 'Người đóng góp III (10+ từ)', icon: 'book', color: 'blue' },
+  { label: 'Dịch giả Jrai (20+ từ)', icon: 'book', color: 'purple' },
   { label: '2 năm đồng hành', icon: 'year2', color: 'purple' },
   { label: 'Kiểm duyệt viên', icon: 'shield', color: 'purple' },
-  { label: 'Ngọn lửa Tây Nguyên', icon: 'flame', color: 'rose' },
+  { label: 'Học giả Tây Nguyên (35+ từ)', icon: 'book', color: 'rose' },
   { label: 'Top 1 Bảng Vàng', icon: 'trophy', color: 'gold' },
-  { label: 'Huyền thoại Nitro', icon: 'diamond', color: 'gradient', gradientFrom: '#f472b6', gradientTo: '#60a5fa' }
+  { label: 'Đại sứ Ngôn ngữ (100+ từ)', icon: 'book', color: 'gradient', gradientFrom: '#f472b6', gradientTo: '#60a5fa' }
 ];
 
 let badgeSvgUidCounter = 0;
@@ -640,6 +712,15 @@ export function getBadgeEmblemSvg(
         <circle cx="16" cy="16" r="2" fill="#ffffff"/>
       `;
       break;
+    case 'newcomer':
+      artwork = `
+        <circle cx="16" cy="16" r="14.5" fill="${t.bg}" stroke="${t.stroke}" stroke-width="1.5"/>
+        <circle cx="10.8" cy="12.2" r="3" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.15"/>
+        <path d="M5.4 22.6C5.6 18.8 7.8 16.9 10.8 16.9C13.8 16.9 16 18.8 16.2 22.6Z" fill="${t.fill}" stroke="${t.stroke}" stroke-width="1.15" stroke-linejoin="round"/>
+        <rect x="14.2" y="11" width="14.4" height="8.4" rx="2.5" fill="${t.stroke}" stroke="#ffffff" stroke-width="0.9"/>
+        <text x="21.4" y="17" text-anchor="middle" font-size="5.2" font-weight="800" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" letter-spacing="0.2">NEW</text>
+      `;
+      break;
     case 'star':
     default:
       artwork = `
@@ -717,10 +798,49 @@ export function normalizeBadge(rawBadge: unknown): BadgeObj | null {
   return { icon: inferred.icon, label, color: inferred.color };
 }
 
+export function hasUnlockedProfileEffects(
+  user: Pick<AppUser, 'role'> | null | undefined,
+  badgeCount: number
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return badgeCount >= PROFILE_STYLE_REQUIRED_BADGES;
+}
+
+export function canCustomizeMilestoneBadge(
+  user: Pick<AppUser, 'role' | 'wordsAdded'> | null | undefined
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  return (Number(user.wordsAdded) || 0) >= MILESTONE_CUSTOM_BADGE_WORDS;
+}
+
+export function resolveSystemBadge(
+  autoKey: string,
+  systemOverrides?: Record<string, SystemBadgeOverride>
+): BadgeObj {
+  const def = SYSTEM_DEFAULT_BADGES.find(d => d.autoKey === autoKey);
+  const ov = systemOverrides?.[autoKey];
+  const color = sanitizeBadgeColor(ov?.color || def?.color, 'gray');
+  const gFrom = color === 'gradient' ? sanitizeHexColor(ov?.gradientFrom || def?.gradientFrom, DEFAULT_GRADIENT_FROM) : undefined;
+  const gTo = color === 'gradient' ? sanitizeHexColor(ov?.gradientTo || def?.gradientTo, DEFAULT_GRADIENT_TO) : undefined;
+  const safeImg = sanitizeDataImageUrl(ov?.imageUrl, 120000);
+  return {
+    icon: ov?.icon || def?.icon || 'star',
+    label: (ov?.label || def?.label || 'Danh hiệu').slice(0, 40),
+    color,
+    ...(gFrom && gTo ? { gradientFrom: gFrom, gradientTo: gTo } : {}),
+    ...(safeImg ? { imageUrl: safeImg } : {}),
+    isAuto: true,
+    autoKey
+  };
+}
+
 export function getUserBadges(
   user: AppUser | null | undefined,
   isTop1 = false,
-  stats?: { postsCount?: number }
+  stats?: { postsCount?: number; favoritesCount?: number },
+  systemOverrides?: Record<string, SystemBadgeOverride>
 ): BadgeObj[] {
   if (!user) return [];
   const badges: BadgeObj[] = [];
@@ -734,47 +854,89 @@ export function getUserBadges(
     }
   }
 
-  // Bậc 6 (Vàng): Admin & Top 1
-  if (user.role === 'admin' && !suppressed.includes('auto_admin')) {
-    pushUnique({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold', isAuto: true, autoKey: 'auto_admin' });
-  }
-  if (isTop1 && !suppressed.includes('auto_top1')) {
-    pushUnique({ icon: 'trophy', label: 'Top 1 Bảng Vàng', color: 'gold', isAuto: true, autoKey: 'auto_top1' });
+  function pushSystem(autoKey: string, extra?: Partial<BadgeObj>) {
+    if (suppressed.includes(autoKey)) return;
+    const resolved = resolveSystemBadge(autoKey, systemOverrides);
+    pushUnique(extra ? { ...resolved, ...extra } : resolved);
   }
 
-  // Thành tích từ vựng: Bậc 1 Xám -> Bậc 2 Xanh lá -> Bậc 3 Xanh dương -> Bậc 5 Đỏ
+  // Bậc 7 (Vàng): Admin & Top 1
+  if (user.role === 'admin') {
+    pushSystem('auto_admin');
+  }
+  if (isTop1) {
+    pushSystem('auto_top1');
+  }
+
+  // Tiến trình đóng góp từ vựng (huy hiệu quyển sách thăng cấp dần):
+  // 1 từ (Bạc) -> 5 từ (Xanh lá) -> 10 từ (Xanh dương) -> 20 từ (Tím) -> 35 từ (Đỏ) -> 100+ từ (Tùy biến 2 màu)
   const wordsCount = Number(user.wordsAdded) || 0;
-  if (wordsCount >= 30 && !suppressed.includes('auto_scholar')) {
-    pushUnique({ icon: 'flame', label: 'Học giả Jrai (30+ từ)', color: 'rose', isAuto: true, autoKey: 'auto_scholar' });
-  } else if (wordsCount >= 15 && !suppressed.includes('auto_contrib15')) {
-    pushUnique({ icon: 'leaf', label: 'Dịch giả tích cực (15+ từ)', color: 'blue', isAuto: true, autoKey: 'auto_contrib15' });
-  } else if (wordsCount >= 5 && !suppressed.includes('auto_contrib')) {
-    pushUnique({ icon: 'star', label: 'Người đóng góp (5+ từ)', color: 'green', isAuto: true, autoKey: 'auto_contrib' });
-  } else if (wordsCount >= 1 && !suppressed.includes('auto_first_word')) {
-    pushUnique({ icon: 'book', label: 'Từ đầu tiên', color: 'gray', isAuto: true, autoKey: 'auto_first_word' });
+  if (wordsCount >= 100) {
+    const uFrom = user.badgeGradientFrom ? sanitizeHexColor(user.badgeGradientFrom, DEFAULT_GRADIENT_FROM) : undefined;
+    const uTo = user.badgeGradientTo ? sanitizeHexColor(user.badgeGradientTo, DEFAULT_GRADIENT_TO) : undefined;
+    pushSystem('auto_contrib_100', {
+      color: 'gradient',
+      gradientFrom: uFrom || DEFAULT_GRADIENT_FROM,
+      gradientTo: uTo || DEFAULT_GRADIENT_TO
+    });
+  } else if (wordsCount >= 35) {
+    pushSystem('auto_contrib_35');
+  } else if (wordsCount >= 20) {
+    pushSystem('auto_contrib_20');
+  } else if (wordsCount >= 10) {
+    pushSystem('auto_contrib_10');
+  } else if (wordsCount >= 5) {
+    pushSystem('auto_contrib_5');
+  } else if (wordsCount >= 1) {
+    pushSystem('auto_contrib_1');
   }
 
-  // Thành tích bài viết cộng đồng: Bậc 1 Xám -> Bậc 3 Xanh dương
+  // Tiến trình bài viết cộng đồng: 1 (Xám) -> 5 (Xanh lá) -> 15 (Xanh dương) -> 30 (Tím)
   const postsCount = Number(stats?.postsCount) || 0;
-  if (postsCount >= 5 && !suppressed.includes('auto_active_author')) {
-    pushUnique({ icon: 'quill', label: 'Cây bút cộng đồng (5+ bài)', color: 'blue', isAuto: true, autoKey: 'auto_active_author' });
-  } else if (postsCount >= 1 && !suppressed.includes('auto_first_post')) {
-    pushUnique({ icon: 'quill', label: 'Đăng bài đầu tiên', color: 'gray', isAuto: true, autoKey: 'auto_first_post' });
+  if (postsCount >= 30) {
+    pushSystem('auto_post_30');
+  } else if (postsCount >= 15) {
+    pushSystem('auto_post_15');
+  } else if (postsCount >= 5) {
+    pushSystem('auto_post_5');
+  } else if (postsCount >= 1) {
+    pushSystem('auto_post_1');
   }
 
-  // Thành tích thâm niên: Bậc 2 Xanh lá (1 năm) -> Bậc 4 Tím (2 năm)
+  // Tiến trình luyện tập 10 từ: 1 (Xám) -> 5 (Xanh lá) -> 15 (Xanh dương) + Thủ khoa 10/10 (Vàng)
+  const quizCount = Number(user.quizCount) || 0;
+  const bestScore = Number(user.bestQuizScore) || 0;
+  if (bestScore >= 10) {
+    pushSystem('auto_quiz_perfect');
+  }
+  if (quizCount >= 15) {
+    pushSystem('auto_quiz_15');
+  } else if (quizCount >= 5) {
+    pushSystem('auto_quiz_5');
+  } else if (quizCount >= 1) {
+    pushSystem('auto_quiz_1');
+  }
+
+  // Sưu tầm từ yêu thích
+  const favCount = Number(stats?.favoritesCount) || 0;
+  if (favCount >= 10) {
+    pushSystem('auto_fav_10');
+  }
+
+  // Thâm niên: 1 năm (Xanh lá) -> 2 năm (Tím)
   if (user.joinedAt) {
     const years = (Date.now() - Number(user.joinedAt)) / (365 * 86400000);
-    if (years >= 2 && !suppressed.includes('auto_year2')) {
-      pushUnique({ icon: 'year2', label: '2 năm đồng hành', color: 'purple', isAuto: true, autoKey: 'auto_year2' });
-    } else if (years >= 1 && !suppressed.includes('auto_year1')) {
-      pushUnique({ icon: 'year1', label: '1 năm đồng hành', color: 'green', isAuto: true, autoKey: 'auto_year1' });
+    if (years >= 2) {
+      pushSystem('auto_year2');
+    } else if (years >= 1) {
+      pushSystem('auto_year1');
     }
   }
 
-  // Bậc 1 (Xám - Mặc định): Huy hiệu khởi đầu khi tạo tài khoản
-  if (!suppressed.includes('auto_newbie')) {
-    pushUnique({ icon: 'spark', label: 'Thành viên mới', color: 'gray', isAuto: true, autoKey: 'auto_newbie' });
+  // Cư dân mới đến: Có sẵn khi tạo tài khoản và tự biến mất sau 30 ngày
+  const accountAgeMs = user.joinedAt ? Date.now() - Number(user.joinedAt) : 0;
+  if (accountAgeMs >= 0 && accountAgeMs <= NEWCOMER_TTL_MS && !suppressed.includes('auto_newbie')) {
+    pushSystem('auto_newcomer');
   }
 
   if (Array.isArray(user.badges)) {
@@ -1379,6 +1541,53 @@ export async function updateMyPrivateContactInCloud(
   }
 }
 
+export function validateWordContribution(input: {
+  tiengViet: string;
+  tiengJrai: string;
+  viDuViet?: string;
+  viDuJrai?: string;
+  amThanhJrai?: string;
+}): { valid: boolean; error?: string } {
+  const vi = String(input.tiengViet || '').trim();
+  const jrai = String(input.tiengJrai || '').trim();
+  const exVi = String(input.viDuViet || '').trim();
+  const exJrai = String(input.viDuJrai || '').trim();
+  const audio = String(input.amThanhJrai || '').trim();
+
+  if (vi.length < 2 || jrai.length < 2) {
+    return { valid: false, error: 'Từ Tiếng Việt và Tiếng Jrai phải dài ít nhất 2 ký tự.' };
+  }
+
+  const hasLetter = /\p{L}/u;
+  if (!hasLetter.test(vi) || !hasLetter.test(jrai)) {
+    return { valid: false, error: 'Từ đóng góp phải chứa chữ cái hợp lệ, không nhập toàn số hoặc ký hiệu.' };
+  }
+
+  const spamLinkRegex =
+    /(https?:\/\/|www\.|t\.me\/|discord\.gg|bit\.ly|tinyurl|zalo\.me|\.(com|net|org|vn|xyz|io|app|info|me|ly)(\/|\?|$)|@[a-z0-9_]{3,})/i;
+  for (const field of [vi, jrai, exVi, exJrai]) {
+    if (field && spamLinkRegex.test(field)) {
+      return { valid: false, error: 'Từ chối tự động: Nội dung chứa đường dẫn (link/URL) hoặc quảng cáo spam.' };
+    }
+  }
+
+  const repeatCharSpam = /(.)\1{4,}/i;
+  const keyboardMash = /(qwerty|asdfgh|zxcvbn|123456|abcdef|hjkl)/i;
+  for (const field of [vi, jrai]) {
+    if (repeatCharSpam.test(field) || keyboardMash.test(field)) {
+      return { valid: false, error: 'Từ chối tự động: Phát hiện ký tự lặp hoặc spam bàn phím.' };
+    }
+  }
+
+  if (audio) {
+    if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/.+/i.test(audio)) {
+      return { valid: false, error: 'Đường dẫn âm thanh phải là link HTTPS hợp lệ (hoặc để trống).' };
+    }
+  }
+
+  return { valid: true };
+}
+
 export async function updateOwnProfileInCloud(
   uid: string,
   updates: {
@@ -1388,7 +1597,10 @@ export async function updateOwnProfileInCloud(
     nameColor?: NameColorKey;
     nameGradientFrom?: string;
     nameGradientTo?: string;
-  }
+    badgeGradientFrom?: string;
+    badgeGradientTo?: string;
+  },
+  options?: { unlockedEffects?: boolean; unlockedMilestoneBadge?: boolean }
 ): Promise<void> {
   const path = `users/${uid}`;
   const nameCheck = validateDisplayName(updates.name);
@@ -1396,8 +1608,22 @@ export async function updateOwnProfileInCloud(
     throw new Error(nameCheck.error || 'Tên hiển thị không hợp lệ.');
   }
   const safeAvatar = typeof updates.avatarUrl === 'string' ? sanitizeDataImageUrl(updates.avatarUrl, 200000) : '';
-  const safeFont = sanitizeNameFont(updates.nameFont);
-  const safeColor = sanitizeNameColor(updates.nameColor);
+  const requestedFont = sanitizeNameFont(updates.nameFont);
+  const requestedColor = sanitizeNameColor(updates.nameColor);
+  const unlockedEffects = options?.unlockedEffects ?? false;
+
+  const isGradientColor =
+    requestedColor === 'gradient-sunset' ||
+    requestedColor === 'gradient-ocean' ||
+    requestedColor === 'custom-gradient';
+
+  if (!unlockedEffects && (requestedFont !== 'default' || isGradientColor)) {
+    throw new Error(`Bạn cần đạt ít nhất ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu để đổi kiểu chữ hoặc tên chuyển màu.`);
+  }
+
+  const safeFont: NameFontKey = unlockedEffects ? requestedFont : 'default';
+  const safeColor: NameColorKey = unlockedEffects || !isGradientColor ? requestedColor : 'default';
+
   const payload: Record<string, unknown> = {
     name: nameCheck.name,
     avatarUrl: safeAvatar,
@@ -1408,6 +1634,10 @@ export async function updateOwnProfileInCloud(
   if (safeColor === 'custom-gradient') {
     payload.nameGradientFrom = sanitizeHexColor(updates.nameGradientFrom, DEFAULT_GRADIENT_FROM);
     payload.nameGradientTo = sanitizeHexColor(updates.nameGradientTo, DEFAULT_GRADIENT_TO);
+  }
+  if (options?.unlockedMilestoneBadge && updates.badgeGradientFrom && updates.badgeGradientTo) {
+    payload.badgeGradientFrom = sanitizeHexColor(updates.badgeGradientFrom, DEFAULT_GRADIENT_FROM);
+    payload.badgeGradientTo = sanitizeHexColor(updates.badgeGradientTo, DEFAULT_GRADIENT_TO);
   }
 
   try {
@@ -1469,10 +1699,15 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
         nameColor: sanitizeNameColor(d.nameColor),
         nameGradientFrom: sanitizeHexColor(d.nameGradientFrom, DEFAULT_GRADIENT_FROM),
         nameGradientTo: sanitizeHexColor(d.nameGradientTo, DEFAULT_GRADIENT_TO),
+        badgeGradientFrom: typeof d.badgeGradientFrom === 'string' && d.badgeGradientFrom ? sanitizeHexColor(d.badgeGradientFrom, DEFAULT_GRADIENT_FROM) : undefined,
+        badgeGradientTo: typeof d.badgeGradientTo === 'string' && d.badgeGradientTo ? sanitizeHexColor(d.badgeGradientTo, DEFAULT_GRADIENT_TO) : undefined,
         role: isRootAdmin ? 'admin' : d.role === 'admin' ? 'admin' : 'user',
         pointsMonth: Number(d.pointsMonth) || 0,
         pointsAll: Number(d.pointsAll) || 0,
         wordsAdded: Number(d.wordsAdded) || 0,
+        quizCount: Number(d.quizCount) || 0,
+        bestQuizScore: Number(d.bestQuizScore) || 0,
+        lastQuizId: typeof d.lastQuizId === 'string' ? d.lastQuizId : undefined,
         joinedAt: Number(d.joinedAt) || Date.now(),
         badges: Array.isArray(d.badges) ? d.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x)) : [],
         suppressedAutoBadges: Array.isArray(d.suppressedAutoBadges) ? d.suppressedAutoBadges.map(String) : []
@@ -1533,6 +1768,8 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
       pointsMonth: 0,
       pointsAll: 0,
       wordsAdded: 0,
+      quizCount: 0,
+      bestQuizScore: 0,
       joinedAt,
       badges: [],
       suppressedAutoBadges: []
@@ -1555,10 +1792,15 @@ function mapUserDoc(d: QueryDocumentSnapshot): AppUser | null {
       nameColor: sanitizeNameColor(data.nameColor),
       nameGradientFrom: sanitizeHexColor(data.nameGradientFrom, DEFAULT_GRADIENT_FROM),
       nameGradientTo: sanitizeHexColor(data.nameGradientTo, DEFAULT_GRADIENT_TO),
+      badgeGradientFrom: typeof data.badgeGradientFrom === 'string' && data.badgeGradientFrom ? sanitizeHexColor(data.badgeGradientFrom, DEFAULT_GRADIENT_FROM) : undefined,
+      badgeGradientTo: typeof data.badgeGradientTo === 'string' && data.badgeGradientTo ? sanitizeHexColor(data.badgeGradientTo, DEFAULT_GRADIENT_TO) : undefined,
       role: data.role === 'admin' ? 'admin' : 'user',
       pointsMonth: Number(data.pointsMonth) || 0,
       pointsAll: Number(data.pointsAll) || 0,
       wordsAdded: Number(data.wordsAdded) || 0,
+      quizCount: Number(data.quizCount) || 0,
+      bestQuizScore: Number(data.bestQuizScore) || 0,
+      lastQuizId: typeof data.lastQuizId === 'string' ? data.lastQuizId : undefined,
       joinedAt: Number(data.joinedAt) || Date.now(),
       badges: Array.isArray(data.badges)
         ? data.badges.map(normalizeBadge).filter((x): x is BadgeObj => Boolean(x))
@@ -1743,6 +1985,79 @@ export async function deleteCustomBadgeInCloud(badgeId: string): Promise<void> {
   }
 }
 
+export function subscribeSystemBadges(
+  onUpdate: (overrides: Record<string, SystemBadgeOverride>) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'system_badge_overrides';
+  return onSnapshot(
+    collection(db, path),
+    snap => {
+      const map: Record<string, SystemBadgeOverride> = {};
+      snap.docs.forEach(d => {
+        const data = d.data();
+        const color = sanitizeBadgeColor(data.color, 'gray');
+        map[d.id] = {
+          id: d.id,
+          label: String(data.label || 'Danh hiệu').slice(0, 40),
+          icon: String(data.icon || 'star').slice(0, 40),
+          color,
+          ...(color === 'gradient'
+            ? {
+                gradientFrom: sanitizeHexColor(data.gradientFrom, DEFAULT_GRADIENT_FROM),
+                gradientTo: sanitizeHexColor(data.gradientTo, DEFAULT_GRADIENT_TO)
+              }
+            : {}),
+          imageUrl: sanitizeDataImageUrl(data.imageUrl, 120000),
+          updatedBy: String(data.updatedBy || ''),
+          updatedAt: timestampToMillis(data.updatedAt)
+        };
+      });
+      onUpdate(map);
+    },
+    error => {
+      console.warn('subscribeSystemBadges error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveSystemBadgeOverrideInCloud(
+  badgeKey: string,
+  adminUid: string,
+  input: { label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string }
+): Promise<void> {
+  const cleanKey = sanitizeId(badgeKey, 'sys');
+  const path = `system_badge_overrides/${cleanKey}`;
+  const safeImg = sanitizeDataImageUrl(input.imageUrl, 120000);
+  const safeColor = sanitizeBadgeColor(input.color, 'gray');
+  try {
+    await setDoc(doc(db, 'system_badge_overrides', cleanKey), {
+      id: cleanKey,
+      label: input.label.trim().slice(0, 40) || 'Danh hiệu',
+      icon: (input.icon || 'star').slice(0, 40),
+      color: safeColor,
+      gradientFrom: safeColor === 'gradient' ? sanitizeHexColor(input.gradientFrom, DEFAULT_GRADIENT_FROM) : '',
+      gradientTo: safeColor === 'gradient' ? sanitizeHexColor(input.gradientTo, DEFAULT_GRADIENT_TO) : '',
+      imageUrl: safeImg,
+      updatedBy: sanitizeId(adminUid, 'adm'),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function resetSystemBadgeOverrideInCloud(badgeKey: string): Promise<void> {
+  const cleanKey = sanitizeId(badgeKey, 'sys');
+  const path = `system_badge_overrides/${cleanKey}`;
+  try {
+    await deleteDoc(doc(db, 'system_badge_overrides', cleanKey));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export function subscribeFollows(
   onUpdate: (edges: { followerUid: string; targetUid: string }[]) => void,
   onError?: (err: unknown) => void
@@ -1774,6 +2089,9 @@ export function subscribeCustomWords(
     snap => {
       const words: CustomWord[] = snap.docs.map(d => {
         const data = d.data();
+        const rawStatus = data.status;
+        const status: WordModerationStatus =
+          rawStatus === 'pending' || rawStatus === 'rejected' ? rawStatus : 'approved';
         return {
           id: d.id,
           tiengViet: String(data.tiengViet || ''),
@@ -1783,6 +2101,10 @@ export function subscribeCustomWords(
           viDuJrai: String(data.viDuJrai || ''),
           amThanhViet: '',
           amThanhJrai: String(data.amThanhJrai || ''),
+          status,
+          rejectReason: typeof data.rejectReason === 'string' ? data.rejectReason : '',
+          reviewedBy: typeof data.reviewedBy === 'string' ? data.reviewedBy : undefined,
+          reviewedAt: data.reviewedAt ? timestampToMillis(data.reviewedAt) : undefined,
           isUserAdded: true,
           contributedBy: String(data.contributedBy || 'Thành viên'),
           contributedByUserId: String(data.contributedByUserId || ''),
@@ -1825,7 +2147,8 @@ export function subscribeThreads(
                 authorName: String(rd.authorName || 'Thành viên'),
                 authorRole: rd.authorRole === 'admin' ? 'admin' : 'user',
                 text: String(rd.text || ''),
-                createdAt: timestampToMillis(rd.createdAt)
+                createdAt: timestampToMillis(rd.createdAt),
+                ...(rd.editedAt ? { editedAt: timestampToMillis(rd.editedAt) } : {})
               };
             });
             return {
@@ -1871,35 +2194,102 @@ export async function contributeWordToCloud(
     viDuJrai: string;
     amThanhJrai: string;
   }
-): Promise<string> {
+): Promise<{ wordId: string; status: WordModerationStatus }> {
+  const spamCheck = validateWordContribution(wordInput);
+  if (!spamCheck.valid) {
+    throw new Error(spamCheck.error || 'Từ đóng góp không hợp lệ.');
+  }
+
   const wordId = `w_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const wordPath = `custom_words/${wordId}`;
+  const isAdmin = user.role === 'admin';
+  const status: WordModerationStatus = isAdmin ? 'approved' : 'pending';
+
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'custom_words', wordId), {
       id: wordId,
-      tiengViet: wordInput.tiengViet.slice(0, 160),
-      tiengJrai: wordInput.tiengJrai.slice(0, 160),
+      tiengViet: wordInput.tiengViet.trim().slice(0, 160),
+      tiengJrai: wordInput.tiengJrai.trim().slice(0, 160),
       loaiTu: (wordInput.loaiTu || 'Từ vựng').slice(0, 60),
-      viDuViet: (wordInput.viDuViet || '').slice(0, 400),
-      viDuJrai: (wordInput.viDuJrai || '').slice(0, 400),
-      amThanhJrai: (wordInput.amThanhJrai || '').slice(0, 300),
+      viDuViet: (wordInput.viDuViet || '').trim().slice(0, 400),
+      viDuJrai: (wordInput.viDuJrai || '').trim().slice(0, 400),
+      amThanhJrai: (wordInput.amThanhJrai || '').trim().slice(0, 300),
+      status,
+      ...(isAdmin
+        ? {
+            reviewedBy: sanitizeId(user.uid, 'adm'),
+            reviewedAt: serverTimestamp()
+          }
+        : {}),
       contributedBy: user.name.slice(0, 80),
       contributedByUserId: user.uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
-    batch.update(doc(db, 'users', user.uid), {
-      pointsMonth: increment(1),
-      pointsAll: increment(1),
-      wordsAdded: increment(1),
-      lastWordId: wordId,
-      updatedAt: serverTimestamp()
-    });
+    if (isAdmin) {
+      batch.update(doc(db, 'users', user.uid), {
+        pointsMonth: increment(1),
+        pointsAll: increment(1),
+        wordsAdded: increment(1),
+        lastWordId: wordId,
+        updatedAt: serverTimestamp()
+      });
+    }
     await batch.commit();
-    return wordId;
+    return { wordId, status };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, wordPath);
+  }
+}
+
+export async function approveWordInCloud(word: CustomWord, adminUid: string): Promise<void> {
+  const path = `custom_words/${word.id}`;
+  const wasApproved = word.status === 'approved';
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'custom_words', word.id), {
+      status: 'approved',
+      rejectReason: '',
+      reviewedBy: sanitizeId(adminUid, 'adm'),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    if (!wasApproved && word.contributedByUserId) {
+      const contributorRef = doc(db, 'users', word.contributedByUserId);
+      const contributorSnap = await getDoc(contributorRef).catch(() => null);
+      if (contributorSnap && contributorSnap.exists()) {
+        batch.update(contributorRef, {
+          pointsMonth: increment(1),
+          pointsAll: increment(1),
+          wordsAdded: increment(1),
+          lastWordId: sanitizeId(word.id, 'w'),
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function rejectWordInCloud(
+  wordId: string,
+  adminUid: string,
+  reason = 'Không đạt tiêu chuẩn hoặc có dấu hiệu spam'
+): Promise<void> {
+  const path = `custom_words/${wordId}`;
+  try {
+    await updateDoc(doc(db, 'custom_words', wordId), {
+      status: 'rejected',
+      rejectReason: String(reason || 'Từ chối bởi Quản trị viên').trim().slice(0, 200),
+      reviewedBy: sanitizeId(adminUid, 'adm'),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -1986,6 +2376,48 @@ export async function addReplyInCloud(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateReplyInCloud(
+  threadId: string,
+  replyId: string,
+  newText: string
+): Promise<void> {
+  const cleanText = String(newText || '').trim().slice(0, 400);
+  if (!cleanText) {
+    throw new Error('Nội dung bình luận không được để trống.');
+  }
+  const path = `threads/${threadId}/replies/${replyId}`;
+  try {
+    await updateDoc(doc(db, 'threads', threadId, 'replies', replyId), {
+      text: cleanText,
+      editedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateThreadInCloud(
+  threadId: string,
+  content: string,
+  tag?: string
+): Promise<void> {
+  const cleanContent = String(content || '').trim().slice(0, 500);
+  if (!cleanContent) {
+    throw new Error('Nội dung bài viết không được để trống.');
+  }
+  const path = `threads/${threadId}`;
+  const payload: Record<string, unknown> = {
+    content: cleanContent,
+    updatedAt: serverTimestamp()
+  };
+  if (tag) payload.tag = tag.slice(0, 40);
+  try {
+    await updateDoc(doc(db, 'threads', threadId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -2089,7 +2521,7 @@ export async function adminUpdateUserInCloud(
         ...(safeImg ? { imageUrl: safeImg } : {})
       };
     });
-    const cleanSuppressed = updates.suppressedAutoBadges.slice(0, 20).map(String);
+    const cleanSuppressed = updates.suppressedAutoBadges.slice(0, 25).map(String);
 
     const payload: Record<string, unknown> = {
       pointsMonth: Math.max(0, Math.round(updates.pointsMonth)),
@@ -2436,13 +2868,29 @@ export async function recordQuizAttemptInCloud(
   const cleanTotal = Math.max(1, Math.min(10, Math.round(total)));
   const cleanScore = Math.max(0, Math.min(cleanTotal, Math.round(score)));
   try {
-    await setDoc(doc(db, 'users', uid, 'quiz_attempts', attemptId), {
+    const userRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userRef);
+    const existingData = userSnap.exists() ? userSnap.data() : {};
+    const prevQuizCount = typeof existingData.quizCount === 'number' ? existingData.quizCount : 0;
+    const prevBestScore = typeof existingData.bestQuizScore === 'number' ? existingData.bestQuizScore : 0;
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', uid, 'quiz_attempts', attemptId), {
       id: attemptId,
       uid,
       score: cleanScore,
       total: cleanTotal,
       createdAt: serverTimestamp()
     });
+    if (userSnap.exists()) {
+      batch.update(userRef, {
+        quizCount: prevQuizCount + 1,
+        bestQuizScore: Math.max(prevBestScore, cleanScore),
+        lastQuizId: attemptId,
+        updatedAt: serverTimestamp()
+      });
+    }
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

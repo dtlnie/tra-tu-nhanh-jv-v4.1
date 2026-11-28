@@ -39,8 +39,8 @@
   --radius-lg: 14px;
   --radius-pill: 9999px;
 
-  --nav-height: 60px;
-  --header-height: 56px;
+  --nav-height: 54px;
+  --header-height: 50px;
 }
 
 [data-theme="dark"] {
@@ -82,6 +82,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  font-size: 14.4px;
+}
+
 html, body {
   width: 100%;
   min-height: 100%;
@@ -97,12 +101,12 @@ html, body {
 
 body {
   overflow-x: hidden;
-  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 16px) + 24px);
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 14px) + 20px);
 }
 
 .app-container {
   width: 100%;
-  max-width: 580px;
+  max-width: 540px;
   margin: 0 auto;
   min-height: 100vh;
   display: flex;
@@ -221,7 +225,7 @@ body {
 
 .main-content {
   flex: 1;
-  padding: 14px 16px;
+  padding: 12px 14px;
 }
 
 .tab-panel {
@@ -1564,7 +1568,7 @@ body {
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 580px;
+  max-width: 540px;
   height: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background-color: var(--bg-surface);
@@ -4755,5 +4759,160 @@ body {
   line-height: 1.4;
   color: var(--text-muted);
 }
+
+/* REPLY & POST EDITING */
+.reply-header-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.reply-header-actions .btn-del-reply {
+  margin-left: 0;
+}
+
+.btn-edit-reply,
+.btn-edit-post {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.btn-edit-reply:hover,
+.btn-edit-post:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.reply-edited-tag {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.reply-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.reply-edit-input {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-sm);
+  padding: 6px 9px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  outline: none;
+}
+
+.reply-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* WORD CONTRIBUTION MODERATION STATUS */
+.word-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.word-status-pill.is-pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+[data-theme="dark"] .word-status-pill.is-pending {
+  color: #fbbf24;
+}
+
+.word-status-pill.is-approved {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid rgba(5, 150, 105, 0.35);
+}
+
+.word-status-pill.is-rejected {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+
+.word-reject-reason {
+  font-size: 0.72rem;
+  color: var(--danger);
+  margin-top: 3px;
+}
+
+/* PROFILE CUSTOMIZER 3-BADGE LOCK & 100-WORD MILESTONE BADGE */
+.cust-unlock-notice {
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #92400e;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+[data-theme="dark"] .cust-unlock-notice {
+  color: #fcd34d;
+}
+
+.cust-font-chip.is-locked,
+.cust-color-swatch.is-locked {
+  opacity: 0.56;
+  position: relative;
+}
+
+.lock-badge-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cust-milestone-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.cust-milestone-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 
 
