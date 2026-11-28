@@ -959,10 +959,10 @@ import {
         <div class="thread-item-card mini">
           <div class="thread-header-row">
             <div class="thread-author-wrap">
-              <div class="user-avatar-sm" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(parentAuthor, 32)}</div>
+              <div class="user-avatar-sm" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(parentAuthor, 32)}</div>
               <div class="thread-author-meta">
                 <div class="author-name-badge">
-                  <span class="author-name ${getStyledNameClasses(parentAuthor)}" data-user-id="${parentAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
+                  <span class="author-name ${getStyledNameClasses(parentAuthor)}" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
                   ${parentBadges}
                 </div>
                 <span class="thread-time-tag">${formatRelativeTime(thread.createdAt)}</span>
@@ -1013,10 +1013,10 @@ import {
       const isCanDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
 
       item.innerHTML = `
-        <div class="user-avatar-xs" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
+        <div class="user-avatar-xs" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
         <div class="reply-bubble">
           <div class="reply-header-line">
-            <span class="reply-author-name ${getStyledNameClasses(repAuthor)}" data-user-id="${repAuthorId}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
+            <span class="reply-author-name ${getStyledNameClasses(repAuthor)}" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
             ${repBadgesHtml}
             <span class="reply-time">${formatRelativeTime(rep.createdAt)}</span>
             ${isCanDelete ? `<button class="btn-del-reply" title="Xóa trả lời">×</button>` : ''}
@@ -1121,12 +1121,12 @@ import {
       card.id = `thread-card-${thread.id}`;
       card.innerHTML = `
         <div class="thread-card-top">
-          <div class="thread-avatar-circle" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${renderUserAvatarHtml(authorUser, 38)}</div>
+          <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${renderUserAvatarHtml(authorUser, 38)}</div>
           <div class="thread-header-meta">
             <div class="thread-author-line">
-              <span class="thread-user-name ${getStyledNameClasses(authorUser)}" data-user-id="${authorId}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
+              <span class="thread-user-name ${getStyledNameClasses(authorUser)}" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
               ${badgesHtml}
-              <span class="thread-tag-badge">#${thread.tag || 'thảo-luận'}</span>
+              <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
             </div>
             <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
           </div>
@@ -1526,7 +1526,7 @@ import {
 
     // Danh sách bài viết của thành viên này
     if (el.modalProfilePostsList) {
-      const userPosts = state.threads.filter(t => t.authorId === user.id || t.authorName === user.name);
+      const userPosts = state.threads.filter(t => t.authorId === user.id || (!t.authorId && t.authorName === user.name));
       if (el.modalProfilePostsCount) el.modalProfilePostsCount.textContent = userPosts.length;
 
       if (userPosts.length === 0) {
@@ -1863,7 +1863,7 @@ import {
 
     const words = state.customWords.filter(w =>
       w.contributedByUserId === targetUser.id ||
-      w.contributedBy === targetUser.name
+      (!w.contributedByUserId && w.contributedBy === targetUser.name)
     );
 
     if (el.adminUserWordsCount) el.adminUserWordsCount.textContent = String(words.length);
@@ -1878,7 +1878,7 @@ import {
       row.className = 'admin-word-row';
       row.innerHTML = `
         <span class="admin-word-text"><strong>${escapeHTML(w.tiengViet)}</strong> → ${escapeHTML(w.tiengJrai)}</span>
-        <button type="button" class="btn-del-contrib-word" data-word-id="${w.id}" title="Admin xóa từ này của thành viên">
+        <button type="button" class="btn-del-contrib-word" data-word-id="${escapeHTML(w.id)}" title="Admin xóa từ này của thành viên">
           Xóa từ
         </button>
       `;
@@ -2383,14 +2383,17 @@ import {
     }
 
     if (audioUrl && typeof audioUrl === 'string' && audioUrl.trim().length > 0) {
-      try {
-        const audio = new Audio(audioUrl.trim());
-        audio.play().catch(() => {
-          speakWithWebSpeech(text, lang);
-        });
-        return;
-      } catch (e) {
-        // fallback
+      const cleanAudioUrl = audioUrl.trim();
+      if (/^https?:\/\//i.test(cleanAudioUrl) || cleanAudioUrl.startsWith('/')) {
+        try {
+          const audio = new Audio(cleanAudioUrl);
+          audio.play().catch(() => {
+            speakWithWebSpeech(text, lang);
+          });
+          return;
+        } catch (e) {
+          // fallback
+        }
       }
     }
 
@@ -2560,8 +2563,8 @@ import {
 
         itemEl.innerHTML = `
           <div>
-            <span class="sugg-term">${term}</span>
-            <span class="sugg-meaning">${meaning}</span>
+            <span class="sugg-term">${escapeHTML(term)}</span>
+            <span class="sugg-meaning">${escapeHTML(meaning)}</span>
           </div>
           <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
         `;
@@ -2660,11 +2663,11 @@ import {
       row.className = 'word-row';
       row.innerHTML = `
         <div class="word-pair">
-          <span class="word-vi">${item.tiengViet}</span>
-          <span class="word-jrai">${item.tiengJrai}</span>
+          <span class="word-vi">${escapeHTML(item.tiengViet)}</span>
+          <span class="word-jrai">${escapeHTML(item.tiengJrai)}</span>
         </div>
         <div class="word-meta">
-          <span class="word-type-text">${item.loaiTu || 'Từ'}</span>
+          <span class="word-type-text">${escapeHTML(item.loaiTu || 'Từ')}</span>
           <button class="inline-audio-btn btn-browse-speak" aria-label="Phát âm" title="Phát âm">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
