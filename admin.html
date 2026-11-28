@@ -11,6 +11,15 @@
   <link rel="stylesheet" href="/src/admin.css" />
 </head>
 <body>
+  <div class="snowfall-layer" aria-hidden="true">
+    <span class="snowflake sf-1"></span><span class="snowflake sf-2"></span>
+    <span class="snowflake sf-3"></span><span class="snowflake sf-4"></span>
+    <span class="snowflake sf-5"></span><span class="snowflake sf-6"></span>
+    <span class="snowflake sf-7"></span><span class="snowflake sf-8"></span>
+    <span class="snowflake sf-9"></span><span class="snowflake sf-10"></span>
+    <span class="snowflake sf-11"></span><span class="snowflake sf-12"></span>
+    <span class="snowflake sf-13"></span><span class="snowflake sf-14"></span>
+  </div>
   <!-- TOP ADMIN HEADER -->
   <header class="admin-header">
     <div class="admin-header-inner">
@@ -36,13 +45,26 @@
           </svg>
           <span>Về trang chính</span>
         </a>
-        <button id="btn-admin-theme" class="btn-icon-sq" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
-          <svg class="theme-icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-          </svg>
-          <svg class="theme-icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-          </svg>
+        <button id="btn-admin-theme" class="btn-icon-sq celestial-toggle-btn" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
+          <span class="ct-sky" aria-hidden="true"></span>
+          <span class="ct-sunset" aria-hidden="true"></span>
+          <span class="ct-stars" aria-hidden="true">
+            <span class="ct-star s1"></span>
+            <span class="ct-star s2"></span>
+            <span class="ct-star s3"></span>
+          </span>
+          <span class="ct-orb" aria-hidden="true">
+            <svg class="ct-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none"/>
+              <line x1="12" y1="2.2" x2="12" y2="4.4"/><line x1="12" y1="19.6" x2="12" y2="21.8"/>
+              <line x1="5.07" y1="5.07" x2="6.63" y2="6.63"/><line x1="17.37" y1="17.37" x2="18.93" y2="18.93"/>
+              <line x1="2.2" y1="12" x2="4.4" y2="12"/><line x1="19.6" y1="12" x2="21.8" y2="12"/>
+              <line x1="5.07" y1="18.93" x2="6.63" y2="17.37"/><line x1="17.37" y1="6.63" x2="18.93" y2="5.07"/>
+            </svg>
+            <svg class="ct-moon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+              <path d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646z"/>
+            </svg>
+          </span>
         </button>
         <button id="btn-admin-logout" class="btn-outline-sm hidden">Đăng xuất</button>
       </div>
@@ -51,7 +73,32 @@
 
   <!-- AUTHENTICATION GATE -->
   <section id="admin-auth-gate" class="auth-gate-wrap">
-    <div class="auth-gate-card">
+    <div class="auth-gate-card auth-gate-noel">
+      <div class="noel-admin-corner" aria-hidden="true">
+        <svg viewBox="0 0 92 46" width="78" height="39">
+          <!-- Pine Tree -->
+          <rect x="11" y="34" width="3.5" height="6" rx="1" fill="#78350f"/>
+          <path d="M12.8 8L6 20H9.5L5 28H8.5L3.5 35H22L17 28H20.5L16 20H19.5L12.8 8Z" fill="#15803d"/>
+          <polygon points="12.8,3 13.9,5.8 16.8,6 14.5,7.9 15.2,10.7 12.8,9.1 10.4,10.7 11.1,7.9 8.8,6 11.7,5.8" fill="#facc15"/>
+          <!-- Santa -->
+          <circle cx="40" cy="24" r="6" fill="#fed7aa"/>
+          <path d="M33.5 25C33.5 30.5 46.5 30.5 46.5 25C44 26.6 36 26.6 33.5 25Z" fill="#ffffff"/>
+          <circle cx="38" cy="23" r="0.8" fill="#0f172a"/>
+          <circle cx="42" cy="23" r="0.8" fill="#0f172a"/>
+          <circle cx="40" cy="24.5" r="1.1" fill="#ef4444"/>
+          <path d="M33.5 20C34.2 13 41 11 46 15.5L47.5 20H33.5Z" fill="#dc2626"/>
+          <rect x="32.5" y="18.8" width="15" height="2.8" rx="1.4" fill="#ffffff"/>
+          <circle cx="48" cy="15.5" r="1.8" fill="#ffffff"/>
+          <!-- Reindeer -->
+          <path d="M62 15L58.5 9M62 15L63.5 10M70 15L73.5 9M70 15L68.5 10" stroke="#78350f" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+          <circle cx="66" cy="22" r="5.8" fill="#b45309"/>
+          <ellipse cx="66" cy="24" rx="3.5" ry="2.5" fill="#fde68a"/>
+          <circle cx="66" cy="23.5" r="1.5" fill="#ef4444"/>
+          <!-- Stocking -->
+          <path d="M77 16H85V28C85 30.5 88.5 31.5 88.5 34.5C88.5 37 86 38.5 82.8 38.5C79.5 38.5 77 36 77 32.8V16Z" fill="#dc2626"/>
+          <rect x="76" y="14" width="10" height="3.5" rx="1.6" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.6"/>
+        </svg>
+      </div>
       <div class="gate-emblem" aria-hidden="true">
         <svg viewBox="0 0 32 32" width="34" height="34">
           <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
@@ -82,6 +129,20 @@
 
   <!-- ADMIN COMMAND CENTER DASHBOARD -->
   <main id="admin-dashboard" class="admin-main hidden">
+    <div class="noel-garland-bar" aria-hidden="true">
+      <svg class="noel-garland-svg" viewBox="0 0 960 40" preserveAspectRatio="none">
+        <path d="M0 4 Q 120 22 240 6 Q 360 22 480 6 Q 600 22 720 6 Q 840 22 960 4" fill="none" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+        <g class="noel-bulb bulb-a"><circle cx="80" cy="19" r="4.2" fill="#ef4444"/></g>
+        <g class="noel-bulb bulb-b"><circle cx="160" cy="19" r="4.2" fill="#facc15"/></g>
+        <g class="noel-bulb bulb-a"><circle cx="320" cy="19" r="4.2" fill="#38bdf8"/></g>
+        <g class="noel-bulb bulb-b"><circle cx="400" cy="19" r="4.2" fill="#22c55e"/></g>
+        <g class="noel-bulb bulb-a"><circle cx="560" cy="19" r="4.2" fill="#ef4444"/></g>
+        <g class="noel-bulb bulb-b"><circle cx="640" cy="19" r="4.2" fill="#facc15"/></g>
+        <g class="noel-bulb bulb-a"><circle cx="800" cy="19" r="4.2" fill="#38bdf8"/></g>
+        <g class="noel-bulb bulb-b"><circle cx="880" cy="19" r="4.2" fill="#22c55e"/></g>
+        <polygon points="480,8 482.5,14 489,14.5 484,18.5 485.5,24.5 480,21 474.5,24.5 476,18.5 471,14.5 477.5,14" fill="#facc15"/>
+      </svg>
+    </div>
     <!-- KPI OVERVIEW -->
     <div class="admin-kpi-grid">
       <div class="kpi-card">
@@ -229,6 +290,20 @@
           <button type="button" id="btn-admin-reset-month" class="btn-danger-sm">
             Đặt lại điểm tháng về 0
           </button>
+        </div>
+
+        <div class="bulk-toolbar-row">
+          <label class="bulk-select-all-label">
+            <input type="checkbox" id="admin-select-all-users" class="admin-bulk-cb" />
+            <span>Chọn tất cả đang hiển thị</span>
+          </label>
+          <div class="bulk-actions-right">
+            <span id="admin-selected-users-count" class="role-pill">Đã chọn: 0</span>
+            <button type="button" id="btn-admin-clear-selection" class="btn-sm-action hidden">Bỏ chọn</button>
+            <button type="button" id="btn-open-bulk-edit" class="btn-primary-admin bulk-open-btn" disabled>
+              Chỉnh sửa hàng loạt (0)
+            </button>
+          </div>
         </div>
 
         <div id="admin-users-list" class="admin-items-list"></div>
@@ -512,6 +587,121 @@
         <div class="modal-foot">
           <button type="button" id="btn-cancel-edit-word" class="btn-outline-sm">Hủy</button>
           <button type="submit" class="btn-primary-admin" style="height: 38px;">Cập nhật từ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BULK EDIT MULTIPLE MEMBERS -->
+  <div id="admin-bulk-edit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 class="modal-title">Chỉnh Sửa Hàng Loạt Thành Viên</h3>
+        <button type="button" id="btn-close-bulk-edit" class="modal-close-btn" aria-label="Đóng">×</button>
+      </div>
+
+      <form id="form-bulk-edit" class="form-stack">
+        <div id="bulk-edit-target-summary" class="bulk-summary-banner">
+          Đang áp dụng cho 0 thành viên đã chọn.
+        </div>
+
+        <div class="bulk-section-card">
+          <label class="bulk-section-toggle">
+            <input type="checkbox" id="bulk-enable-add-badge" class="admin-bulk-cb" checked />
+            <span>Thêm huy hiệu cho tất cả thành viên đã chọn</span>
+          </label>
+          <div id="bulk-add-badge-fields" class="form-stack" style="margin-top: 8px;">
+            <div class="field-group">
+              <label class="field-label">Chọn nhanh từ kho Cloud</label>
+              <div id="bulk-cloud-badges-quick" class="quick-cloud-badges-row"></div>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Biểu tượng tự vẽ</label>
+              <div id="bulk-emblem-picker" class="emblem-picker-grid"></div>
+            </div>
+            <div class="score-grid-3">
+              <select id="bulk-preset-badge" class="field-input">
+                <option value="">-- Chọn danh hiệu có sẵn --</option>
+              </select>
+              <select id="bulk-badge-color" class="field-input">
+                <option value="gray" selected>Bậc 1: Xám</option>
+                <option value="silver">Bậc 2: Bạc</option>
+                <option value="green">Bậc 3: Xanh lá</option>
+                <option value="blue">Bậc 4: Xanh dương</option>
+                <option value="purple">Bậc 5: Tím</option>
+                <option value="rose">Bậc 6: Đỏ</option>
+                <option value="gold">Bậc 7: Vàng kim</option>
+                <option value="gradient">Bậc 8: Chuyển màu</option>
+              </select>
+            </div>
+            <div id="bulk-badge-grad-row" class="badge-grad-row hidden">
+              <label class="badge-grad-field">
+                <span>Màu 1</span>
+                <input type="color" id="bulk-badge-grad-from" class="grad-color-input" value="#f472b6" />
+              </label>
+              <label class="badge-grad-field">
+                <span>Màu 2</span>
+                <input type="color" id="bulk-badge-grad-to" class="grad-color-input" value="#60a5fa" />
+              </label>
+            </div>
+            <div class="stepper-row" style="gap: 8px; flex-wrap: wrap;">
+              <label for="bulk-badge-image-file" class="btn-outline-sm" style="height: 34px; cursor: pointer;">
+                <span>Tải ảnh huy hiệu</span>
+                <input type="file" id="bulk-badge-image-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+              <span id="bulk-badge-img-preview" class="badge-preview-mini hidden"></span>
+              <button type="button" id="btn-clear-bulk-badge-img" class="btn-sm-action danger hidden" style="height: 30px;">Gỡ ảnh</button>
+            </div>
+            <input type="text" id="bulk-custom-badge" class="field-input" maxlength="40" placeholder="Nhập hoặc chỉnh tên huy hiệu..." />
+          </div>
+        </div>
+
+        <div class="bulk-section-card">
+          <label class="bulk-section-toggle">
+            <input type="checkbox" id="bulk-enable-remove-badge" class="admin-bulk-cb" />
+            <span>Gỡ huy hiệu hàng loạt</span>
+          </label>
+          <div id="bulk-remove-badge-fields" class="form-stack hidden" style="margin-top: 8px;">
+            <select id="bulk-remove-badge-select" class="field-input">
+              <option value="">-- Chọn danh hiệu hiện có --</option>
+            </select>
+            <input type="text" id="bulk-remove-badge-input" class="field-input" maxlength="40" placeholder="Hoặc nhập chính xác tên danh hiệu cần gỡ..." />
+          </div>
+        </div>
+
+        <div class="bulk-section-card">
+          <label class="bulk-section-toggle">
+            <input type="checkbox" id="bulk-enable-points" class="admin-bulk-cb" />
+            <span>Cộng / Trừ điểm hàng loạt</span>
+          </label>
+          <div id="bulk-points-fields" class="score-grid-3 hidden" style="margin-top: 8px;">
+            <div class="field-group">
+              <label for="bulk-delta-month" class="field-label">Cộng / trừ điểm tháng</label>
+              <input type="number" id="bulk-delta-month" class="field-input" value="0" placeholder="VD: 5 hoặc -2" />
+            </div>
+            <div class="field-group">
+              <label for="bulk-delta-all" class="field-label">Cộng / trừ điểm vĩnh viễn</label>
+              <input type="number" id="bulk-delta-all" class="field-input" value="0" placeholder="VD: 5 hoặc -2" />
+            </div>
+          </div>
+        </div>
+
+        <div class="bulk-section-card">
+          <label class="bulk-section-toggle">
+            <input type="checkbox" id="bulk-enable-role" class="admin-bulk-cb" />
+            <span>Đổi quyền hạn hàng loạt</span>
+          </label>
+          <div id="bulk-role-fields" class="field-group hidden" style="margin-top: 8px;">
+            <select id="bulk-user-role" class="field-input">
+              <option value="user">Thành viên</option>
+              <option value="admin">Quản trị viên (Admin)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" id="btn-cancel-bulk-edit" class="btn-outline-sm">Hủy</button>
+          <button type="submit" id="btn-submit-bulk-edit" class="btn-primary-admin" style="height: 38px;">Áp dụng hàng loạt</button>
         </div>
       </form>
     </div>

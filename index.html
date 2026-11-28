@@ -16,6 +16,21 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <!-- ANIMATED CHRISTMAS SNOWFALL LAYER -->
+  <div class="snowfall-layer" aria-hidden="true">
+    <span class="snowflake sf-1"></span><span class="snowflake sf-2"></span>
+    <span class="snowflake sf-3"></span><span class="snowflake sf-4"></span>
+    <span class="snowflake sf-5"></span><span class="snowflake sf-6"></span>
+    <span class="snowflake sf-7"></span><span class="snowflake sf-8"></span>
+    <span class="snowflake sf-9"></span><span class="snowflake sf-10"></span>
+    <span class="snowflake sf-11"></span><span class="snowflake sf-12"></span>
+    <span class="snowflake sf-13"></span><span class="snowflake sf-14"></span>
+    <span class="snowflake sf-15"></span><span class="snowflake sf-16"></span>
+    <span class="snowflake sf-17"></span><span class="snowflake sf-18"></span>
+    <span class="snowflake sf-19"></span><span class="snowflake sf-20"></span>
+    <span class="snowflake sf-21"></span><span class="snowflake sf-22"></span>
+  </div>
+
   <div id="app-container" class="app-container">
     <!-- APP HEADER -->
     <header class="app-header">
@@ -46,13 +61,26 @@
             </span>
           </button>
 
-          <button id="btn-theme-toggle" class="theme-toggle-btn" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
-            <svg class="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-            </svg>
-            <svg class="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-            </svg>
+          <button id="btn-theme-toggle" class="theme-toggle-btn celestial-toggle-btn" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
+            <span class="ct-sky" aria-hidden="true"></span>
+            <span class="ct-sunset" aria-hidden="true"></span>
+            <span class="ct-stars" aria-hidden="true">
+              <span class="ct-star s1"></span>
+              <span class="ct-star s2"></span>
+              <span class="ct-star s3"></span>
+            </span>
+            <span class="ct-orb" aria-hidden="true">
+              <svg class="ct-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none"/>
+                <line x1="12" y1="2.2" x2="12" y2="4.4"/><line x1="12" y1="19.6" x2="12" y2="21.8"/>
+                <line x1="5.07" y1="5.07" x2="6.63" y2="6.63"/><line x1="17.37" y1="17.37" x2="18.93" y2="18.93"/>
+                <line x1="2.2" y1="12" x2="4.4" y2="12"/><line x1="19.6" y1="12" x2="21.8" y2="12"/>
+                <line x1="5.07" y1="18.93" x2="6.63" y2="17.37"/><line x1="17.37" y1="6.63" x2="18.93" y2="5.07"/>
+              </svg>
+              <svg class="ct-moon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+                <path d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646z"/>
+              </svg>
+            </span>
           </button>
         </div>
       </div>
@@ -60,6 +88,42 @@
 
     <!-- MAIN VIEW CONTAINER -->
     <main class="main-content">
+      <!-- FESTIVE CHRISTMAS CHANDELIER / FAIRY LIGHTS GARLAND & STOCKINGS -->
+      <div class="noel-garland-bar" aria-hidden="true">
+        <svg class="noel-garland-svg" viewBox="0 0 540 46" preserveAspectRatio="none">
+          <!-- Garland Wire & Pine Swags -->
+          <path d="M0 4 Q 67 24 135 6 Q 202 24 270 6 Q 338 24 405 6 Q 473 24 540 4" fill="none" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+          <path d="M0 6 Q 67 26 135 8 Q 202 26 270 8 Q 338 26 405 8 Q 473 26 540 6" fill="none" stroke="#22c55e" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.75"/>
+          <!-- Glowing Chandelier Fairy Bulbs -->
+          <g class="noel-bulb bulb-a"><line x1="36" y1="12" x2="36" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="36" cy="21" r="4.2" fill="#ef4444"/></g>
+          <g class="noel-bulb bulb-b"><line x1="72" y1="16" x2="72" y2="21" stroke="#334155" stroke-width="1.4"/><circle cx="72" cy="25" r="4.2" fill="#facc15"/></g>
+          <g class="noel-bulb bulb-a"><line x1="108" y1="11" x2="108" y2="16" stroke="#334155" stroke-width="1.4"/><circle cx="108" cy="20" r="4.2" fill="#38bdf8"/></g>
+          <g class="noel-bulb bulb-b"><line x1="168" y1="13" x2="168" y2="18" stroke="#334155" stroke-width="1.4"/><circle cx="168" cy="22" r="4.2" fill="#22c55e"/></g>
+          <g class="noel-bulb bulb-a"><line x1="204" y1="17" x2="204" y2="22" stroke="#334155" stroke-width="1.4"/><circle cx="204" cy="26" r="4.4" fill="#ef4444"/></g>
+          <g class="noel-bulb bulb-b"><line x1="240" y1="12" x2="240" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="240" cy="21" r="4.2" fill="#facc15"/></g>
+          <g class="noel-bulb bulb-a"><line x1="300" y1="12" x2="300" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="300" cy="21" r="4.2" fill="#38bdf8"/></g>
+          <g class="noel-bulb bulb-b"><line x1="336" y1="17" x2="336" y2="22" stroke="#334155" stroke-width="1.4"/><circle cx="336" cy="26" r="4.4" fill="#ef4444"/></g>
+          <g class="noel-bulb bulb-a"><line x1="372" y1="13" x2="372" y2="18" stroke="#334155" stroke-width="1.4"/><circle cx="372" cy="22" r="4.2" fill="#22c55e"/></g>
+          <g class="noel-bulb bulb-b"><line x1="432" y1="11" x2="432" y2="16" stroke="#334155" stroke-width="1.4"/><circle cx="432" cy="20" r="4.2" fill="#facc15"/></g>
+          <g class="noel-bulb bulb-a"><line x1="468" y1="16" x2="468" y2="21" stroke="#334155" stroke-width="1.4"/><circle cx="468" cy="25" r="4.2" fill="#38bdf8"/></g>
+          <g class="noel-bulb bulb-b"><line x1="504" y1="12" x2="504" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="504" cy="21" r="4.2" fill="#ef4444"/></g>
+          <!-- Center Chandelier Star & Holly -->
+          <polygon points="270,10 272.2,15.5 278,16 273.5,19.8 274.8,25.5 270,22.4 265.2,25.5 266.5,19.8 262,16 267.8,15.5" fill="#facc15" stroke="#d97706" stroke-width="0.9"/>
+          <!-- Left Gift Stocking -->
+          <g transform="translate(8, 6)">
+            <path d="M5 4H14V18C14 21 19 22 19 26C19 29 16 31 12 31C8 31 5 28 5 24V4Z" fill="#dc2626"/>
+            <rect x="4" y="2" width="11" height="4.5" rx="2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.7"/>
+            <circle cx="9.5" cy="14" r="1.4" fill="#facc15"/>
+          </g>
+          <!-- Right Gift Stocking -->
+          <g transform="translate(509, 6)">
+            <path d="M5 4H14V18C14 21 19 22 19 26C19 29 16 31 12 31C8 31 5 28 5 24V4Z" fill="#16a34a"/>
+            <rect x="4" y="2" width="11" height="4.5" rx="2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.7"/>
+            <circle cx="9.5" cy="14" r="1.4" fill="#facc15"/>
+          </g>
+        </svg>
+      </div>
+
       <!-- 1. TAB: TRA TỪ & DỊCH THUẬT (MẶC ĐỊNH) -->
       <section id="tab-translate" class="tab-panel active">
         <!-- DIRECTION SWITCHER -->
@@ -108,6 +172,40 @@
         <div id="result-wrapper" class="result-wrapper">
           <!-- EMPTY PLACEHOLDER -->
           <div id="result-placeholder" class="empty-state">
+            <div class="noel-ornament noel-corner-tr noel-scene-tr" aria-hidden="true">
+              <svg viewBox="0 0 112 56" width="96" height="48">
+                <!-- Pine Tree -->
+                <rect x="13" y="42" width="4" height="7" rx="1" fill="#78350f"/>
+                <path d="M15 11L7 25H11L6 34H10L4 43H26L20 34H24L19 25H23L15 11Z" fill="#15803d"/>
+                <polygon points="15,5 16.3,8.2 19.6,8.4 17,10.5 17.8,13.7 15,11.9 12.2,13.7 13,10.5 10.4,8.4 13.7,8.2" fill="#facc15"/>
+                <circle cx="12.5" cy="29" r="1.4" fill="#ef4444"/>
+                <circle cx="17.5" cy="36" r="1.4" fill="#fbbf24"/>
+                <!-- Santa Claus -->
+                <circle cx="48" cy="39" r="10.5" fill="#dc2626"/>
+                <rect x="37.5" y="38.5" width="21" height="3" rx="1" fill="#1e293b"/>
+                <rect x="45.5" y="38" width="5" height="4" rx="0.8" fill="#facc15"/>
+                <circle cx="48" cy="24" r="7" fill="#fed7aa"/>
+                <path d="M40.5 25C40.5 31 55.5 31 55.5 25C53 26.8 43 26.8 40.5 25Z" fill="#ffffff"/>
+                <circle cx="45.5" cy="22.8" r="0.9" fill="#0f172a"/>
+                <circle cx="50.5" cy="22.8" r="0.9" fill="#0f172a"/>
+                <circle cx="48" cy="24.5" r="1.3" fill="#ef4444"/>
+                <path d="M40.5 19.5C41 12 49 10 55 15L56.5 19.5H40.5Z" fill="#dc2626"/>
+                <rect x="39.5" y="18.2" width="17" height="3.2" rx="1.6" fill="#ffffff"/>
+                <circle cx="57" cy="15.5" r="2.1" fill="#ffffff"/>
+                <!-- Reindeer -->
+                <path d="M77 17L73 10M77 17L79 11M87 17L91 10M87 17L85 11" stroke="#78350f" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                <ellipse cx="82" cy="36" rx="9" ry="8" fill="#92400e"/>
+                <circle cx="82" cy="24" r="6.8" fill="#b45309"/>
+                <ellipse cx="82" cy="26.5" rx="4.2" ry="3" fill="#fde68a"/>
+                <circle cx="79.5" cy="22.5" r="0.9" fill="#0f172a"/>
+                <circle cx="84.5" cy="22.5" r="0.9" fill="#0f172a"/>
+                <circle cx="82" cy="26" r="1.9" fill="#ef4444"/>
+                <path d="M76 30.5Q82 33 88 30.5" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+                <!-- Gift Stocking -->
+                <path d="M97 24H105V37C105 40 109 41 109 44.5C109 47.5 106.5 49 103 49C99.5 49 97 46.5 97 43V24Z" fill="#dc2626"/>
+                <rect x="96" y="21.5" width="10" height="4" rx="1.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
+              </svg>
+            </div>
             <div class="empty-text">
               <h2 class="empty-title">Tra cứu hai chiều Việt — Jrai</h2>
               <p class="empty-desc">Nhập từ vựng ở trên để xem bản dịch chính xác, phiên âm, từ loại và ví dụ ngữ cảnh.</p>
@@ -193,6 +291,23 @@
         <div class="community-container">
           <!-- COMMUNITY HEADER -->
           <div class="community-header-bar">
+            <div class="noel-ornament noel-comm-tr" aria-hidden="true">
+              <svg viewBox="0 0 64 40" width="58" height="36">
+                <!-- Santa Hat & Face -->
+                <circle cx="18" cy="24" r="7" fill="#fed7aa"/>
+                <path d="M11 25C11 31 25 31 25 25C22.5 26.8 13.5 26.8 11 25Z" fill="#ffffff"/>
+                <circle cx="15.8" cy="23" r="0.8" fill="#0f172a"/>
+                <circle cx="20.2" cy="23" r="0.8" fill="#0f172a"/>
+                <circle cx="18" cy="24.6" r="1.2" fill="#ef4444"/>
+                <path d="M11 19.5C12 12 19 10 24.5 14.5L26 19.5H11Z" fill="#dc2626"/>
+                <rect x="10" y="18.2" width="16" height="3" rx="1.5" fill="#ffffff"/>
+                <circle cx="26.5" cy="14.5" r="2" fill="#ffffff"/>
+                <!-- Gift Stocking -->
+                <path d="M39 10H48V24C48 27 53 28 53 31.5C53 34.5 50 36.5 46 36.5C42 36.5 39 33.5 39 29.5V10Z" fill="#dc2626"/>
+                <rect x="38" y="8" width="11" height="4.2" rx="2" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
+                <circle cx="43.5" cy="20" r="1.5" fill="#facc15"/>
+              </svg>
+            </div>
             <div class="comm-title-wrap">
               <h2 class="comm-title">Thảo Luận JraiFast</h2>
               <span class="comm-subtitle">Không gian chia sẻ, giải đáp ngữ nghĩa và giao lưu tiếng Jrai</span>
@@ -205,17 +320,6 @@
               <button class="comm-filter-pill" data-tag="ngữ-pháp">#ngữ-pháp</button>
               <button class="comm-filter-pill" data-tag="văn-hóa">#văn-hóa</button>
               <button class="comm-filter-pill" data-tag="giao-lưu">#giao-lưu</button>
-            </div>
-          </div>
-
-          <!-- COMMUNITY MEMBERS DIRECTORY STRIP -->
-          <div id="comm-members-section" class="comm-members-card">
-            <div class="comm-members-head">
-              <span class="comm-members-title">Thành viên cộng đồng</span>
-              <span id="comm-members-count" class="count-tag">0</span>
-            </div>
-            <div id="comm-members-strip" class="comm-members-strip">
-              <!-- Populated by app.js -->
             </div>
           </div>
 
@@ -279,8 +383,23 @@
       <!-- 3. TAB: BẢNG XẾP HẠNG ĐÓNG GÓP (GLASSMORPHISM LEADERBOARD) -->
       <section id="tab-leaderboard" class="tab-panel">
         <div class="leaderboard-glass-container">
-          <!-- GLASS HEADER BANNER (INSPIRED BY USER IMAGE) -->
+          <!-- GLASS HEADER BANNER -->
           <div class="lb-glass-banner">
+            <div class="noel-ornament noel-lb-corner" aria-hidden="true">
+              <svg viewBox="0 0 64 38" width="56" height="33">
+                <!-- Reindeer Head -->
+                <path d="M17 11L13 4M17 11L19 5M27 11L31 4M27 11L25 5" stroke="#a16207" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+                <circle cx="22" cy="19" r="7" fill="#b45309"/>
+                <ellipse cx="22" cy="21.5" rx="4.2" ry="3" fill="#fde68a"/>
+                <circle cx="19.5" cy="17.5" r="0.9" fill="#0f172a"/>
+                <circle cx="24.5" cy="17.5" r="0.9" fill="#0f172a"/>
+                <circle cx="22" cy="21" r="1.8" fill="#ef4444"/>
+                <!-- Gift Stocking -->
+                <path d="M40 8H49V21C49 24 54 25 54 28.5C54 31.5 51 33.5 47 33.5C43 33.5 40 30.5 40 26.5V8Z" fill="#16a34a"/>
+                <rect x="39" y="6" width="11" height="4" rx="1.8" fill="#ffffff"/>
+                <circle cx="44.5" cy="17" r="1.4" fill="#facc15"/>
+              </svg>
+            </div>
             <div class="lb-glass-header-top">
               <div class="lb-title-block">
                 <span class="lb-kicker-text">JRAIFAST RANKINGS</span>
@@ -510,7 +629,19 @@
       <section id="tab-account" class="tab-panel">
         <div class="account-container">
           <!-- SECTION 5A: KHI CHƯA ĐĂNG NHẬP -->
-          <div id="account-guest-view" class="account-card">
+          <div id="account-guest-view" class="account-card account-guest-card">
+            <div class="noel-ornament noel-corner-tr" aria-hidden="true">
+              <svg viewBox="0 0 56 38" width="48" height="32">
+                <path d="M9 9H18V22C18 25 23 26 23 29.5C23 32.5 20 34.5 16 34.5C12 34.5 9 31.5 9 27.5V9Z" fill="#dc2626"/>
+                <rect x="8" y="7" width="11" height="4" rx="1.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
+                <circle cx="38" cy="24" r="6.8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+                <circle cx="38" cy="14.5" r="4.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
+                <path d="M34 17.5Q38 19.2 42 17.5" stroke="#16a34a" stroke-width="2" stroke-linecap="round" fill="none"/>
+                <circle cx="36.2" cy="13.5" r="0.8" fill="#0f172a"/>
+                <circle cx="39.8" cy="13.5" r="0.8" fill="#0f172a"/>
+                <polygon points="38,14.5 41.2,15 38,15.5" fill="#f97316"/>
+              </svg>
+            </div>
             <div class="auth-google-box">
               <div class="auth-google-head">
                 <h2 class="panel-title">Đăng Nhập / Đăng Ký JraiFast</h2>
@@ -667,11 +798,11 @@
                     <input type="email" id="input-link-email" class="field-input" placeholder="tenban@gmail.com" maxlength="200" />
                   </div>
                   <div class="field-item">
-                    <label for="input-link-phone" class="field-label">Số điện thoại Việt Nam (+84)</label>
-                    <input type="tel" id="input-link-phone" class="field-input" placeholder="+84912345678" maxlength="15" />
+                    <label for="input-link-phone" class="field-label">Số điện thoại Việt Nam</label>
+                    <input type="tel" id="input-link-phone" class="field-input" placeholder="0912345678" maxlength="12" />
                   </div>
                 </div>
-                <p class="field-hint">Email được kiểm tra định dạng và máy chủ thư thực tế; SĐT phải đúng đầu số di động Việt Nam sau +84 (Viettel 32-39/86/96-98, Vinaphone 81-85/88/91/94, MobiFone 70/76-79/89/90/93, Vietnamobile 52/56/58/92, Gmobile 59/99, Wintel 55/87 — đổi số 0 đầu thành +84).</p>
+                <p class="field-hint">Email được kiểm tra định dạng và máy chủ thư thực tế; SĐT phải bắt đầu bằng số 0 và đủ 10 số theo đầu số di động Việt Nam (032–039, 052, 055, 056, 058, 059, 070, 076–079, 081–089, 090–094, 096–099).</p>
                 <div class="contact-actions-row">
                   <button type="submit" id="btn-save-contact-link" class="btn-primary">Lưu Email / SĐT</button>
                   <button type="button" id="btn-link-google-account" class="btn-secondary-sm hidden">
@@ -900,42 +1031,56 @@
       </section>
     </main>
 
-    <!-- BOTTOM NAVIGATION (5 ITEMS) -->
-    <nav class="bottom-nav">
+    <!-- BOTTOM NAVIGATION (FLOATING CAPSULE 5 ITEMS) -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <span class="nav-active-slider" aria-hidden="true"></span>
       <button class="nav-item active" data-tab="tab-translate" aria-label="Tra từ">
-        <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-        </svg>
-        <span class="nav-label">Tra từ</span>
+        <span class="nav-pill-inner">
+          <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.3" y2="16.3"/>
+          </svg>
+          <span class="nav-label">Tra từ</span>
+        </span>
       </button>
 
       <button class="nav-item" data-tab="tab-community" aria-label="Cộng đồng">
-        <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-        </svg>
-        <span class="nav-label">Cộng đồng</span>
+        <span class="nav-pill-inner">
+          <svg class="nav-svg nav-svg-fillable" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+          <span class="nav-label">Cộng đồng</span>
+        </span>
       </button>
 
       <button class="nav-item" data-tab="tab-leaderboard" aria-label="Bảng vàng">
-        <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-        </svg>
-        <span class="nav-label">Bảng vàng</span>
+        <span class="nav-pill-inner">
+          <svg class="nav-svg nav-svg-fillable" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+          </svg>
+          <span class="nav-label">Bảng vàng</span>
+        </span>
       </button>
 
       <button class="nav-item" data-tab="tab-learn" aria-label="Khám phá">
-        <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
-        </svg>
-        <span class="nav-label">Khám phá</span>
+        <span class="nav-pill-inner">
+          <svg class="nav-svg nav-svg-fillable" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+          <span class="nav-label">Khám phá</span>
+        </span>
       </button>
 
       <button class="nav-item" data-tab="tab-account" aria-label="Tài khoản">
-        <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-        </svg>
-        <span class="nav-label">Tài khoản</span>
+        <span class="nav-pill-inner">
+          <span class="nav-icon-wrap">
+            <svg class="nav-svg nav-svg-fillable" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+            <span id="nav-admin-pending-dot" class="nav-notif-dot hidden" aria-hidden="true"></span>
+          </span>
+          <span class="nav-label">Tài khoản</span>
+        </span>
       </button>
     </nav>
   </div>
@@ -1003,10 +1148,28 @@
 
       <div class="user-manager-body">
         <div class="manager-top-bar">
-          <p class="manager-hint">Chỉnh điểm tháng/vĩnh viễn, thêm danh hiệu, xóa từ đóng góp hoặc quản lý tài khoản.</p>
+          <p class="manager-hint">Chỉnh điểm tháng/vĩnh viễn, thêm danh hiệu, xóa từ đóng góp hoặc chọn nhiều thành viên để sửa hàng loạt.</p>
           <button type="button" id="btn-admin-reset-month" class="btn-user-action-sm danger" title="Đặt lại điểm tháng của toàn bộ thành viên về 0">
             Đặt lại điểm tháng
           </button>
+        </div>
+        <div id="main-bulk-toolbar" class="main-bulk-toolbar">
+          <label class="main-bulk-select-all">
+            <input type="checkbox" id="main-bulk-select-all-cb" />
+            <span>Chọn tất cả</span>
+          </label>
+          <span id="main-bulk-selected-count" class="main-bulk-count">Đã chọn: 0</span>
+          <input type="text" id="main-bulk-badge-input" class="field-input main-bulk-input" maxlength="40" placeholder="Tên danh hiệu muốn tặng chung..." />
+          <select id="main-bulk-badge-color" class="field-input main-bulk-select">
+            <option value="gray">Xám</option>
+            <option value="silver">Bạc</option>
+            <option value="green">Xanh lá</option>
+            <option value="blue">Xanh dương</option>
+            <option value="purple">Tím</option>
+            <option value="rose">Đỏ</option>
+            <option value="gold">Vàng</option>
+          </select>
+          <button type="button" id="btn-main-bulk-apply" class="btn-user-action-sm promote" disabled>+ Tặng hàng loạt</button>
         </div>
         <div id="admin-user-list-container" class="admin-user-list">
           <!-- Populated by app.js -->

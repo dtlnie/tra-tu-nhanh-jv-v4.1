@@ -1163,39 +1163,38 @@ export function validateVietnamPhone(raw: string): {
   if (!cleaned) {
     return { valid: true, normalized: '' };
   }
-  if (cleaned.startsWith('0')) {
+  if (cleaned.startsWith('+84') || /^84\d{9}$/.test(cleaned)) {
     return {
       valid: false,
       normalized: cleaned,
-      error: 'Số điện thoại Việt Nam phải dùng đầu +84 thay cho số 0 đầu (ví dụ: 0912345678 → +84912345678).'
+      error: 'Số điện thoại Việt Nam phải bắt đầu bằng số 0 (ví dụ: 0912345678), không dùng +84.'
     };
   }
-  if (!cleaned.startsWith('+84')) {
+  if (!cleaned.startsWith('0')) {
     return {
       valid: false,
       normalized: cleaned,
-      error: 'Số điện thoại Việt Nam bắt buộc bắt đầu bằng mã vùng +84 (ví dụ: +84912345678).'
+      error: 'Số điện thoại Việt Nam bắt buộc bắt đầu bằng số 0 (ví dụ: 0912345678).'
     };
   }
-  const rest = cleaned.slice(3);
-  if (!/^\d{9}$/.test(rest)) {
+  if (!/^0\d{9}$/.test(cleaned)) {
     return {
       valid: false,
       normalized: cleaned,
-      error: 'Sau mã +84 phải gồm đúng 9 chữ số di động Việt Nam (ví dụ: +84912345678).'
+      error: 'Số điện thoại Việt Nam phải gồm đúng 10 chữ số bắt đầu bằng số 0 (ví dụ: 0912345678).'
     };
   }
   // Authentic active Vietnam 10-digit mobile prefixes:
-  // Viettel (32-39, 86, 96-98), Vinaphone (81-85, 88, 91, 94), MobiFone (70, 76-79, 89, 90, 93),
-  // Vietnamobile (52, 56, 58, 92), Gmobile (59, 99), Wintel/iTelecom (55, 87). Excludes defunct 095.
-  if (!/^(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$/.test(rest)) {
+  // Viettel (032-039, 086, 096-098), Vinaphone (081-085, 088, 091, 094), MobiFone (070, 076-079, 089, 090, 093),
+  // Vietnamobile (052, 056, 058, 092), Gmobile (059, 099), Wintel/iTelecom (055, 087). Excludes defunct 095.
+  if (!/^0(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}$/.test(cleaned)) {
     return {
       valid: false,
       normalized: cleaned,
-      error: 'Đầu số nhà mạng Việt Nam không hợp lệ. Các đầu số đúng sau +84: 32–39, 52, 55, 56, 58, 59, 70, 76–79, 81–89, 90–94, 96–99.'
+      error: 'Đầu số nhà mạng Việt Nam không hợp lệ. Các đầu số đúng: 032–039, 052, 055, 056, 058, 059, 070, 076–079, 081–089, 090–094, 096–099.'
     };
   }
-  const tail7 = rest.slice(2);
+  const tail7 = cleaned.slice(3);
   if (/^(\d)\1{6}$/.test(tail7) || tail7 === '1234567' || tail7 === '0123456' || tail7 === '7654321') {
     return {
       valid: false,
@@ -2569,6 +2568,167 @@ export async function adminResetMonthlyPointsInCloud(users: AppUser[]): Promise<
   }
 }
 
+export interface BulkUserUpdateOptions {
+  addBadge?: BadgeObj | null;
+  removeBadgeLabel?: string;
+  deltaPointsMonth?: number;
+  deltaPointsAll?: number;
+  role?: 'user' | 'admin' | null;
+}
+
+export async function adminBulkUpdateUsersInCloud(
+  targetUsers: AppUser[],
+  options: BulkUserUpdateOptions,
+  currentAdminUid?: string | null
+): Promise<{ updatedCount: number }> {
+  const path = 'users';
+  if (!Array.isArray(targetUsers) || targetUsers.length === 0) {
+    return { updatedCount: 0 };
+  }
+
+  const cleanAddBadge = options.addBadge
+    ? (() => {
+        const safeImg = sanitizeDataImageUrl(options.addBadge.imageUrl, 120000);
+        const safeColor = sanitizeBadgeColor(options.addBadge.color, 'gray');
+        const label = String(options.addBadge.label || '').trim().slice(0, 40);
+        if (!label) return null;
+        return {
+          icon: options.addBadge.icon || 'star',
+          label,
+          color: safeColor,
+          ...(safeColor === 'gradient'
+            ? {
+                gradientFrom: sanitizeHexColor(options.addBadge.gradientFrom, DEFAULT_GRADIENT_FROM),
+                gradientTo: sanitizeHexColor(options.addBadge.gradientTo, DEFAULT_GRADIENT_TO)
+              }
+            : {}),
+          ...(safeImg ? { imageUrl: safeImg } : {})
+        } as BadgeObj;
+      })()
+    : null;
+
+  const removeLabelLower = String(options.removeBadgeLabel || '').trim().toLowerCase();
+  const deltaMonth = Math.round(Number(options.deltaPointsMonth) || 0);
+  const deltaAll = Math.round(Number(options.deltaPointsAll) || 0);
+  const nextRole = options.role === 'admin' || options.role === 'user' ? options.role : null;
+
+  let updatedCount = 0;
+  try {
+    // Chunk into groups of 180 users (each user may generate up to 2 ops if role changes)
+    const CHUNK_SIZE = 180;
+    for (let i = 0; i < targetUsers.length; i += CHUNK_SIZE) {
+      const chunk = targetUsers.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      let opsInChunk = 0;
+
+      for (const user of chunk) {
+        const payload: Record<string, unknown> = {
+          updatedAt: serverTimestamp()
+        };
+        let hasUserFieldChange = false;
+
+        let nextBadges: BadgeObj[] = Array.isArray(user.badges)
+          ? user.badges
+              .map(normalizeBadge)
+              .filter((b): b is BadgeObj => Boolean(b))
+              .slice(0, 15)
+          : [];
+        let nextSuppressed: string[] = Array.isArray(user.suppressedAutoBadges)
+          ? [...user.suppressedAutoBadges].slice(0, 25).map(String)
+          : [];
+
+        if (cleanAddBadge) {
+          const addLower = cleanAddBadge.label.toLowerCase();
+          const alreadyHasCustom = nextBadges.some(b => b.label.toLowerCase() === addLower);
+          if (!alreadyHasCustom && nextBadges.length < 15) {
+            nextBadges.push(cleanAddBadge);
+            hasUserFieldChange = true;
+          }
+          SYSTEM_DEFAULT_BADGES.forEach(def => {
+            if (addLower.includes(def.label.toLowerCase()) && nextSuppressed.includes(def.autoKey)) {
+              nextSuppressed = nextSuppressed.filter(k => k !== def.autoKey);
+              hasUserFieldChange = true;
+            }
+          });
+        }
+
+        if (removeLabelLower) {
+          const beforeLen = nextBadges.length;
+          nextBadges = nextBadges.filter(b => b.label.toLowerCase() !== removeLabelLower);
+          if (nextBadges.length !== beforeLen) {
+            hasUserFieldChange = true;
+          }
+          SYSTEM_DEFAULT_BADGES.forEach(def => {
+            if (
+              def.label.toLowerCase() === removeLabelLower ||
+              def.autoKey.toLowerCase() === removeLabelLower
+            ) {
+              if (!nextSuppressed.includes(def.autoKey) && nextSuppressed.length < 25) {
+                nextSuppressed.push(def.autoKey);
+                hasUserFieldChange = true;
+              }
+            }
+          });
+        }
+
+        if (cleanAddBadge || removeLabelLower) {
+          payload.badges = nextBadges.map(b => ({
+            icon: b.icon || 'star',
+            label: b.label.slice(0, 40),
+            color: sanitizeBadgeColor(b.color, 'gray'),
+            ...(b.color === 'gradient'
+              ? {
+                  gradientFrom: sanitizeHexColor(b.gradientFrom, DEFAULT_GRADIENT_FROM),
+                  gradientTo: sanitizeHexColor(b.gradientTo, DEFAULT_GRADIENT_TO)
+                }
+              : {}),
+            ...(b.imageUrl ? { imageUrl: b.imageUrl } : {})
+          }));
+          payload.suppressedAutoBadges = nextSuppressed;
+        }
+
+        if (deltaMonth !== 0) {
+          payload.pointsMonth = Math.max(0, Math.round((Number(user.pointsMonth) || 0) + deltaMonth));
+          hasUserFieldChange = true;
+        }
+        if (deltaAll !== 0) {
+          payload.pointsAll = Math.max(0, Math.round((Number(user.pointsAll) || 0) + deltaAll));
+          hasUserFieldChange = true;
+        }
+
+        if (nextRole && (nextRole === 'admin' || user.uid !== currentAdminUid)) {
+          if (user.role !== nextRole) {
+            payload.role = nextRole;
+            hasUserFieldChange = true;
+            if (nextRole === 'admin') {
+              batch.set(doc(db, 'admins', user.uid), {
+                uid: user.uid,
+                email: `${user.uid}@jraifast.local`,
+                createdAt: serverTimestamp()
+              });
+            } else {
+              batch.delete(doc(db, 'admins', user.uid));
+            }
+          }
+        }
+
+        if (hasUserFieldChange) {
+          batch.update(doc(db, 'users', user.uid), payload);
+          opsInChunk += 1;
+          updatedCount += 1;
+        }
+      }
+
+      if (opsInChunk > 0) {
+        await batch.commit();
+      }
+    }
+    return { updatedCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function adminDeleteUserInCloud(targetUid: string): Promise<void> {
   const path = `users/${targetUid}`;
   try {
@@ -2862,7 +3022,7 @@ export async function recordQuizAttemptInCloud(
   uid: string,
   score: number,
   total: number
-): Promise<void> {
+): Promise<{ quizCount: number; bestQuizScore: number }> {
   const attemptId = `quiz_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `users/${uid}/quiz_attempts/${attemptId}`;
   const cleanTotal = Math.max(1, Math.min(10, Math.round(total)));
@@ -2873,6 +3033,8 @@ export async function recordQuizAttemptInCloud(
     const existingData = userSnap.exists() ? userSnap.data() : {};
     const prevQuizCount = typeof existingData.quizCount === 'number' ? existingData.quizCount : 0;
     const prevBestScore = typeof existingData.bestQuizScore === 'number' ? existingData.bestQuizScore : 0;
+    const nextQuizCount = prevQuizCount + 1;
+    const nextBestScore = Math.max(prevBestScore, cleanScore);
 
     const batch = writeBatch(db);
     batch.set(doc(db, 'users', uid, 'quiz_attempts', attemptId), {
@@ -2884,13 +3046,14 @@ export async function recordQuizAttemptInCloud(
     });
     if (userSnap.exists()) {
       batch.update(userRef, {
-        quizCount: prevQuizCount + 1,
-        bestQuizScore: Math.max(prevBestScore, cleanScore),
+        quizCount: nextQuizCount,
+        bestQuizScore: nextBestScore,
         lastQuizId: attemptId,
         updatedAt: serverTimestamp()
       });
     }
     await batch.commit();
+    return { quizCount: nextQuizCount, bestQuizScore: nextBestScore };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

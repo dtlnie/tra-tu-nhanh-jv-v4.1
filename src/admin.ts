@@ -39,6 +39,7 @@ import {
   saveSystemBadgeOverrideInCloud,
   resetSystemBadgeOverrideInCloud,
   adminUpdateUserInCloud,
+  adminBulkUpdateUsersInCloud,
   adminResetMonthlyPointsInCloud,
   adminDeleteUserInCloud,
   approveWordInCloud,
@@ -75,6 +76,9 @@ interface AdminState {
   studioSelectedEmblem: string;
   studioImageUrl: string;
   editingWordId: string | null;
+  selectedUserUids: Set<string>;
+  bulkSelectedEmblem: string;
+  bulkImageUrl: string;
   unsubs: Unsubscribe[];
 }
 
@@ -99,6 +103,9 @@ const state: AdminState = {
   studioSelectedEmblem: 'star',
   studioImageUrl: '',
   editingWordId: null,
+  selectedUserUids: new Set<string>(),
+  bulkSelectedEmblem: 'star',
+  bulkImageUrl: '',
   unsubs: []
 };
 
@@ -128,9 +135,16 @@ function formatDate(ts: number): string {
 function initTheme(): void {
   const saved = localStorage.getItem('app_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   document.documentElement.setAttribute('data-theme', saved);
-  getEl<HTMLButtonElement>('btn-admin-theme')?.addEventListener('click', () => {
+  const btn = getEl<HTMLButtonElement>('btn-admin-theme');
+  let animTimer: ReturnType<typeof setTimeout> | null = null;
+  btn?.addEventListener('click', () => {
     const cur = document.documentElement.getAttribute('data-theme') || 'light';
     const next = cur === 'dark' ? 'light' : 'dark';
+    btn.classList.remove('is-switching');
+    void btn.offsetWidth;
+    btn.classList.add('is-switching');
+    if (animTimer) clearTimeout(animTimer);
+    animTimer = setTimeout(() => btn.classList.remove('is-switching'), 560);
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem('app_theme', next);
   });
@@ -288,25 +302,54 @@ function renderKpis(): void {
   }
 }
 
+function getSortedAndFilteredUsers(): { sorted: AppUser[]; filtered: AppUser[] } {
+  const q = (getEl<HTMLInputElement>('admin-user-search')?.value || '').trim().toLowerCase();
+  const scoreKey = state.lbPeriod === 'month' ? 'pointsMonth' : 'pointsAll';
+
+  const sorted = [...state.users].sort((a, b) => {
+    const diff = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
+    if (diff !== 0) return diff;
+    const wDiff = (Number(b.wordsAdded) || 0) - (Number(a.wordsAdded) || 0);
+    if (wDiff !== 0) return wDiff;
+    return (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0);
+  });
+
+  const filtered = sorted.filter(
+    u => !q || u.name.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q) || (u.username || '').toLowerCase().includes(q)
+  );
+  return { sorted, filtered };
+}
+
+function syncBulkSelectionBar(filteredUsers?: AppUser[]): void {
+  const filtered = filteredUsers ?? getSortedAndFilteredUsers().filtered;
+  const count = state.selectedUserUids.size;
+  const countEl = getEl('admin-selected-users-count');
+  const clearBtn = getEl('btn-admin-clear-selection');
+  const openBtn = getEl<HTMLButtonElement>('btn-open-bulk-edit');
+  const selectAllCb = getEl<HTMLInputElement>('admin-select-all-users');
+
+  if (countEl) countEl.textContent = `Đã chọn: ${count}`;
+  if (clearBtn) clearBtn.classList.toggle('hidden', count === 0);
+  if (openBtn) {
+    openBtn.disabled = count === 0;
+    openBtn.textContent = `Chỉnh sửa hàng loạt (${count})`;
+  }
+  if (selectAllCb) {
+    const allFilteredSelected = filtered.length > 0 && filtered.every(u => state.selectedUserUids.has(u.uid));
+    const someFilteredSelected = filtered.some(u => state.selectedUserUids.has(u.uid));
+    selectAllCb.checked = allFilteredSelected;
+    selectAllCb.indeterminate = !allFilteredSelected && someFilteredSelected;
+  }
+}
+
 function renderAdminUsersList(): void {
   const listEl = getEl('admin-users-list');
   if (!listEl) return;
 
-  const q = (getEl<HTMLInputElement>('admin-user-search')?.value || '').trim().toLowerCase();
-  const scoreKey = state.lbPeriod === 'month' ? 'pointsMonth' : 'pointsAll';
-
-  const sorted = [...state.users]
-    .sort((a, b) => {
-      const diff = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
-      if (diff !== 0) return diff;
-      const wDiff = (Number(b.wordsAdded) || 0) - (Number(a.wordsAdded) || 0);
-      if (wDiff !== 0) return wDiff;
-      return (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0);
-    });
-
+  const { sorted, filtered } = getSortedAndFilteredUsers();
   const top1Id = sorted[0]?.id;
-  const filtered = sorted.filter(u => !q || u.name.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q));
 
+  syncBulkSelectionBar(filtered);
   listEl.innerHTML = '';
   if (filtered.length === 0) {
     listEl.innerHTML = '<p class="empty-notice">Không tìm thấy thành viên nào.</p>';
@@ -325,12 +368,14 @@ function renderAdminUsersList(): void {
       .map(b => renderBadgeSymbolHtml(b, 'sm'))
       .join('');
     const isSelf = state.currentAdminUid === user.uid;
+    const isSelected = state.selectedUserUids.has(user.uid);
     const nameAttrs = getStyledNameAttrs(user);
 
     const row = document.createElement('div');
-    row.className = 'admin-list-row';
+    row.className = `admin-list-row ${isSelected ? 'is-selected' : ''}`;
     row.innerHTML = `
       <div class="row-main-info">
+        <input type="checkbox" class="admin-user-select-cb" data-bulk-uid="${escapeHtml(user.uid)}" ${isSelected ? 'checked' : ''} aria-label="Chọn ${escapeHtml(user.name)}" />
         <span class="rank-num-box">#${rankStr}</span>
         <div class="avatar-circle-sm">${renderUserAvatarHtml(user, 34)}</div>
         <div class="row-text-stack">
@@ -351,11 +396,23 @@ function renderAdminUsersList(): void {
       </div>
     `;
 
+    const cb = row.querySelector<HTMLInputElement>('[data-bulk-uid]');
+    cb?.addEventListener('change', () => {
+      if (cb.checked) {
+        state.selectedUserUids.add(user.uid);
+      } else {
+        state.selectedUserUids.delete(user.uid);
+      }
+      row.classList.toggle('is-selected', cb.checked);
+      syncBulkSelectionBar();
+    });
+
     row.querySelector('[data-act="edit"]')?.addEventListener('click', () => openEditUserModal(user.uid));
     row.querySelector('[data-act="delete"]')?.addEventListener('click', async () => {
       if (!confirm(`Xóa tài khoản "${user.name}" khỏi Firebase?`)) return;
       try {
         await adminDeleteUserInCloud(user.uid);
+        state.selectedUserUids.delete(user.uid);
         showToast(`Đã xóa "${user.name}".`);
       } catch (err) {
         console.error(err);
@@ -1095,6 +1152,210 @@ function closeEditWordModal(): void {
 // ============================================================================
 // REALTIME SUBSCRIPTIONS & AUTH LIFECYCLE
 // ============================================================================
+function syncBulkGradRow(): void {
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('bulk-badge-color')?.value, 'gray');
+  getEl('bulk-badge-grad-row')?.classList.toggle('hidden', color !== 'gradient');
+}
+
+function renderBulkImgPreview(): void {
+  const prev = getEl('bulk-badge-img-preview');
+  const clearBtn = getEl('btn-clear-bulk-badge-img');
+  const hasImg = Boolean(state.bulkImageUrl);
+  clearBtn?.classList.toggle('hidden', !hasImg);
+  if (!prev) return;
+  if (!hasImg) {
+    prev.classList.add('hidden');
+    prev.innerHTML = '';
+  } else {
+    prev.classList.remove('hidden');
+    prev.innerHTML = `${getBadgeVisualHtml({ icon: 'star', color: 'gray', imageUrl: state.bulkImageUrl, label: 'Ảnh' }, 20)}<span>Ảnh đã tải</span>`;
+  }
+}
+
+function renderBulkEmblemPicker(): void {
+  const picker = getEl('bulk-emblem-picker');
+  const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('bulk-badge-color')?.value, 'gray');
+  const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('bulk-badge-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+  const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('bulk-badge-grad-to')?.value, DEFAULT_GRADIENT_TO);
+  if (!picker) return;
+  picker.innerHTML = '';
+
+  CUSTOM_BADGE_CATALOG.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `emblem-pick-btn ${state.bulkSelectedEmblem === item.key && !state.bulkImageUrl ? 'active' : ''}`;
+    btn.title = item.name;
+    btn.innerHTML = getBadgeEmblemSvg(item.key, color, 22, gradientFrom, gradientTo);
+    btn.addEventListener('click', () => {
+      state.bulkSelectedEmblem = item.key;
+      state.bulkImageUrl = '';
+      renderBulkImgPreview();
+      renderBulkEmblemPicker();
+    });
+    picker.appendChild(btn);
+  });
+}
+
+function renderBulkQuickCloudBadges(): void {
+  const wrap = getEl('bulk-cloud-badges-quick');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+
+  const items: Array<{ label: string; icon: string; color: string; gradientFrom?: string; gradientTo?: string; imageUrl?: string }> = [
+    ...state.customBadges,
+    ...PRESET_BADGE_TEMPLATES.filter(t => !state.customBadges.some(c => c.label.toLowerCase() === t.label.toLowerCase())).slice(0, 6)
+  ];
+
+  items.forEach(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quick-cloud-badge-btn';
+    btn.innerHTML = `${getBadgeVisualHtml(item, 16)}<span>${escapeHtml(item.label)}</span>`;
+    btn.addEventListener('click', () => {
+      const inp = getEl<HTMLInputElement>('bulk-custom-badge');
+      const colSel = getEl<HTMLSelectElement>('bulk-badge-color');
+      const gFromInp = getEl<HTMLInputElement>('bulk-badge-grad-from');
+      const gToInp = getEl<HTMLInputElement>('bulk-badge-grad-to');
+      if (inp) inp.value = item.label;
+      if (colSel) colSel.value = sanitizeBadgeColor(item.color, 'gray');
+      if (gFromInp) gFromInp.value = sanitizeHexColor(item.gradientFrom, DEFAULT_GRADIENT_FROM);
+      if (gToInp) gToInp.value = sanitizeHexColor(item.gradientTo, DEFAULT_GRADIENT_TO);
+      state.bulkSelectedEmblem = item.icon || 'star';
+      state.bulkImageUrl = sanitizeDataImageUrl(item.imageUrl, 120000);
+      syncBulkGradRow();
+      renderBulkImgPreview();
+      renderBulkEmblemPicker();
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function renderBulkPresetOptions(): void {
+  const sel = getEl<HTMLSelectElement>('bulk-preset-badge');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">-- Chọn danh hiệu có sẵn --</option>';
+
+  const seen = new Set<string>();
+  state.customBadges.forEach(b => {
+    const key = b.label.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      const opt = document.createElement('option');
+      opt.value = b.label;
+      opt.textContent = `[Cloud] ${b.label}`;
+      opt.dataset.icon = b.icon;
+      opt.dataset.color = b.color;
+      if (b.gradientFrom) opt.dataset.gradientFrom = b.gradientFrom;
+      if (b.gradientTo) opt.dataset.gradientTo = b.gradientTo;
+      if (b.imageUrl) opt.dataset.imageUrl = b.imageUrl;
+      sel.appendChild(opt);
+    }
+  });
+
+  PRESET_BADGE_TEMPLATES.forEach(tpl => {
+    const key = tpl.label.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      const opt = document.createElement('option');
+      opt.value = tpl.label;
+      opt.textContent = tpl.label;
+      opt.dataset.icon = tpl.icon;
+      opt.dataset.color = tpl.color;
+      if (tpl.gradientFrom) opt.dataset.gradientFrom = tpl.gradientFrom;
+      if (tpl.gradientTo) opt.dataset.gradientTo = tpl.gradientTo;
+      sel.appendChild(opt);
+    }
+  });
+  sel.value = prev;
+}
+
+function renderBulkRemoveBadgeOptions(selectedUsers: AppUser[]): void {
+  const sel = getEl<HTMLSelectElement>('bulk-remove-badge-select');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- Chọn danh hiệu hiện có --</option>';
+
+  const labelsMap = new Map<string, string>();
+  selectedUsers.forEach(u => {
+    const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
+    const isTop1 = sorted[0]?.uid === u.uid;
+    const postsCount = state.threads.filter(t => t.authorUid === u.uid || t.authorId === u.uid).length;
+    getUserBadges(u, isTop1, { postsCount, favoritesCount: 0 }, state.systemOverrides).forEach(b => {
+      const k = b.label.toLowerCase();
+      if (!labelsMap.has(k)) labelsMap.set(k, b.label);
+    });
+  });
+
+  labelsMap.forEach(lbl => {
+    const opt = document.createElement('option');
+    opt.value = lbl;
+    opt.textContent = lbl;
+    sel.appendChild(opt);
+  });
+}
+
+function openBulkEditModal(): void {
+  const selectedUsers = state.users.filter(u => state.selectedUserUids.has(u.uid));
+  if (selectedUsers.length === 0) {
+    showToast('Vui lòng chọn ít nhất 1 thành viên để chỉnh sửa hàng loạt.', true);
+    return;
+  }
+
+  state.bulkSelectedEmblem = 'star';
+  state.bulkImageUrl = '';
+
+  const summary = getEl('bulk-edit-target-summary');
+  if (summary) {
+    const previewNames = selectedUsers.slice(0, 4).map(u => u.name).join(', ');
+    const more = selectedUsers.length > 4 ? ` và +${selectedUsers.length - 4} người khác` : '';
+    summary.textContent = `Đang áp dụng cho ${selectedUsers.length} thành viên: ${previewNames}${more}.`;
+  }
+
+  const addCb = getEl<HTMLInputElement>('bulk-enable-add-badge');
+  const remCb = getEl<HTMLInputElement>('bulk-enable-remove-badge');
+  const ptsCb = getEl<HTMLInputElement>('bulk-enable-points');
+  const roleCb = getEl<HTMLInputElement>('bulk-enable-role');
+  if (addCb) addCb.checked = true;
+  if (remCb) remCb.checked = false;
+  if (ptsCb) ptsCb.checked = false;
+  if (roleCb) roleCb.checked = false;
+  getEl('bulk-add-badge-fields')?.classList.remove('hidden');
+  getEl('bulk-remove-badge-fields')?.classList.add('hidden');
+  getEl('bulk-points-fields')?.classList.add('hidden');
+  getEl('bulk-role-fields')?.classList.add('hidden');
+
+  const customInp = getEl<HTMLInputElement>('bulk-custom-badge');
+  const presetSel = getEl<HTMLSelectElement>('bulk-preset-badge');
+  const colSel = getEl<HTMLSelectElement>('bulk-badge-color');
+  const gFromInp = getEl<HTMLInputElement>('bulk-badge-grad-from');
+  const gToInp = getEl<HTMLInputElement>('bulk-badge-grad-to');
+  const remInp = getEl<HTMLInputElement>('bulk-remove-badge-input');
+  const dMonth = getEl<HTMLInputElement>('bulk-delta-month');
+  const dAll = getEl<HTMLInputElement>('bulk-delta-all');
+
+  if (customInp) customInp.value = '';
+  if (presetSel) presetSel.value = '';
+  if (colSel) colSel.value = 'gray';
+  if (gFromInp) gFromInp.value = DEFAULT_GRADIENT_FROM;
+  if (gToInp) gToInp.value = DEFAULT_GRADIENT_TO;
+  if (remInp) remInp.value = '';
+  if (dMonth) dMonth.value = '0';
+  if (dAll) dAll.value = '0';
+
+  syncBulkGradRow();
+  renderBulkImgPreview();
+  renderBulkQuickCloudBadges();
+  renderBulkPresetOptions();
+  renderBulkEmblemPicker();
+  renderBulkRemoveBadgeOptions(selectedUsers);
+
+  getEl('admin-bulk-edit-modal')?.classList.remove('hidden');
+}
+
+function closeBulkEditModal(): void {
+  getEl('admin-bulk-edit-modal')?.classList.add('hidden');
+}
+
 function clearSubscriptions(): void {
   state.unsubs.forEach(u => u());
   state.unsubs = [];
@@ -1105,6 +1366,10 @@ function startAdminSubscriptions(): void {
   state.unsubs.push(
     subscribeUsers(users => {
       state.users = users;
+      const validSet = new Set(users.map(u => u.uid));
+      state.selectedUserUids.forEach(uid => {
+        if (!validSet.has(uid)) state.selectedUserUids.delete(uid);
+      });
       renderKpis();
       renderAdminUsersList();
       renderAdminThreadsList();
@@ -1114,6 +1379,8 @@ function startAdminSubscriptions(): void {
       renderCustomBadgesLibrary();
       renderPresetBadgeSelectOptions();
       renderQuickCloudBadgesForUser();
+      renderBulkPresetOptions();
+      renderBulkQuickCloudBadges();
     }),
     subscribeSystemBadges(overrides => {
       state.systemOverrides = overrides;
@@ -1208,6 +1475,180 @@ function bindEvents(): void {
     renderAdminUsersList();
   });
   getEl('admin-user-search')?.addEventListener('input', renderAdminUsersList);
+  getEl<HTMLInputElement>('admin-select-all-users')?.addEventListener('change', e => {
+    const checked = (e.target as HTMLInputElement).checked;
+    const { filtered } = getSortedAndFilteredUsers();
+    filtered.forEach(u => {
+      if (checked) state.selectedUserUids.add(u.uid);
+      else state.selectedUserUids.delete(u.uid);
+    });
+    renderAdminUsersList();
+  });
+  getEl('btn-admin-clear-selection')?.addEventListener('click', () => {
+    state.selectedUserUids.clear();
+    renderAdminUsersList();
+  });
+  getEl('btn-open-bulk-edit')?.addEventListener('click', openBulkEditModal);
+  getEl('btn-close-bulk-edit')?.addEventListener('click', closeBulkEditModal);
+  getEl('btn-cancel-bulk-edit')?.addEventListener('click', closeBulkEditModal);
+  getEl('admin-bulk-edit-modal')?.addEventListener('click', e => {
+    if (e.target === getEl('admin-bulk-edit-modal')) closeBulkEditModal();
+  });
+
+  getEl<HTMLInputElement>('bulk-enable-add-badge')?.addEventListener('change', e => {
+    getEl('bulk-add-badge-fields')?.classList.toggle('hidden', !(e.target as HTMLInputElement).checked);
+  });
+  getEl<HTMLInputElement>('bulk-enable-remove-badge')?.addEventListener('change', e => {
+    getEl('bulk-remove-badge-fields')?.classList.toggle('hidden', !(e.target as HTMLInputElement).checked);
+  });
+  getEl<HTMLInputElement>('bulk-enable-points')?.addEventListener('change', e => {
+    getEl('bulk-points-fields')?.classList.toggle('hidden', !(e.target as HTMLInputElement).checked);
+  });
+  getEl<HTMLInputElement>('bulk-enable-role')?.addEventListener('change', e => {
+    getEl('bulk-role-fields')?.classList.toggle('hidden', !(e.target as HTMLInputElement).checked);
+  });
+  getEl('bulk-badge-color')?.addEventListener('change', () => {
+    syncBulkGradRow();
+    renderBulkEmblemPicker();
+  });
+  getEl('bulk-badge-grad-from')?.addEventListener('input', renderBulkEmblemPicker);
+  getEl('bulk-badge-grad-to')?.addEventListener('input', renderBulkEmblemPicker);
+  getEl<HTMLSelectElement>('bulk-preset-badge')?.addEventListener('change', e => {
+    const sel = e.target as HTMLSelectElement;
+    const opt = sel.selectedOptions?.[0];
+    if (!opt || !opt.value) return;
+    const customInp = getEl<HTMLInputElement>('bulk-custom-badge');
+    if (customInp && !customInp.value.trim()) customInp.value = opt.value;
+    if (opt.dataset.icon) state.bulkSelectedEmblem = opt.dataset.icon;
+    if (opt.dataset.color) {
+      const colSel = getEl<HTMLSelectElement>('bulk-badge-color');
+      if (colSel) colSel.value = sanitizeBadgeColor(opt.dataset.color, 'gray');
+    }
+    if (opt.dataset.gradientFrom) {
+      const gFromInp = getEl<HTMLInputElement>('bulk-badge-grad-from');
+      if (gFromInp) gFromInp.value = sanitizeHexColor(opt.dataset.gradientFrom, DEFAULT_GRADIENT_FROM);
+    }
+    if (opt.dataset.gradientTo) {
+      const gToInp = getEl<HTMLInputElement>('bulk-badge-grad-to');
+      if (gToInp) gToInp.value = sanitizeHexColor(opt.dataset.gradientTo, DEFAULT_GRADIENT_TO);
+    }
+    state.bulkImageUrl = opt.dataset.imageUrl || '';
+    syncBulkGradRow();
+    renderBulkImgPreview();
+    renderBulkEmblemPicker();
+  });
+  getEl<HTMLInputElement>('bulk-badge-image-file')?.addEventListener('change', async e => {
+    const inp = e.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    try {
+      state.bulkImageUrl = await compressImageFileToDataUrl(file, 64, 0.85);
+      renderBulkImgPreview();
+      renderBulkEmblemPicker();
+      showToast('Đã tải ảnh huy hiệu!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể xử lý ảnh.', true);
+    } finally {
+      inp.value = '';
+    }
+  });
+  getEl('btn-clear-bulk-badge-img')?.addEventListener('click', () => {
+    state.bulkImageUrl = '';
+    renderBulkImgPreview();
+    renderBulkEmblemPicker();
+  });
+  getEl<HTMLSelectElement>('bulk-remove-badge-select')?.addEventListener('change', e => {
+    const val = (e.target as HTMLSelectElement).value;
+    const inp = getEl<HTMLInputElement>('bulk-remove-badge-input');
+    if (inp && val) inp.value = val;
+  });
+  getEl<HTMLFormElement>('form-bulk-edit')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const selectedUsers = state.users.filter(u => state.selectedUserUids.has(u.uid));
+    if (selectedUsers.length === 0) {
+      showToast('Không có thành viên nào được chọn.', true);
+      return;
+    }
+
+    const enableAdd = Boolean(getEl<HTMLInputElement>('bulk-enable-add-badge')?.checked);
+    const enableRemove = Boolean(getEl<HTMLInputElement>('bulk-enable-remove-badge')?.checked);
+    const enablePoints = Boolean(getEl<HTMLInputElement>('bulk-enable-points')?.checked);
+    const enableRole = Boolean(getEl<HTMLInputElement>('bulk-enable-role')?.checked);
+
+    let addBadge: BadgeObj | null = null;
+    if (enableAdd) {
+      const customLabel = getEl<HTMLInputElement>('bulk-custom-badge')?.value.trim() || '';
+      const presetLabel = getEl<HTMLSelectElement>('bulk-preset-badge')?.value.trim() || '';
+      const label = (customLabel || presetLabel).slice(0, 40);
+      if (!label) {
+        showToast('Vui lòng nhập hoặc chọn tên huy hiệu muốn thêm.', true);
+        return;
+      }
+      const color = sanitizeBadgeColor(getEl<HTMLSelectElement>('bulk-badge-color')?.value, 'gray');
+      const gradientFrom = sanitizeHexColor(getEl<HTMLInputElement>('bulk-badge-grad-from')?.value, DEFAULT_GRADIENT_FROM);
+      const gradientTo = sanitizeHexColor(getEl<HTMLInputElement>('bulk-badge-grad-to')?.value, DEFAULT_GRADIENT_TO);
+      addBadge = {
+        icon: state.bulkSelectedEmblem,
+        label,
+        color,
+        ...(color === 'gradient' ? { gradientFrom, gradientTo } : {}),
+        ...(state.bulkImageUrl ? { imageUrl: state.bulkImageUrl } : {})
+      };
+    }
+
+    const removeBadgeLabel = enableRemove
+      ? (getEl<HTMLInputElement>('bulk-remove-badge-input')?.value.trim() ||
+         getEl<HTMLSelectElement>('bulk-remove-badge-select')?.value.trim() ||
+         '')
+      : '';
+    if (enableRemove && !removeBadgeLabel) {
+      showToast('Vui lòng chọn hoặc nhập tên huy hiệu cần gỡ.', true);
+      return;
+    }
+
+    const deltaPointsMonth = enablePoints ? (parseInt(getEl<HTMLInputElement>('bulk-delta-month')?.value || '0', 10) || 0) : 0;
+    const deltaPointsAll = enablePoints ? (parseInt(getEl<HTMLInputElement>('bulk-delta-all')?.value || '0', 10) || 0) : 0;
+    const roleVal = enableRole
+      ? (getEl<HTMLSelectElement>('bulk-user-role')?.value === 'admin' ? 'admin' : 'user')
+      : null;
+
+    if (!addBadge && !removeBadgeLabel && deltaPointsMonth === 0 && deltaPointsAll === 0 && !roleVal) {
+      showToast('Vui lòng bật và điền ít nhất một thao tác cần áp dụng.', true);
+      return;
+    }
+
+    const submitBtn = getEl<HTMLButtonElement>('btn-submit-bulk-edit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang cập nhật...';
+    }
+    try {
+      const res = await adminBulkUpdateUsersInCloud(
+        selectedUsers,
+        {
+          addBadge,
+          removeBadgeLabel,
+          deltaPointsMonth,
+          deltaPointsAll,
+          role: roleVal
+        },
+        state.currentAdminUid
+      );
+      closeBulkEditModal();
+      state.selectedUserUids.clear();
+      renderAdminUsersList();
+      showToast(`Đã cập nhật hàng loạt cho ${res.updatedCount} thành viên!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật hàng loạt. Vui lòng thử lại.', true);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Áp dụng hàng loạt';
+      }
+    }
+  });
+
   getEl('btn-admin-reset-month')?.addEventListener('click', async () => {
     if (!confirm('Đặt lại điểm tháng của toàn bộ thành viên về 0? (Điểm vĩnh viễn được giữ nguyên)')) return;
     try {

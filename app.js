@@ -58,6 +58,7 @@ import {
   deleteThreadInCloud,
   toggleFollowInCloud,
   adminUpdateUserInCloud,
+  adminBulkUpdateUsersInCloud,
   adminResetMonthlyPointsInCloud,
   adminDeleteUserInCloud,
   deleteWordInCloud,
@@ -234,6 +235,12 @@ import {
     selectedEmblemKey: 'star',
     mainUserBadgeImageUrl: '',
     editingMainBadgeChipIdx: null,
+    badgeBaselineReadyForUid: null,
+    usersLoaded: false,
+    threadsLoaded: false,
+    favoritesLoadedForUid: null,
+    knownBadgeKeys: new Set(),
+    mainSelectedUserIds: new Set(),
     custDraft: {
       name: '',
       avatarUrl: '',
@@ -287,8 +294,6 @@ import {
 
     // Tab 2: Community (Threads style)
     commTagFilterList: document.getElementById('comm-tag-filter-list'),
-    commMembersCount: document.getElementById('comm-members-count'),
-    commMembersStrip: document.getElementById('comm-members-strip'),
     composerAvatar: document.getElementById('composer-avatar'),
     threadsInputText: document.getElementById('threads-input-text'),
     threadsComposerTag: document.getElementById('threads-composer-tag'),
@@ -402,6 +407,7 @@ import {
 
     // Navigation
     navItems: document.querySelectorAll('.nav-item'),
+    navAdminPendingDot: document.getElementById('nav-admin-pending-dot'),
     tabPanels: document.querySelectorAll('.tab-panel'),
     toastContainer: document.getElementById('toast-container'),
 
@@ -416,6 +422,11 @@ import {
     adminUserModal: document.getElementById('admin-user-modal'),
     btnCloseUserModal: document.getElementById('btn-close-user-modal'),
     btnAdminResetMonth: document.getElementById('btn-admin-reset-month'),
+    mainBulkSelectAllCb: document.getElementById('main-bulk-select-all-cb'),
+    mainBulkSelectedCount: document.getElementById('main-bulk-selected-count'),
+    mainBulkBadgeInput: document.getElementById('main-bulk-badge-input'),
+    mainBulkBadgeColor: document.getElementById('main-bulk-badge-color'),
+    btnMainBulkApply: document.getElementById('btn-main-bulk-apply'),
     adminUserListContainer: document.getElementById('admin-user-list-container'),
 
     // User Profile Modal (Click avatar anywhere)
@@ -519,8 +530,16 @@ import {
 
   function initTheme() {
     applyTheme(state.theme);
+    let themeAnimTimer = null;
     el.btnTheme?.addEventListener('click', () => {
       const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+      if (el.btnTheme) {
+        el.btnTheme.classList.remove('is-switching');
+        void el.btnTheme.offsetWidth;
+        el.btnTheme.classList.add('is-switching');
+        if (themeAnimTimer) clearTimeout(themeAnimTimer);
+        themeAnimTimer = setTimeout(() => el.btnTheme?.classList.remove('is-switching'), 560);
+      }
       applyTheme(nextTheme);
     });
   }
@@ -583,6 +602,9 @@ import {
         state.hasGoogleProvider = false;
         state.privateInfo = { email: '', phone: '', authType: 'google' };
         state.favoriteWordIds = [];
+        state.favoritesLoadedForUid = null;
+        state.badgeBaselineReadyForUid = null;
+        state.knownBadgeKeys = new Set();
         updateFavButtonState();
         updateAuthUI();
         renderThreadsFeed();
@@ -607,12 +629,23 @@ import {
         state.privateInfo = privInfo;
 
         if (el.inputLinkEmail) el.inputLinkEmail.value = privInfo.email || state.authEmail || '';
-        if (el.inputLinkPhone) el.inputLinkPhone.value = privInfo.phone || '';
+        if (el.inputLinkPhone) {
+          const rawSavedPhone = String(privInfo.phone || '').trim();
+          el.inputLinkPhone.value = /^\+84\d{9}$/.test(rawSavedPhone) ? `0${rawSavedPhone.slice(3)}` : rawSavedPhone;
+        }
 
         state.favoritesUnsub = subscribeFavorites(finalProfile.id, favIds => {
           state.favoriteWordIds = favIds;
+          state.favoritesLoadedForUid = finalProfile.id;
           updateFavButtonState();
           updateAuthUI();
+          if (state.badgeBaselineReadyForUid !== finalProfile.id) {
+            if (state.usersLoaded && state.threadsLoaded) {
+              syncBadgeUnlockTracking(false);
+            }
+          } else {
+            syncBadgeUnlockTracking(true);
+          }
         });
 
         if (finalProfile.role === 'admin') {
@@ -641,7 +674,6 @@ import {
               if (!merged.some(u => u.id === finalProfile.id)) merged.unshift(finalProfile);
               state.users = merged;
               updateAuthUI();
-              renderCommunityMembers();
               renderThreadsFeed();
               renderLeaderboard();
             }
@@ -649,7 +681,6 @@ import {
           .catch(() => {});
 
         updateAuthUI();
-        renderCommunityMembers();
         renderThreadsFeed();
         renderLeaderboard();
       } catch (err) {
@@ -670,8 +701,17 @@ import {
           }
         }
         state.users = users;
+        state.usersLoaded = true;
         updateAuthUI();
-        renderCommunityMembers();
+        if (state.currentUser) {
+          if (state.badgeBaselineReadyForUid !== state.currentUser.id) {
+            if (state.threadsLoaded && state.favoritesLoadedForUid === state.currentUser.id) {
+              syncBadgeUnlockTracking(false);
+            }
+          } else {
+            syncBadgeUnlockTracking(true);
+          }
+        }
         renderLeaderboard();
         renderThreadsFeed();
         if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
@@ -698,7 +738,6 @@ import {
       overrides => {
         state.systemOverrides = overrides;
         updateAuthUI();
-        renderCommunityMembers();
         renderLeaderboard();
         renderThreadsFeed();
         if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
@@ -830,13 +869,13 @@ import {
     const rawPhone = el.inputLinkPhone?.value.trim() || '';
 
     if (!rawEmail && !rawPhone) {
-      showToast('Vui lòng nhập Gmail/Email hoặc Số điện thoại (+84) để kết nối.', true);
+      showToast('Vui lòng nhập Gmail/Email hoặc Số điện thoại (bắt đầu bằng số 0) để kết nối.', true);
       return;
     }
 
     const phoneCheck = validateVietnamPhone(rawPhone);
     if (!phoneCheck.valid) {
-      showToast(phoneCheck.error || 'Số điện thoại +84 không hợp lệ.', true);
+      showToast(phoneCheck.error || 'Số điện thoại không hợp lệ (phải bắt đầu bằng số 0).', true);
       return;
     }
 
@@ -999,6 +1038,14 @@ import {
       if (el.adminToolsCard) el.adminToolsCard.classList.toggle('hidden', !isAdmin);
       renderUserWordsList();
     }
+    updateAdminPendingNavDot();
+  }
+
+  function updateAdminPendingNavDot() {
+    if (!el.navAdminPendingDot) return;
+    const isAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
+    const pendingCount = state.customWords.filter(w => w.status === 'pending').length;
+    el.navAdminPendingDot.classList.toggle('hidden', !(isAdmin && pendingCount > 0));
   }
 
   // ==========================================================================
@@ -1016,52 +1063,59 @@ import {
     };
   }
 
-  function getCurrentUserBadgeCount() {
-    if (!state.currentUser) return 0;
+  function getCurrentUserResolvedBadges() {
+    if (!state.currentUser) return [];
     const sorted = [...state.users].sort((a, b) => (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0));
     const isTop1 = sorted[0] && sorted[0].id === state.currentUser.id;
-    return getUserBadges(state.currentUser, isTop1, getUserBadgeStats(state.currentUser.id), state.systemOverrides).length;
+    return getUserBadges(state.currentUser, isTop1, getUserBadgeStats(state.currentUser.id), state.systemOverrides);
   }
 
-  function renderCommunityMembers() {
-    if (!el.commMembersStrip) return;
-    if (el.commMembersCount) el.commMembersCount.textContent = String(state.users.length);
+  function getCurrentUserBadgeCount() {
+    return getCurrentUserResolvedBadges().length;
+  }
 
-    if (state.users.length === 0) {
-      el.commMembersStrip.innerHTML = '<span style="font-size: 0.76rem; color: var(--text-muted);">Đang tải danh sách thành viên...</span>';
+  function syncBadgeUnlockTracking(announce = true) {
+    if (!state.currentUser) {
+      state.badgeBaselineReadyForUid = null;
+      state.knownBadgeKeys = new Set();
+      return;
+    }
+    const badges = getCurrentUserResolvedBadges();
+    const keys = new Set(badges.map(b => b.autoKey || `lbl:${(b.label || '').toLowerCase()}`));
+
+    if (!announce || state.badgeBaselineReadyForUid !== state.currentUser.id) {
+      state.badgeBaselineReadyForUid = state.currentUser.id;
+      state.knownBadgeKeys = keys;
       return;
     }
 
-    const sorted = [...state.users].sort((a, b) => {
-      const pDiff = (Number(b.pointsMonth) || 0) - (Number(a.pointsMonth) || 0);
-      if (pDiff !== 0) return pDiff;
-      return (Number(b.joinedAt) || 0) - (Number(a.joinedAt) || 0);
+    const newlyEarned = badges.filter(b => {
+      const k = b.autoKey || `lbl:${(b.label || '').toLowerCase()}`;
+      return !state.knownBadgeKeys.has(k);
     });
-    const top1Id = sorted[0]?.id;
+    state.knownBadgeKeys = keys;
 
-    el.commMembersStrip.innerHTML = '';
-    sorted.forEach(u => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'comm-member-chip';
-      chip.setAttribute('data-user-id', u.id);
-      chip.setAttribute('title', `Xem hồ sơ ${u.name}`);
-      const nameAttrs = getStyledNameAttrs(u);
-      const topBadge = getUserBadges(u, u.id === top1Id, getUserBadgeStats(u.id), state.systemOverrides)[0];
-      const badgeHtml = topBadge ? renderBadgeSymbolHtml(topBadge, 'sm') : '';
-      chip.innerHTML = `
-        <span style="width: 22px; height: 22px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: inline-flex;">${renderUserAvatarHtml(u, 22)}</span>
-        <span class="comm-member-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${escapeHTML(u.name)}</span>
-        ${badgeHtml}
-      `;
-      el.commMembersStrip.appendChild(chip);
-    });
+    if (newlyEarned.length > 0) {
+      const labels = newlyEarned.slice(0, 3).map(b => b.label).join(', ');
+      const extra = newlyEarned.length > 3 ? ` (+${newlyEarned.length - 3})` : '';
+      showToast(`Chúc mừng! Bạn vừa đạt danh hiệu mới: ${labels}${extra}`);
+    }
   }
 
   function initThreadsCommunity() {
     subscribeThreads(threads => {
       state.threads = threads;
-      renderCommunityMembers();
+      state.threadsLoaded = true;
+      updateAuthUI();
+      if (state.currentUser) {
+        if (state.badgeBaselineReadyForUid !== state.currentUser.id) {
+          if (state.usersLoaded && state.favoritesLoadedForUid === state.currentUser.id) {
+            syncBadgeUnlockTracking(false);
+          }
+        } else {
+          syncBadgeUnlockTracking(true);
+        }
+      }
       renderThreadsFeed();
       if (state.activeReplyingThreadId) {
         const activeThread = state.threads.find(t => t.id === state.activeReplyingThreadId);
@@ -1071,7 +1125,6 @@ import {
         openUserProfileModal(state.activeViewingUserId);
       }
     });
-    renderCommunityMembers();
     renderThreadsFeed();
   }
 
@@ -2692,6 +2745,68 @@ import {
 
     // Import JSON Backup
     el.inputImportBackupFile?.addEventListener('change', handleImportBackupJSON);
+
+    // Quick Bulk Badge Actions in Main User Manager Modal
+    el.mainBulkSelectAllCb?.addEventListener('change', (e) => {
+      const checked = e.target.checked;
+      state.users.forEach(u => {
+        if (checked) state.mainSelectedUserIds.add(u.id);
+        else state.mainSelectedUserIds.delete(u.id);
+      });
+      openUserManagerModal();
+    });
+
+    el.btnMainBulkApply?.addEventListener('click', async () => {
+      if (!state.currentUser || state.currentUser.role !== 'admin') return;
+      const targets = state.users.filter(u => state.mainSelectedUserIds.has(u.id));
+      if (targets.length === 0) {
+        showToast('Vui lòng chọn ít nhất 1 thành viên.', true);
+        return;
+      }
+      const label = (el.mainBulkBadgeInput?.value || '').trim().slice(0, 40);
+      if (!label) {
+        showToast('Vui lòng nhập tên danh hiệu muốn tặng chung.', true);
+        el.mainBulkBadgeInput?.focus();
+        return;
+      }
+      const color = sanitizeBadgeColor(el.mainBulkBadgeColor?.value, 'gray');
+      const btn = el.btnMainBulkApply;
+      if (btn) btn.disabled = true;
+      try {
+        const res = await adminBulkUpdateUsersInCloud(
+          targets,
+          {
+            addBadge: {
+              icon: 'star',
+              label,
+              color
+            }
+          },
+          state.currentUser.id
+        );
+        if (el.mainBulkBadgeInput) el.mainBulkBadgeInput.value = '';
+        state.mainSelectedUserIds.clear();
+        openUserManagerModal();
+        showToast(`Đã tặng danh hiệu "${label}" cho ${res.updatedCount} thành viên!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể tặng danh hiệu hàng loạt.', true);
+      } finally {
+        syncMainBulkToolbarState();
+      }
+    });
+  }
+
+  function syncMainBulkToolbarState(listUsers = state.users) {
+    const count = state.mainSelectedUserIds.size;
+    if (el.mainBulkSelectedCount) el.mainBulkSelectedCount.textContent = `Đã chọn: ${count}`;
+    if (el.btnMainBulkApply) el.btnMainBulkApply.disabled = count === 0;
+    if (el.mainBulkSelectAllCb) {
+      const allSel = listUsers.length > 0 && listUsers.every(u => state.mainSelectedUserIds.has(u.id));
+      const someSel = listUsers.some(u => state.mainSelectedUserIds.has(u.id));
+      el.mainBulkSelectAllCb.checked = allSel;
+      el.mainBulkSelectAllCb.indeterminate = !allSel && someSel;
+    }
   }
 
   function openUserManagerModal() {
@@ -2703,23 +2818,33 @@ import {
     if (!el.adminUserListContainer) return;
     el.adminUserListContainer.innerHTML = '';
 
+    const validIds = new Set(state.users.map(u => u.id));
+    state.mainSelectedUserIds.forEach(id => {
+      if (!validIds.has(id)) state.mainSelectedUserIds.delete(id);
+    });
+
     const isMonthly = state.activeLbPeriod === 'month';
     const scoreKey = isMonthly ? 'pointsMonth' : 'pointsAll';
     const sortedUsers = [...state.users].sort((a, b) => (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0));
+    syncMainBulkToolbarState(sortedUsers);
 
     sortedUsers.forEach((user, idx) => {
       const row = document.createElement('div');
       row.className = 'user-item-row';
       const isSelf = user.id === state.currentUser.id;
+      const isChecked = state.mainSelectedUserIds.has(user.id);
       const crown = user.role === 'admin'
         ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm')
         : '<span class="role-tag">Thành viên</span>';
 
       const rowNameAttrs = getStyledNameAttrs(user);
       row.innerHTML = `
-        <div class="user-meta-left" data-user-id="${user.id}" title="Xem hồ sơ" style="cursor: pointer;">
-          <div class="user-row-name">#${idx + 1} <span class="${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(user.name)}</span> ${crown}</div>
-          <span class="user-row-stats">Điểm tháng: ${user.pointsMonth || 0} · Vĩnh viễn: ${user.pointsAll || 0} · ${user.wordsAdded || 0} từ</span>
+        <div class="user-row-check-wrap">
+          <input type="checkbox" class="main-user-select-cb" ${isChecked ? 'checked' : ''} aria-label="Chọn ${escapeHTML(user.name)}" />
+          <div class="user-meta-left" data-user-id="${user.id}" title="Xem hồ sơ" style="cursor: pointer;">
+            <div class="user-row-name">#${idx + 1} <span class="${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(user.name)}</span> ${crown}</div>
+            <span class="user-row-stats">Điểm tháng: ${user.pointsMonth || 0} · Vĩnh viễn: ${user.pointsAll || 0} · ${user.wordsAdded || 0} từ</span>
+          </div>
         </div>
         <div class="user-row-actions">
           <button class="btn-user-action-sm edit" data-action="edit-user" title="Sửa điểm, danh hiệu & từ">
@@ -2736,6 +2861,13 @@ import {
           ` : '<span style="font-size: 0.72rem; color: var(--text-muted);">(Tài khoản của bạn)</span>'}
         </div>
       `;
+
+      const cb = row.querySelector('.main-user-select-cb');
+      cb?.addEventListener('change', () => {
+        if (cb.checked) state.mainSelectedUserIds.add(user.id);
+        else state.mainSelectedUserIds.delete(user.id);
+        syncMainBulkToolbarState(sortedUsers);
+      });
 
       row.querySelector('[data-action="edit-user"]')?.addEventListener('click', () => {
         if (el.adminUserModal) el.adminUserModal.classList.add('hidden');
@@ -2765,6 +2897,7 @@ import {
           if (confirm(`Xác nhận xóa tài khoản "${user.name}"?`)) {
             try {
               await adminDeleteUserInCloud(user.id);
+              state.mainSelectedUserIds.delete(user.id);
               showToast(`Đã xóa tài khoản "${user.name}".`);
               openUserManagerModal();
             } catch (err) {
@@ -2845,6 +2978,7 @@ import {
     }
     renderUserWordsList();
     renderBrowseList();
+    updateAdminPendingNavDot();
   }
 
   async function loadDictionaryData() {
@@ -3444,9 +3578,46 @@ import {
     if (el.quizFinalMessage) el.quizFinalMessage.textContent = message;
 
     if (state.currentUser) {
-      recordQuizAttemptInCloud(state.currentUser.id, score, total).catch(err => {
-        console.warn('Không thể lưu lịch sử luyện tập:', err);
-      });
+      if (state.badgeBaselineReadyForUid !== state.currentUser.id) {
+        syncBadgeUnlockTracking(false);
+      }
+      const nextQuizCount = (Number(state.currentUser.quizCount) || 0) + 1;
+      const nextBestScore = Math.max(Number(state.currentUser.bestQuizScore) || 0, score);
+      state.currentUser.quizCount = nextQuizCount;
+      state.currentUser.bestQuizScore = nextBestScore;
+      const userIdx = state.users.findIndex(u => u.id === state.currentUser.id);
+      if (userIdx !== -1) {
+        state.users[userIdx] = {
+          ...state.users[userIdx],
+          quizCount: nextQuizCount,
+          bestQuizScore: nextBestScore
+        };
+      }
+      updateAuthUI();
+      renderLeaderboard();
+      syncBadgeUnlockTracking(true);
+
+      recordQuizAttemptInCloud(state.currentUser.id, score, total)
+        .then(res => {
+          if (state.currentUser && res) {
+            state.currentUser.quizCount = res.quizCount;
+            state.currentUser.bestQuizScore = res.bestQuizScore;
+            const idx2 = state.users.findIndex(u => u.id === state.currentUser.id);
+            if (idx2 !== -1) {
+              state.users[idx2] = {
+                ...state.users[idx2],
+                quizCount: res.quizCount,
+                bestQuizScore: res.bestQuizScore
+              };
+            }
+            updateAuthUI();
+            renderLeaderboard();
+            syncBadgeUnlockTracking(true);
+          }
+        })
+        .catch(err => {
+          console.warn('Không thể lưu lịch sử luyện tập:', err);
+        });
     }
 
     showQuizScreen('result');
@@ -3596,14 +3767,21 @@ import {
       panel.classList.toggle('active', panel.id === targetTabId);
     });
 
-    el.navItems.forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === targetTabId);
+    let activeIndex = 0;
+    el.navItems.forEach((btn, index) => {
+      const isActive = btn.getAttribute('data-tab') === targetTabId;
+      btn.classList.toggle('active', isActive);
+      if (isActive) activeIndex = index;
     });
+
+    const bottomNavEl = document.querySelector('.bottom-nav');
+    if (bottomNavEl) {
+      bottomNavEl.style.setProperty('--nav-idx', String(activeIndex));
+    }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     if (targetTabId === 'tab-community') {
-      renderCommunityMembers();
       renderThreadsFeed();
     } else if (targetTabId === 'tab-leaderboard') {
       renderLeaderboard();

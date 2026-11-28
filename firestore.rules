@@ -292,10 +292,10 @@ service cloud.firestore {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(docId);
         allow list: if isOwner(userId) || isRootAdminEmail();
         allow create: if (isOwner(userId) || isAdmin()) && isValidId(docId) && isValidPrivateInfo(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time && (
-          !('phone' in incoming()) || incoming().phone == '' || incoming().phone.matches('^\\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}$')
+          !('phone' in incoming()) || incoming().phone == '' || incoming().phone.matches('^0(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}$')
         );
         allow update: if (isOwner(userId) || isAdmin()) && isValidId(docId) && isValidPrivateInfo(incoming()) && incoming().uid == userId && incoming().updatedAt == request.time && (
-          !('phone' in incoming()) || (('phone' in existing()) && incoming().phone == existing().phone) || incoming().phone == '' || incoming().phone.matches('^\\+84(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}$')
+          !('phone' in incoming()) || (('phone' in existing()) && incoming().phone == existing().phone) || incoming().phone == '' || incoming().phone.matches('^0(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}$')
         );
         allow delete: if isAdmin() && isValidId(docId);
       }
