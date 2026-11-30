@@ -20,8 +20,8 @@
         "username": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[a-z0-9][a-z0-9_-]*$" },
         "name": { "type": "string", "minLength": 2, "maxLength": 24 },
         "avatarUrl": { "type": "string", "maxLength": 200000 },
-        "nameFont": { "type": "string", "enum": ["default", "ginto", "sakura", "mint", "pixel", "neo", "gothic", "handwritten", "serif", "mono", "display", "script"] },
-        "nameColor": { "type": "string", "enum": ["default", "sky", "emerald", "gold", "rose", "violet", "gradient-sunset", "gradient-ocean", "custom-gradient"] },
+        "nameFont": { "type": "string", "enum": ["default", "modern", "bubble", "condensed", "soft", "pixel_serif", "arcade", "serif", "bold_sans", "tech", "gothic", "script", "ginto", "sakura", "mint", "pixel", "neo", "handwritten", "mono", "display"] },
+        "nameColor": { "type": "string", "enum": ["solid", "gradient", "neon", "cartoon", "pop", "gummy", "prism", "default", "sky", "emerald", "gold", "rose", "violet", "gradient-sunset", "gradient-ocean", "custom-gradient"] },
         "nameGradientFrom": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
         "nameGradientTo": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
         "badgeGradientFrom": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
@@ -137,7 +137,7 @@
     },
     "ThreadPost": {
       "title": "ThreadPost",
-      "description": "Community discussion post.",
+      "description": "Community discussion post with optional photo or video attachments.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -145,14 +145,30 @@
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "authorRole": { "type": "string", "enum": ["user", "admin"] },
         "tag": { "type": "string", "maxLength": 40 },
-        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "content": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "media": { "type": "array", "description": "Up to 4 attached photo or video items." },
         "isPinned": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["approved", "pending_review", "rejected"] },
+        "moderationReason": { "type": "string", "maxLength": 200 },
+        "moderatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "moderatedAt": { "type": "string", "format": "date-time" },
         "likesCount": { "type": "integer" },
         "repliesCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "authorUid", "authorName", "authorRole", "tag", "content", "isPinned", "likesCount", "repliesCount", "createdAt", "updatedAt"]
+    },
+    "SavedThread": {
+      "title": "SavedThread",
+      "description": "User bookmarked community post reference.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadId", "uid", "createdAt"]
     },
     "ThreadLike": {
       "title": "ThreadLike",
@@ -234,6 +250,10 @@
     "/users/{userId}/favorites/{wordId}": {
       "schema": { "$ref": "#/entities/FavoriteWord" },
       "description": "User bookmarked favorite words."
+    },
+    "/users/{userId}/saved_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/SavedThread" },
+      "description": "User bookmarked community discussion posts."
     },
     "/users/{userId}/quiz_attempts/{attemptId}": {
       "schema": { "$ref": "#/entities/QuizAttempt" },

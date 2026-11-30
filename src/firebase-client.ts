@@ -31,11 +31,18 @@ import {
   type Unsubscribe,
   type QueryDocumentSnapshot
 } from 'firebase/firestore';
+import {
+  getStorage,
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL
+} from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -108,19 +115,38 @@ export async function testConnection(): Promise<boolean> {
 void testConnection();
 
 // ============================================================================
-// SHARED DATA TYPES & SANITIZERS (DISCORD NITRO FONTS, 2-COLOR GRADIENTS, TIERS)
+// SHARED DATA TYPES & SANITIZERS (12 FONTS, 7 COLOR EFFECTS, 2-COLOR GRADIENTS)
 // ============================================================================
 export type NameFontKey =
   | 'default'
+  | 'modern'
+  | 'bubble'
+  | 'condensed'
+  | 'soft'
+  | 'pixel_serif'
+  | 'arcade'
+  | 'serif'
+  | 'bold_sans'
+  | 'tech'
+  | 'gothic'
+  | 'script'
   | 'ginto'
   | 'sakura'
   | 'mint'
   | 'pixel'
   | 'neo'
-  | 'gothic'
-  | 'handwritten';
+  | 'handwritten'
+  | 'mono'
+  | 'display';
 
 export type NameColorKey =
+  | 'solid'
+  | 'gradient'
+  | 'neon'
+  | 'cartoon'
+  | 'pop'
+  | 'gummy'
+  | 'prism'
   | 'default'
   | 'sky'
   | 'emerald'
@@ -131,44 +157,72 @@ export type NameColorKey =
   | 'gradient-ocean'
   | 'custom-gradient';
 
-export const NAME_FONTS: { key: NameFontKey; label: string; nitroNote: string }[] = [
-  { key: 'default', label: 'gg sans (Mặc định)', nitroNote: 'Chuẩn Discord' },
-  { key: 'ginto', label: 'Ginto (Nitro Đậm)', nitroNote: 'Hình học nổi bật' },
-  { key: 'sakura', label: 'Sakura (Thanh lịch)', nitroNote: 'Serif mềm mại' },
-  { key: 'mint', label: 'Mint (Bong bóng)', nitroNote: 'Bo tròn hiện đại' },
-  { key: 'pixel', label: 'Pixel (Arcade)', nitroNote: 'Game 8-bit' },
-  { key: 'neo', label: 'Neo (Công nghệ)', nitroNote: 'Tương lai sắc nét' },
-  { key: 'gothic', label: 'Gothic (Hoàng gia)', nitroNote: 'Cổ điển uy nghi' },
-  { key: 'handwritten', label: 'Thư pháp (Viết tay)', nitroNote: 'Nét bút uyển chuyển' }
+export const NAME_FONTS: { key: NameFontKey; label: string; sample: string; note: string }[] = [
+  { key: 'default', label: 'Mặc định', sample: 'Gg', note: 'Chuẩn hệ thống' },
+  { key: 'modern', label: 'Hiện đại', sample: 'Gg', note: 'Nét gọn thanh lịch' },
+  { key: 'bubble', label: 'Bong bóng', sample: 'Gg', note: 'Bo tròn vui tươi' },
+  { key: 'condensed', label: 'Mạnh mẽ', sample: 'Gg', note: 'Nét cao nổi bật' },
+  { key: 'soft', label: 'Mềm mại', sample: 'Gg', note: 'Tròn dịu thân thiện' },
+  { key: 'pixel_serif', label: 'Pixel Cổ', sample: 'Gg', note: 'Retro cổ điển' },
+  { key: 'arcade', label: 'Arcade', sample: 'Gg', note: 'Game 8-bit' },
+  { key: 'serif', label: 'Thanh lịch', sample: 'Gg', note: 'Chữ có chân' },
+  { key: 'bold_sans', label: 'Đậm nét', sample: 'Gg', note: 'Cá tính hiện đại' },
+  { key: 'tech', label: 'Công nghệ', sample: 'Gg', note: 'Góc cạnh tương lai' },
+  { key: 'gothic', label: 'Hoàng gia', sample: 'Gg', note: 'Cổ điển uy nghi' },
+  { key: 'script', label: 'Viết tay', sample: 'Gg', note: 'Nét bút uyển chuyển' }
 ];
 
-export const NAME_COLORS: { key: NameColorKey; label: string; swatch: string }[] = [
-  { key: 'default', label: 'Mặc định', swatch: '#64748b' },
-  { key: 'sky', label: 'Xanh dương', swatch: '#0284c7' },
-  { key: 'emerald', label: 'Xanh lá', swatch: '#059669' },
-  { key: 'gold', label: 'Vàng kim', swatch: '#d97706' },
-  { key: 'rose', label: 'Đỏ ruby', swatch: '#e11d48' },
-  { key: 'violet', label: 'Tím Nitro', swatch: '#7c3aed' },
-  { key: 'gradient-sunset', label: 'Hoàng hôn', swatch: 'linear-gradient(135deg, #f97316, #ec4899)' },
-  { key: 'gradient-ocean', label: 'Đại dương', swatch: 'linear-gradient(135deg, #06b6d4, #6366f1)' },
-  { key: 'custom-gradient', label: 'Tự chọn 2 màu', swatch: 'linear-gradient(135deg, #f472b6, #60a5fa)' }
+export const NAME_COLORS: {
+  key: NameColorKey;
+  label: string;
+  needsCustomColor: boolean;
+  isRainbowDot?: boolean;
+  defaultFrom: string;
+  defaultTo: string;
+}[] = [
+  { key: 'solid', label: 'Đơn sắc', needsCustomColor: false, defaultFrom: '#2563eb', defaultTo: '#2563eb' },
+  { key: 'gradient', label: 'Chuyển Màu', needsCustomColor: true, defaultFrom: '#2dd4bf', defaultTo: '#a16207' },
+  { key: 'neon', label: 'Neon', needsCustomColor: true, defaultFrom: '#7c3aed', defaultTo: '#a855f7' },
+  { key: 'cartoon', label: 'Hoạt Hình', needsCustomColor: true, defaultFrom: '#ec4899', defaultTo: '#4c0519' },
+  { key: 'pop', label: 'Pop', needsCustomColor: true, defaultFrom: '#10b981', defaultTo: '#0f172a' },
+  { key: 'gummy', label: 'Gummy', needsCustomColor: false, isRainbowDot: true, defaultFrom: '#ec4899', defaultTo: '#60a5fa' },
+  { key: 'prism', label: 'Prism', needsCustomColor: false, isRainbowDot: true, defaultFrom: '#ca8a04', defaultTo: '#8b5cf6' }
 ];
 
-export const DISCORD_GRADIENT_PRESETS: { label: string; from: string; to: string }[] = [
-  { label: 'Nitro Hồng - Xanh', from: '#f472b6', to: '#60a5fa' },
-  { label: 'Blurple - Cyan', from: '#5865f2', to: '#06b6d4' },
+export const NAME_GRADIENT_PRESETS: { label: string; from: string; to: string }[] = [
+  { label: 'Ngọc - Nâu Vàng', from: '#2dd4bf', to: '#a16207' },
+  { label: 'Hồng - Xanh', from: '#f472b6', to: '#60a5fa' },
+  { label: 'Tím Neon - Lam', from: '#7c3aed', to: '#38bdf8' },
   { label: 'Lửa - Vàng', from: '#ef4444', to: '#facc15' },
   { label: 'Ngọc - Tím', from: '#10b981', to: '#a855f7' }
 ];
 
-export const DEFAULT_GRADIENT_FROM = '#f472b6';
-export const DEFAULT_GRADIENT_TO = '#60a5fa';
+export const DEFAULT_GRADIENT_FROM = '#2dd4bf';
+export const DEFAULT_GRADIENT_TO = '#a16207';
 
 export function sanitizeHexColor(val: unknown, fallback = '#60a5fa'): string {
   if (typeof val !== 'string') return fallback;
   const trimmed = val.trim();
   if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
   return fallback;
+}
+
+export function sanitizeHexColorOrEmpty(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+  return '';
+}
+
+export function isSpecialNameColor(
+  colorKey: NameColorKey | string | undefined,
+  customSolidHex?: string
+): boolean {
+  const c = sanitizeNameColor(colorKey);
+  if (c === 'solid' || c === 'default') {
+    return Boolean(sanitizeHexColorOrEmpty(customSolidHex));
+  }
+  return true;
 }
 
 export interface BadgeObj {
@@ -265,6 +319,11 @@ export interface CustomWord {
   createdAt?: number;
 }
 
+export interface ThreadMediaItem {
+  type: 'image' | 'video';
+  url: string;
+}
+
 export interface ThreadReply {
   id: string;
   authorId: string;
@@ -276,6 +335,8 @@ export interface ThreadReply {
   editedAt?: number;
 }
 
+export type ThreadModerationStatus = 'approved' | 'pending_review' | 'rejected';
+
 export interface ThreadPost {
   id: string;
   authorId: string;
@@ -284,11 +345,24 @@ export interface ThreadPost {
   authorRole: 'user' | 'admin';
   tag: string;
   content: string;
+  media?: ThreadMediaItem[];
   isPinned: boolean;
+  moderationStatus?: ThreadModerationStatus;
+  moderationReason?: string;
+  moderatedBy?: string;
+  moderatedAt?: number;
   likesCount: number;
   repliesCount: number;
   likes: string[];
   replies: ThreadReply[];
+  createdAt: number;
+}
+
+export interface SavedFavoriteWord {
+  id: string;
+  wordId: string;
+  tiengViet: string;
+  tiengJrai: string;
   createdAt: number;
 }
 
@@ -363,19 +437,45 @@ export function sanitizeDataImageUrl(url: unknown, maxLen = 200000): string {
 
 export function sanitizeNameFont(val: unknown): NameFontKey {
   const legacyMap: Record<string, NameFontKey> = {
-    display: 'ginto',
-    serif: 'sakura',
-    mono: 'neo',
-    script: 'handwritten'
+    display: 'bold_sans',
+    serif: 'serif',
+    mono: 'tech',
+    script: 'script',
+    ginto: 'modern',
+    sakura: 'serif',
+    mint: 'soft',
+    pixel: 'arcade',
+    neo: 'tech',
+    handwritten: 'script'
   };
   if (typeof val === 'string' && legacyMap[val]) return legacyMap[val];
-  const valid: NameFontKey[] = ['default', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'gothic', 'handwritten'];
+  const valid: NameFontKey[] = [
+    'default',
+    'modern',
+    'bubble',
+    'condensed',
+    'soft',
+    'pixel_serif',
+    'arcade',
+    'serif',
+    'bold_sans',
+    'tech',
+    'gothic',
+    'script'
+  ];
   return valid.includes(val as NameFontKey) ? (val as NameFontKey) : 'default';
 }
 
 export function sanitizeNameColor(val: unknown): NameColorKey {
+  if (val === 'default') return 'solid';
   const valid: NameColorKey[] = [
-    'default',
+    'solid',
+    'gradient',
+    'neon',
+    'cartoon',
+    'pop',
+    'gummy',
+    'prism',
     'sky',
     'emerald',
     'gold',
@@ -385,7 +485,7 @@ export function sanitizeNameColor(val: unknown): NameColorKey {
     'gradient-ocean',
     'custom-gradient'
   ];
-  return valid.includes(val as NameColorKey) ? (val as NameColorKey) : 'default';
+  return valid.includes(val as NameColorKey) ? (val as NameColorKey) : 'solid';
 }
 
 export async function compressImageFileToDataUrl(
@@ -433,6 +533,313 @@ export async function compressImageFileToDataUrl(
   }
 }
 
+export function sanitizeThreadMediaUrl(type: 'image' | 'video', url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (trimmed.length < 10 || trimmed.length > 620000) return '';
+  if (/^https:\/\/firebasestorage\.googleapis\.com\/.+/.test(trimmed)) {
+    return trimmed;
+  }
+  if (type === 'image' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (type === 'video' && /^data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function sanitizeThreadMediaList(raw: unknown): ThreadMediaItem[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: ThreadMediaItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const type = obj.type === 'video' ? 'video' : obj.type === 'image' ? 'image' : null;
+    if (!type) continue;
+    const url = sanitizeThreadMediaUrl(type, obj.url);
+    if (!url) continue;
+    clean.push({ type, url });
+    if (clean.length >= 4) break;
+  }
+  return clean;
+}
+
+export async function compressThreadImageToDataUrl(
+  file: File,
+  maxEdge = 1080,
+  maxChars = 165000
+): Promise<string> {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh.'));
+      el.src = objectUrl;
+    });
+
+    const scaleSteps = [maxEdge, 900, 720, 560];
+    const qualitySteps = [0.8, 0.7, 0.6, 0.5];
+
+    for (const edgeLimit of scaleSteps) {
+      const ratio = Math.min(1, edgeLimit / Math.max(img.width || 1, img.height || 1));
+      const targetW = Math.max(1, Math.round((img.width || 1) * ratio));
+      const targetH = Math.max(1, Math.round((img.height || 1) * ratio));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      for (const q of qualitySteps) {
+        let out = canvas.toDataURL('image/webp', q);
+        if (!out.startsWith('data:image/webp')) {
+          out = canvas.toDataURL('image/jpeg', q);
+        }
+        if (out.length <= maxChars) {
+          const safe = sanitizeThreadMediaUrl('image', out);
+          if (safe) return safe;
+        }
+        const jpgOut = canvas.toDataURL('image/jpeg', q);
+        if (jpgOut.length <= maxChars) {
+          const safeJpg = sanitizeThreadMediaUrl('image', jpgOut);
+          if (safeJpg) return safeJpg;
+        }
+      }
+    }
+    throw new Error('Ảnh quá lớn sau khi nén, vui lòng chọn ảnh nhẹ hơn.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function tryUploadBlobToFirebaseStorage(
+  path: string,
+  blob: Blob,
+  timeoutMs = 7000
+): Promise<string | null> {
+  try {
+    const ref = storageRef(storage, path);
+    const uploadPromise = uploadBytes(ref, blob).then(snap => getDownloadURL(snap.ref));
+    const timeoutPromise = new Promise<null>(resolve => setTimeout(() => resolve(null), timeoutMs));
+    const url = await Promise.race([uploadPromise, timeoutPromise]);
+    return typeof url === 'string' && url.startsWith('https://') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Không thể đọc tệp từ thiết bị.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function compressThreadImageToBlob(
+  file: File,
+  maxEdge = 1600,
+  quality = 0.9
+): Promise<Blob> {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
+  }
+  if (file.type === 'image/gif' && file.size <= 4 * 1024 * 1024) {
+    return file;
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh.'));
+      el.src = objectUrl;
+    });
+    const ratio = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+    const targetW = Math.max(1, Math.round((img.width || 1) * ratio));
+    const targetH = Math.max(1, Math.round((img.height || 1) * ratio));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const blob = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(b => resolve(b), 'image/webp', quality)
+    );
+    if (blob && blob.size > 0) return blob;
+
+    const jpgBlob = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(b => resolve(b), 'image/jpeg', quality)
+    );
+    return jpgBlob || file;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function extractVideoPreviewFrames(
+  file: File,
+  frameCount = 2
+): Promise<string[]> {
+  if (!file || !file.type.startsWith('video/')) return [];
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Video load timeout')), 6000);
+      video.onloadeddata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Video read error'));
+      };
+    });
+
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 1;
+    const times = frameCount <= 1 ? [Math.min(0.4, duration * 0.3)] : [Math.min(0.4, duration * 0.2), Math.min(duration * 0.65, Math.max(0.8, duration - 0.3))];
+    const frames: string[] = [];
+
+    for (const t of times) {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(() => resolve(), 2000);
+        const onSeeked = () => {
+          clearTimeout(timer);
+          video.removeEventListener('seeked', onSeeked);
+          resolve();
+        };
+        video.addEventListener('seeked', onSeeked);
+        try {
+          video.currentTime = Math.max(0, Math.min(duration - 0.05, t));
+        } catch {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+
+      const w = Math.max(1, video.videoWidth || 480);
+      const h = Math.max(1, video.videoHeight || 270);
+      const ratio = Math.min(1, 512 / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * ratio));
+      canvas.height = Math.max(1, Math.round(h * ratio));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        if (/^data:image\/jpeg;base64,/.test(dataUrl)) {
+          frames.push(dataUrl);
+        }
+      }
+    }
+    return frames;
+  } catch {
+    return [];
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function moderatePostContent(payload: {
+  text: string;
+  images?: string[];
+  videoFrames?: string[];
+}): Promise<{ flagged: boolean; reason: string; category: string }> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    const res = await fetch('/api/moderate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: (payload.text || '').slice(0, 1000),
+        images: (payload.images || []).slice(0, 4),
+        videoFrames: (payload.videoFrames || []).slice(0, 4)
+      }),
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { flagged: false, reason: '', category: 'ok' };
+    const data = (await res.json()) as { flagged?: boolean; reason?: string; category?: string };
+    return {
+      flagged: Boolean(data.flagged),
+      reason: typeof data.reason === 'string' ? data.reason.trim().slice(0, 180) : '',
+      category: typeof data.category === 'string' ? data.category : 'ok'
+    };
+  } catch {
+    return { flagged: false, reason: '', category: 'ok' };
+  }
+}
+
+export async function uploadThreadMediaFiles(
+  userUid: string,
+  items: Array<{ type: 'image' | 'video'; file: File }>
+): Promise<ThreadMediaItem[]> {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const limited = items.slice(0, 4);
+  const results: ThreadMediaItem[] = [];
+  const cleanUid = sanitizeId(userUid, 'usr');
+
+  for (let i = 0; i < limited.length; i += 1) {
+    const entry = limited[i];
+    if (entry.type === 'image') {
+      const highResBlob = await compressThreadImageToBlob(entry.file, 1600, 0.9);
+      const storagePath = `threads/${cleanUid}/${Date.now()}_${i}.webp`;
+      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, highResBlob, 6000);
+      if (cloudUrl) {
+        results.push({ type: 'image', url: cloudUrl });
+      } else {
+        const compressedDataUrl = await compressThreadImageToDataUrl(
+          entry.file,
+          1280,
+          limited.length > 2 ? 150000 : 210000
+        );
+        results.push({ type: 'image', url: compressedDataUrl });
+      }
+    } else if (entry.type === 'video') {
+      if (entry.file.size > 25 * 1024 * 1024) {
+        throw new Error('Video tối đa 25MB. Vui lòng chọn video ngắn hoặc nhẹ hơn.');
+      }
+      const ext = entry.file.type === 'video/webm' ? 'webm' : entry.file.type === 'video/quicktime' ? 'mov' : 'mp4';
+      const storagePath = `threads/${cleanUid}/${Date.now()}_${i}.${ext}`;
+      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, entry.file, 15000);
+      if (cloudUrl) {
+        results.push({ type: 'video', url: cloudUrl });
+      } else {
+        if (entry.file.size > 430 * 1024) {
+          throw new Error('Video lớn hơn 430KB cần bật Firebase Storage. Vui lòng chọn video ngắn dưới 430KB hoặc đăng ảnh.');
+        }
+        const rawDataUrl = await readFileAsDataUrl(entry.file);
+        const safeVideoUrl = sanitizeThreadMediaUrl('video', rawDataUrl);
+        if (!safeVideoUrl) {
+          throw new Error('Định dạng video chưa được hỗ trợ (hãy dùng MP4 hoặc WebM dưới 430KB).');
+        }
+        results.push({ type: 'video', url: safeVideoUrl });
+      }
+    }
+  }
+
+  return results;
+}
+
 export function getFacebookAvatarSvg(size = 38): string {
   return `
     <svg class="fb-default-avatar-svg" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
@@ -462,19 +869,42 @@ export function getStyledNameClasses(
   return `uname-font-${font} uname-color-${color}`;
 }
 
+function getEffectDefaultPair(color: NameColorKey): { from: string; to: string } {
+  if (color === 'neon') return { from: '#7c3aed', to: '#a855f7' };
+  if (color === 'cartoon') return { from: '#ec4899', to: '#4c0519' };
+  if (color === 'pop') return { from: '#10b981', to: '#0f172a' };
+  if (color === 'custom-gradient') return { from: '#f472b6', to: '#60a5fa' };
+  return { from: DEFAULT_GRADIENT_FROM, to: DEFAULT_GRADIENT_TO };
+}
+
 export function getStyledNameAttrs(
   user: Pick<AppUser, 'nameFont' | 'nameColor' | 'nameGradientFrom' | 'nameGradientTo'> | null | undefined
 ): { className: string; styleAttr: string } {
   const className = getStyledNameClasses(user);
   const color = sanitizeNameColor(user?.nameColor);
-  if (color === 'custom-gradient') {
-    const from = sanitizeHexColor(user?.nameGradientFrom, DEFAULT_GRADIENT_FROM);
-    const to = sanitizeHexColor(user?.nameGradientTo, DEFAULT_GRADIENT_TO);
+  const customFrom = sanitizeHexColorOrEmpty(user?.nameGradientFrom);
+  const customTo = sanitizeHexColorOrEmpty(user?.nameGradientTo);
+
+  if (color === 'solid' || color === 'default') {
+    if (customFrom) {
+      return {
+        className,
+        styleAttr: ` style="--uname-solid-color:${customFrom};"`
+      };
+    }
+    return { className, styleAttr: '' };
+  }
+
+  if (color === 'gradient' || color === 'neon' || color === 'cartoon' || color === 'pop' || color === 'custom-gradient') {
+    const def = getEffectDefaultPair(color);
+    const from = customFrom || def.from;
+    const to = customTo || def.to;
     return {
       className,
       styleAttr: ` style="--uname-grad-from:${from};--uname-grad-to:${to};"`
     };
   }
+
   return { className, styleAttr: '' };
 }
 
@@ -486,13 +916,42 @@ export function applyStyledNameToElement(
   if (!el) return;
   const { className } = getStyledNameAttrs(user);
   el.className = baseClasses ? `${baseClasses} ${className}` : className;
-  if (sanitizeNameColor(user?.nameColor) === 'custom-gradient') {
-    el.style.setProperty('--uname-grad-from', sanitizeHexColor(user?.nameGradientFrom, DEFAULT_GRADIENT_FROM));
-    el.style.setProperty('--uname-grad-to', sanitizeHexColor(user?.nameGradientTo, DEFAULT_GRADIENT_TO));
-  } else {
-    el.style.removeProperty('--uname-grad-from');
-    el.style.removeProperty('--uname-grad-to');
+  const color = sanitizeNameColor(user?.nameColor);
+  const customFrom = sanitizeHexColorOrEmpty(user?.nameGradientFrom);
+  const customTo = sanitizeHexColorOrEmpty(user?.nameGradientTo);
+
+  el.style.removeProperty('--uname-solid-color');
+  el.style.removeProperty('--uname-grad-from');
+  el.style.removeProperty('--uname-grad-to');
+
+  if ((color === 'solid' || color === 'default') && customFrom) {
+    el.style.setProperty('--uname-solid-color', customFrom);
+  } else if (color === 'gradient' || color === 'neon' || color === 'cartoon' || color === 'pop' || color === 'custom-gradient') {
+    const def = getEffectDefaultPair(color);
+    el.style.setProperty('--uname-grad-from', customFrom || def.from);
+    el.style.setProperty('--uname-grad-to', customTo || def.to);
   }
+}
+
+export function renderStyledNameHtml(
+  name: string,
+  user?: Pick<AppUser, 'nameColor'> | null
+): string {
+  const safeText = name || '';
+  const color = sanitizeNameColor(user?.nameColor);
+  if (color !== 'gummy' && color !== 'prism') {
+    return escapeHtml(safeText);
+  }
+  const chars = Array.from(safeText);
+  let colorIdx = 0;
+  return chars
+    .map(ch => {
+      if (/\s/.test(ch)) return escapeHtml(ch);
+      const cls = `uname-ch-${colorIdx % 6}`;
+      colorIdx += 1;
+      return `<span class="${cls}">${escapeHtml(ch)}</span>`;
+    })
+    .join('');
 }
 
 export const CUSTOM_BADGE_CATALOG = [
@@ -745,10 +1204,45 @@ export function getBadgeVisualHtml(
   return getBadgeEmblemSvg(badge.icon, badge.color, size, badge.gradientFrom, badge.gradientTo);
 }
 
+export const BADGE_TIER_RANK: Record<string, number> = {
+  gradient: 8,
+  gold: 7,
+  rose: 6,
+  purple: 5,
+  blue: 4,
+  green: 3,
+  silver: 2,
+  gray: 1
+};
+
+export function sortBadgesByTier(badges: BadgeObj[]): BadgeObj[] {
+  return [...badges].sort((a, b) => {
+    const rB = BADGE_TIER_RANK[b.color] || 1;
+    const rA = BADGE_TIER_RANK[a.color] || 1;
+    return rB - rA;
+  });
+}
+
 export function renderBadgeSymbolHtml(badge: BadgeObj, sizeClass = ''): string {
   const size = sizeClass === 'sm' ? 17 : 20;
   const label = badge.label || 'Danh hiệu';
   return `<span class="badge-symbol-only ${sizeClass}" data-badge-title="${escapeHtml(label)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${getBadgeVisualHtml(badge, size)}</span>`;
+}
+
+export function renderBadgesWithCapHtml(
+  badges: BadgeObj[],
+  maxVisible = 4,
+  sizeClass = 'sm'
+): string {
+  if (!Array.isArray(badges) || badges.length === 0) return '';
+  const sorted = sortBadgesByTier(badges);
+  const visible = sorted.slice(0, maxVisible);
+  const hidden = sorted.slice(maxVisible);
+  const visibleHtml = visible.map(b => renderBadgeSymbolHtml(b, sizeClass)).join('');
+  if (hidden.length === 0) return visibleHtml;
+  const hiddenTitles = hidden.map(b => b.label || 'Danh hiệu').join(', ');
+  const fullTooltip = `Còn ${hidden.length} danh hiệu: ${hiddenTitles}`;
+  return `${visibleHtml}<span class="badge-overflow-pill ${sizeClass}" data-badge-title="${escapeHtml(fullTooltip)}" title="${escapeHtml(fullTooltip)}" aria-label="${escapeHtml(fullTooltip)}">+${hidden.length}</span>`;
 }
 
 export function inferBadgeVisual(cleanLabel: string): { icon: string; color: string } {
@@ -1609,31 +2103,28 @@ export async function updateOwnProfileInCloud(
   const safeAvatar = typeof updates.avatarUrl === 'string' ? sanitizeDataImageUrl(updates.avatarUrl, 200000) : '';
   const requestedFont = sanitizeNameFont(updates.nameFont);
   const requestedColor = sanitizeNameColor(updates.nameColor);
+  const customFrom = sanitizeHexColorOrEmpty(updates.nameGradientFrom);
+  const customTo = sanitizeHexColorOrEmpty(updates.nameGradientTo);
   const unlockedEffects = options?.unlockedEffects ?? false;
 
-  const isGradientColor =
-    requestedColor === 'gradient-sunset' ||
-    requestedColor === 'gradient-ocean' ||
-    requestedColor === 'custom-gradient';
+  const isSpecialStyle = isSpecialNameColor(requestedColor, customFrom);
 
-  if (!unlockedEffects && (requestedFont !== 'default' || isGradientColor)) {
-    throw new Error(`Bạn cần đạt ít nhất ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu để đổi kiểu chữ hoặc tên chuyển màu.`);
+  if (!unlockedEffects && (requestedFont !== 'default' || isSpecialStyle)) {
+    throw new Error(`Bạn cần đạt ít nhất ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu để đổi kiểu chữ hoặc hiệu ứng màu tên.`);
   }
 
   const safeFont: NameFontKey = unlockedEffects ? requestedFont : 'default';
-  const safeColor: NameColorKey = unlockedEffects || !isGradientColor ? requestedColor : 'default';
+  const safeColor: NameColorKey = unlockedEffects || !isSpecialStyle ? requestedColor : 'solid';
 
   const payload: Record<string, unknown> = {
     name: nameCheck.name,
     avatarUrl: safeAvatar,
     nameFont: safeFont,
     nameColor: safeColor,
+    nameGradientFrom: unlockedEffects ? customFrom : '',
+    nameGradientTo: unlockedEffects ? customTo : '',
     updatedAt: serverTimestamp()
   };
-  if (safeColor === 'custom-gradient') {
-    payload.nameGradientFrom = sanitizeHexColor(updates.nameGradientFrom, DEFAULT_GRADIENT_FROM);
-    payload.nameGradientTo = sanitizeHexColor(updates.nameGradientTo, DEFAULT_GRADIENT_TO);
-  }
   if (options?.unlockedMilestoneBadge && updates.badgeGradientFrom && updates.badgeGradientTo) {
     payload.badgeGradientFrom = sanitizeHexColor(updates.badgeGradientFrom, DEFAULT_GRADIENT_FROM);
     payload.badgeGradientTo = sanitizeHexColor(updates.badgeGradientTo, DEFAULT_GRADIENT_TO);
@@ -1696,8 +2187,8 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
         avatarUrl: sanitizeDataImageUrl(d.avatarUrl, 200000),
         nameFont: sanitizeNameFont(d.nameFont),
         nameColor: sanitizeNameColor(d.nameColor),
-        nameGradientFrom: sanitizeHexColor(d.nameGradientFrom, DEFAULT_GRADIENT_FROM),
-        nameGradientTo: sanitizeHexColor(d.nameGradientTo, DEFAULT_GRADIENT_TO),
+        nameGradientFrom: sanitizeHexColorOrEmpty(d.nameGradientFrom),
+        nameGradientTo: sanitizeHexColorOrEmpty(d.nameGradientTo),
         badgeGradientFrom: typeof d.badgeGradientFrom === 'string' && d.badgeGradientFrom ? sanitizeHexColor(d.badgeGradientFrom, DEFAULT_GRADIENT_FROM) : undefined,
         badgeGradientTo: typeof d.badgeGradientTo === 'string' && d.badgeGradientTo ? sanitizeHexColor(d.badgeGradientTo, DEFAULT_GRADIENT_TO) : undefined,
         role: isRootAdmin ? 'admin' : d.role === 'admin' ? 'admin' : 'user',
@@ -1727,7 +2218,7 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
       name: displayName,
       avatarUrl: '',
       nameFont: 'default',
-      nameColor: 'default',
+      nameColor: 'solid',
       role,
       pointsMonth: 0,
       pointsAll: 0,
@@ -1760,9 +2251,9 @@ export async function ensureUserProfile(fbUser: FirebaseUser): Promise<AppUser> 
       name: displayName,
       avatarUrl: '',
       nameFont: 'default',
-      nameColor: 'default',
-      nameGradientFrom: DEFAULT_GRADIENT_FROM,
-      nameGradientTo: DEFAULT_GRADIENT_TO,
+      nameColor: 'solid',
+      nameGradientFrom: '',
+      nameGradientTo: '',
       role,
       pointsMonth: 0,
       pointsAll: 0,
@@ -1789,8 +2280,8 @@ function mapUserDoc(d: QueryDocumentSnapshot): AppUser | null {
       avatarUrl: sanitizeDataImageUrl(data.avatarUrl, 200000),
       nameFont: sanitizeNameFont(data.nameFont),
       nameColor: sanitizeNameColor(data.nameColor),
-      nameGradientFrom: sanitizeHexColor(data.nameGradientFrom, DEFAULT_GRADIENT_FROM),
-      nameGradientTo: sanitizeHexColor(data.nameGradientTo, DEFAULT_GRADIENT_TO),
+      nameGradientFrom: sanitizeHexColorOrEmpty(data.nameGradientFrom),
+      nameGradientTo: sanitizeHexColorOrEmpty(data.nameGradientTo),
       badgeGradientFrom: typeof data.badgeGradientFrom === 'string' && data.badgeGradientFrom ? sanitizeHexColor(data.badgeGradientFrom, DEFAULT_GRADIENT_FROM) : undefined,
       badgeGradientTo: typeof data.badgeGradientTo === 'string' && data.badgeGradientTo ? sanitizeHexColor(data.badgeGradientTo, DEFAULT_GRADIENT_TO) : undefined,
       role: data.role === 'admin' ? 'admin' : 'user',
@@ -2150,6 +2641,10 @@ export function subscribeThreads(
                 ...(rd.editedAt ? { editedAt: timestampToMillis(rd.editedAt) } : {})
               };
             });
+            const media = sanitizeThreadMediaList(data.media);
+            const rawModStatus = data.moderationStatus;
+            const moderationStatus: ThreadModerationStatus =
+              rawModStatus === 'pending_review' || rawModStatus === 'rejected' ? rawModStatus : 'approved';
             return {
               id: threadId,
               authorId: String(data.authorUid || ''),
@@ -2158,7 +2653,12 @@ export function subscribeThreads(
               authorRole: data.authorRole === 'admin' ? 'admin' : 'user',
               tag: String(data.tag || 'hỏi-đáp'),
               content: String(data.content || ''),
+              ...(media.length > 0 ? { media } : {}),
               isPinned: Boolean(data.isPinned),
+              moderationStatus,
+              moderationReason: typeof data.moderationReason === 'string' ? data.moderationReason : '',
+              moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
+              moderatedAt: data.moderatedAt ? timestampToMillis(data.moderatedAt) : undefined,
               likesCount: Number(data.likesCount) || likes.length,
               repliesCount: Number(data.repliesCount) || replies.length,
               likes,
@@ -2295,8 +2795,25 @@ export async function rejectWordInCloud(
 export async function createThreadInCloud(
   user: AppUser,
   tag: string,
-  content: string
+  content: string,
+  media: ThreadMediaItem[] = [],
+  moderation?: { status?: ThreadModerationStatus; reason?: string }
 ): Promise<string> {
+  const cleanMedia = sanitizeThreadMediaList(media);
+  const cleanContent = String(content || '').trim().slice(0, 500);
+  if (!cleanContent && cleanMedia.length === 0) {
+    throw new Error('Vui lòng nhập nội dung hoặc đính kèm ảnh/video.');
+  }
+  const totalMediaChars = cleanMedia.reduce((sum, item) => sum + item.url.length, 0);
+  if (totalMediaChars > 720000) {
+    throw new Error('Tổng dung lượng ảnh/video đính kèm vượt quá giới hạn bài viết.');
+  }
+
+  const isAdmin = user.role === 'admin';
+  const modStatus: ThreadModerationStatus =
+    !isAdmin && moderation?.status === 'pending_review' ? 'pending_review' : 'approved';
+  const modReason = String(moderation?.reason || '').trim().slice(0, 200);
+
   const threadId = `thr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `threads/${threadId}`;
   try {
@@ -2304,10 +2821,13 @@ export async function createThreadInCloud(
       id: threadId,
       authorUid: user.uid,
       authorName: user.name.slice(0, 80),
-      authorRole: user.role === 'admin' ? 'admin' : 'user',
+      authorRole: isAdmin ? 'admin' : 'user',
       tag: (tag || 'hỏi-đáp').slice(0, 40),
-      content: content.slice(0, 500),
+      content: cleanContent,
+      ...(cleanMedia.length > 0 ? { media: cleanMedia } : {}),
       isPinned: false,
+      moderationStatus: modStatus,
+      ...(modReason ? { moderationReason: modReason } : {}),
       likesCount: 0,
       repliesCount: 0,
       createdAt: serverTimestamp(),
@@ -2401,7 +2921,8 @@ export async function updateReplyInCloud(
 export async function updateThreadInCloud(
   threadId: string,
   content: string,
-  tag?: string
+  tag?: string,
+  moderation?: { status?: ThreadModerationStatus; reason?: string }
 ): Promise<void> {
   const cleanContent = String(content || '').trim().slice(0, 500);
   if (!cleanContent) {
@@ -2413,8 +2934,32 @@ export async function updateThreadInCloud(
     updatedAt: serverTimestamp()
   };
   if (tag) payload.tag = tag.slice(0, 40);
+  if (moderation?.status) {
+    payload.moderationStatus = moderation.status === 'pending_review' ? 'pending_review' : 'approved';
+    payload.moderationReason = String(moderation.reason || '').trim().slice(0, 200);
+  }
   try {
     await updateDoc(doc(db, 'threads', threadId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function moderateThreadInCloud(
+  threadId: string,
+  status: 'approved' | 'rejected',
+  adminUid: string,
+  reason = ''
+): Promise<void> {
+  const path = `threads/${threadId}`;
+  try {
+    await updateDoc(doc(db, 'threads', threadId), {
+      moderationStatus: status,
+      moderationReason: status === 'approved' ? '' : String(reason || 'Vi phạm tiêu chuẩn cộng đồng').trim().slice(0, 200),
+      moderatedBy: sanitizeId(adminUid, 'adm'),
+      moderatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -2979,12 +3524,26 @@ export async function migrateLegacyDataToCloud(
 // ============================================================================
 export function subscribeFavorites(
   uid: string,
-  onUpdate: (favWordIds: string[]) => void
+  onUpdate: (favWordIds: string[], favWords?: SavedFavoriteWord[]) => void
 ): Unsubscribe {
   return onSnapshot(
     collection(db, 'users', uid, 'favorites'),
     snap => {
-      onUpdate(snap.docs.map(d => d.id));
+      const favIds: string[] = [];
+      const favWords: SavedFavoriteWord[] = [];
+      snap.docs.forEach(d => {
+        favIds.push(d.id);
+        const data = d.data();
+        favWords.push({
+          id: d.id,
+          wordId: String(data.wordId || d.id),
+          tiengViet: String(data.tiengViet || ''),
+          tiengJrai: String(data.tiengJrai || ''),
+          createdAt: timestampToMillis(data.createdAt)
+        });
+      });
+      favWords.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(favIds, favWords);
     },
     error => {
       console.warn('subscribeFavorites listener error:', error);
@@ -3010,6 +3569,50 @@ export async function toggleFavoriteInCloud(
       uid,
       tiengViet: String(word.tiengViet || '').slice(0, 160),
       tiengJrai: String(word.tiengJrai || '').slice(0, 160),
+      createdAt: serverTimestamp()
+    });
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeSavedThreads(
+  uid: string,
+  onUpdate: (savedThreadIds: string[]) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'users', uid, 'saved_threads'),
+    snap => {
+      const items = snap.docs.map(d => ({
+        id: d.id,
+        createdAt: timestampToMillis(d.data().createdAt)
+      }));
+      items.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(items.map(i => i.id));
+    },
+    error => {
+      console.warn('subscribeSavedThreads listener error:', error);
+    }
+  );
+}
+
+export async function toggleSavedThreadInCloud(
+  uid: string,
+  threadId: string,
+  isCurrentlySaved: boolean
+): Promise<boolean> {
+  const cleanThreadId = sanitizeId(threadId, 'thr');
+  const path = `users/${uid}/saved_threads/${cleanThreadId}`;
+  try {
+    const ref = doc(db, 'users', uid, 'saved_threads', cleanThreadId);
+    if (isCurrentlySaved) {
+      await deleteDoc(ref);
+      return false;
+    }
+    await setDoc(ref, {
+      threadId: cleanThreadId,
+      uid,
       createdAt: serverTimestamp()
     });
     return true;

@@ -1275,21 +1275,34 @@ html, body {
   display: block;
 }
 
-/* USER NAME FONTS & COLORS (DISCORD NITRO STYLES) */
+/* 12 USER NAME FONTS & 7 COLOR EFFECTS */
 .uname-font-default { font-family: inherit; }
-.uname-font-ginto,
-.uname-font-display { font-family: "Syne", "Space Grotesk", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.015em; }
-.uname-font-sakura,
-.uname-font-serif { font-family: "Playfair Display", Georgia, "Times New Roman", serif; font-weight: 700; }
+.uname-font-modern { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 700; }
+.uname-font-bubble { font-family: "Fredoka", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
+.uname-font-condensed { font-family: "Oswald", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.02em; }
+.uname-font-soft,
 .uname-font-mint { font-family: "Quicksand", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
-.uname-font-pixel { font-family: "Silkscreen", ui-monospace, monospace; letter-spacing: -0.02em; }
+.uname-font-pixel_serif { font-family: "VT323", ui-monospace, monospace; font-weight: 400; letter-spacing: 0.02em; }
+.uname-font-arcade,
+.uname-font-pixel { font-family: "Silkscreen", "Press Start 2P", ui-monospace, monospace; letter-spacing: -0.02em; }
+.uname-font-serif,
+.uname-font-sakura { font-family: "Playfair Display", Georgia, "Times New Roman", serif; font-weight: 700; }
+.uname-font-bold_sans,
+.uname-font-ginto,
+.uname-font-display { font-family: "Syne", "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.015em; }
+.uname-font-tech,
 .uname-font-neo,
-.uname-font-mono { font-family: "Space Grotesk", ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: -0.015em; }
+.uname-font-mono { font-family: "Chakra Petch", "Space Grotesk", ui-monospace, monospace; font-weight: 700; letter-spacing: 0.01em; }
 .uname-font-gothic { font-family: "Cinzel", Georgia, serif; font-weight: 800; letter-spacing: 0.04em; }
-.uname-font-handwritten,
-.uname-font-script { font-family: "Pacifico", "Trebuchet MS", cursive, sans-serif; font-weight: 400; letter-spacing: 0.01em; }
+.uname-font-script,
+.uname-font-handwritten { font-family: "Pacifico", "Trebuchet MS", cursive, sans-serif; font-weight: 400; letter-spacing: 0.01em; }
 
-.uname-color-default { color: inherit; }
+.uname-color-default,
+.uname-color-solid { color: inherit; }
+.uname-color-solid[style*="--uname-solid-color"],
+.uname-color-default[style*="--uname-solid-color"] {
+  color: var(--uname-solid-color) !important;
+}
 .uname-color-sky { color: #0284c7 !important; }
 .uname-color-emerald { color: #059669 !important; }
 .uname-color-gold { color: #d97706 !important; }
@@ -1301,6 +1314,14 @@ html, body {
 [data-theme="dark"] .uname-color-rose { color: #fb7185 !important; }
 [data-theme="dark"] .uname-color-violet { color: #a78bfa !important; }
 
+.uname-color-gradient,
+.uname-color-custom-gradient {
+  background: linear-gradient(90deg, var(--uname-grad-from, #2dd4bf), var(--uname-grad-to, #a16207));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+}
 .uname-color-gradient-sunset {
   background: linear-gradient(135deg, #f97316, #ec4899);
   -webkit-background-clip: text;
@@ -1315,12 +1336,74 @@ html, body {
   color: transparent !important;
   -webkit-text-fill-color: transparent;
 }
-.uname-color-custom-gradient {
-  background: linear-gradient(135deg, var(--uname-grad-from, #f472b6), var(--uname-grad-to, #60a5fa));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent;
+.uname-color-neon {
+  color: #ffffff !important;
+  text-shadow:
+    0 0 3px var(--uname-grad-from, #7c3aed),
+    0 0 8px var(--uname-grad-from, #7c3aed),
+    0 0 15px var(--uname-grad-to, #a855f7);
+}
+.uname-color-cartoon {
+  color: var(--uname-grad-from, #ec4899) !important;
+  -webkit-text-stroke: 1px var(--uname-grad-to, #4c0519);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--uname-grad-to, #4c0519);
+}
+.uname-color-pop {
+  color: #ffffff !important;
+  -webkit-text-stroke: 1.5px var(--uname-grad-to, #0f172a);
+  paint-order: stroke fill;
+  text-shadow: 2px 2px 0 var(--uname-grad-from, #10b981);
+}
+.uname-color-gummy .uname-ch-0 { color: #ec4899; }
+.uname-color-gummy .uname-ch-1 { color: #38bdf8; }
+.uname-color-gummy .uname-ch-2 { color: #a855f7; }
+.uname-color-gummy .uname-ch-3 { color: #22c55e; }
+.uname-color-gummy .uname-ch-4 { color: #f472b6; }
+.uname-color-gummy .uname-ch-5 { color: #60a5fa; }
+.uname-color-prism .uname-ch-0 { color: #d97706; }
+.uname-color-prism .uname-ch-1 { color: #16a34a; }
+.uname-color-prism .uname-ch-2 { color: #ec4899; }
+.uname-color-prism .uname-ch-3 { color: #8b5cf6; }
+.uname-color-prism .uname-ch-4 { color: #06b6d4; }
+.uname-color-prism .uname-ch-5 { color: #f59e0b; }
+
+.mod-thread-media-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mod-thread-media-thumb {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+}
+
+.mod-thread-media-video {
+  max-width: 240px;
+  max-height: 150px;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: #090d16;
+}
+
+.mod-reason-alert {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #b45309;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .mod-reason-alert {
+  color: #fbbf24;
 }
 
 .badge-grad-row {

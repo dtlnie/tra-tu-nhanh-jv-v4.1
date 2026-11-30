@@ -75,8 +75,8 @@ service cloud.firestore {
         (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         (!('avatarUrl' in data) || isValidDataImageUrl(data.avatarUrl, 200000)) &&
-        (!('nameFont' in data) || (data.nameFont in ['default', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'gothic', 'handwritten', 'serif', 'mono', 'display', 'script'])) &&
-        (!('nameColor' in data) || (data.nameColor in ['default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean', 'custom-gradient'])) &&
+        (!('nameFont' in data) || (data.nameFont in ['default', 'modern', 'bubble', 'condensed', 'soft', 'pixel_serif', 'arcade', 'serif', 'bold_sans', 'tech', 'gothic', 'script', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'handwritten', 'mono', 'display'])) &&
+        (!('nameColor' in data) || (data.nameColor in ['solid', 'gradient', 'neon', 'cartoon', 'pop', 'gummy', 'prism', 'default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean', 'custom-gradient'])) &&
         (!('nameGradientFrom' in data) || isValidHexOrEmpty(data.nameGradientFrom)) &&
         (!('nameGradientTo' in data) || isValidHexOrEmpty(data.nameGradientTo)) &&
         (!('badgeGradientFrom' in data) || isValidHexOrEmpty(data.badgeGradientFrom)) &&
@@ -173,16 +173,46 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidThreadMediaItem(item) {
+      return item is map &&
+        item.keys().hasAll(['type', 'url']) &&
+        item.keys().hasOnly(['type', 'url']) &&
+        item.type in ['image', 'video'] &&
+        item.url is string &&
+        item.url.size() >= 10 &&
+        item.url.size() <= 620000 &&
+        (
+          item.url.matches('^https://firebasestorage\\.googleapis\\.com/.*') ||
+          (item.type == 'image' && item.url.matches('^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$')) ||
+          (item.type == 'video' && item.url.matches('^data:video/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$'))
+        );
+    }
+
+    function isValidThreadMediaList(mediaList) {
+      return mediaList is list &&
+        mediaList.size() <= 4 &&
+        (mediaList.size() < 1 || isValidThreadMediaItem(mediaList[0])) &&
+        (mediaList.size() < 2 || isValidThreadMediaItem(mediaList[1])) &&
+        (mediaList.size() < 3 || isValidThreadMediaItem(mediaList[2])) &&
+        (mediaList.size() < 4 || isValidThreadMediaItem(mediaList[3]));
+    }
+
     function isValidThread(data) {
       return data.keys().hasAll(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'isPinned', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'isPinned', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'media', 'isPinned', 'moderationStatus', 'moderationReason', 'moderatedBy', 'moderatedAt', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.authorUid) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
         data.authorRole in ['user', 'admin'] &&
         data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 40 &&
-        data.content is string && data.content.size() >= 1 && data.content.size() <= 500 &&
+        data.content is string && data.content.size() <= 500 &&
+        (!('media' in data) || isValidThreadMediaList(data.media)) &&
+        (data.content.size() >= 1 || (('media' in data) && data.media.size() >= 1)) &&
         data.isPinned is bool &&
+        (!('moderationStatus' in data) || (data.moderationStatus in ['approved', 'pending_review', 'rejected'])) &&
+        isOptionalString(data, 'moderationReason', 200) &&
+        (!('moderatedBy' in data) || isValidId(data.moderatedBy)) &&
+        (!('moderatedAt' in data) || data.moderatedAt is timestamp) &&
         data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000 &&
         data.repliesCount is int && data.repliesCount >= 0 && data.repliesCount <= 1000000 &&
         data.createdAt is timestamp &&
@@ -215,6 +245,14 @@ service cloud.firestore {
         isValidId(data.uid) &&
         data.tiengViet is string && data.tiengViet.size() >= 1 && data.tiengViet.size() <= 160 &&
         data.tiengJrai is string && data.tiengJrai.size() >= 1 && data.tiengJrai.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedThread(data) {
+      return data.keys().hasAll(['threadId', 'uid', 'createdAt']) &&
+        data.keys().hasOnly(['threadId', 'uid', 'createdAt']) &&
+        isValidId(data.threadId) &&
+        isValidId(data.uid) &&
         data.createdAt is timestamp;
     }
 
@@ -308,6 +346,14 @@ service cloud.firestore {
         allow delete: if isValidId(userId) && isValidId(wordId) && (isOwner(userId) || isAdmin());
       }
 
+      match /saved_threads/{threadId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(threadId);
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(threadId) && isOwner(userId) && isValidSavedThread(incoming()) && incoming().uid == userId && incoming().threadId == threadId && incoming().createdAt == request.time && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(threadId) && (isOwner(userId) || isAdmin());
+      }
+
       match /quiz_attempts/{attemptId} {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(attemptId);
         allow list: if isOwner(userId) || isAdmin();
@@ -342,7 +388,7 @@ service cloud.firestore {
 
       allow create: if isValidId(threadId) && isValidThread(incoming()) && incoming().id == threadId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
         isAdmin() ||
-        (isSignedIn() && incoming().authorUid == request.auth.uid && incoming().authorRole == 'user' && incoming().isPinned == false && incoming().likesCount == 0 && incoming().repliesCount == 0)
+        (isSignedIn() && incoming().authorUid == request.auth.uid && incoming().authorRole == 'user' && incoming().isPinned == false && incoming().likesCount == 0 && incoming().repliesCount == 0 && (!('moderationStatus' in incoming()) || (incoming().moderationStatus in ['approved', 'pending_review'])) && !('moderatedBy' in incoming()) && !('moderatedAt' in incoming()))
       );
 
       allow update: if isValidId(threadId) && isValidThread(incoming()) && incoming().id == existing().id && incoming().authorUid == existing().authorUid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
@@ -352,7 +398,7 @@ service cloud.firestore {
           (incoming().likesCount == existing().likesCount - 1 && exists(/databases/$(database)/documents/threads/$(threadId)/likes/$(request.auth.uid)) && !existsAfter(/databases/$(database)/documents/threads/$(threadId)/likes/$(request.auth.uid)))
         )) ||
         (isSignedIn() && incoming().diff(existing()).affectedKeys().hasOnly(['repliesCount', 'updatedAt']) && (incoming().repliesCount == existing().repliesCount + 1 || incoming().repliesCount == existing().repliesCount - 1)) ||
-        (isSignedIn() && existing().authorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'tag', 'updatedAt']))
+        (isSignedIn() && existing().authorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'tag', 'moderationStatus', 'moderationReason', 'updatedAt']) && (!('moderationStatus' in incoming()) || (incoming().moderationStatus in ['approved', 'pending_review'])))
       );
 
       allow delete: if isValidId(threadId) && isSignedIn() && (existing().authorUid == request.auth.uid || isAdmin());

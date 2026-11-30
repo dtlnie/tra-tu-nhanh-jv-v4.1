@@ -16,6 +16,7 @@ import {
   renderBadgeSymbolHtml,
   renderUserAvatarHtml,
   getStyledNameAttrs,
+  renderStyledNameHtml,
   compressImageFileToDataUrl,
   sanitizeDataImageUrl,
   sanitizeHexColor,
@@ -47,6 +48,7 @@ import {
   deleteWordInCloud,
   adminUpdateWordInCloud,
   togglePinThreadInCloud,
+  moderateThreadInCloud,
   deleteThreadInCloud,
   updateReplyInCloud,
   deleteReplyInCloud,
@@ -65,6 +67,7 @@ interface AdminState {
   threads: ThreadPost[];
   lbPeriod: 'month' | 'all';
   wordStatusFilter: 'pending' | 'approved' | 'rejected' | 'all';
+  threadStatusFilter: 'pending_review' | 'approved' | 'rejected' | 'all';
   editingUserId: string | null;
   tempBadges: BadgeObj[];
   tempSuppressedAuto: string[];
@@ -92,6 +95,7 @@ const state: AdminState = {
   threads: [],
   lbPeriod: 'month',
   wordStatusFilter: 'pending',
+  threadStatusFilter: 'all',
   editingUserId: null,
   tempBadges: [],
   tempSuppressedAuto: [],
@@ -380,7 +384,7 @@ function renderAdminUsersList(): void {
         <div class="avatar-circle-sm">${renderUserAvatarHtml(user, 34)}</div>
         <div class="row-text-stack">
           <div class="row-title-line">
-            <span class="${nameAttrs.className}"${nameAttrs.styleAttr}>${escapeHtml(user.name)}</span>
+            <span class="${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(user.name, user)}</span>
             ${badgesHtml}
             <span class="role-pill ${user.role === 'admin' ? 'is-admin' : ''}">${user.role === 'admin' ? 'Admin' : 'Thành viên'}</span>
             ${user.username ? `<span class="role-pill">@${escapeHtml(user.username)}</span>` : ''}
@@ -529,26 +533,34 @@ function renderAdminWordsList(): void {
 
 function renderAdminThreadsList(): void {
   const listEl = getEl('admin-threads-list');
+  const pendingBadge = getEl('admin-pending-threads-badge');
+  const pendingCount = state.threads.filter(t => t.moderationStatus === 'pending_review').length;
+  if (pendingBadge) pendingBadge.textContent = String(pendingCount);
   if (!listEl) return;
 
   const q = (getEl<HTMLInputElement>('admin-thread-search')?.value || '').trim().toLowerCase();
   const tagFilter = getEl<HTMLSelectElement>('admin-thread-tag-filter')?.value || 'all';
 
   const sorted = [...state.threads].sort((a, b) => {
+    const aPend = a.moderationStatus === 'pending_review' ? 1 : 0;
+    const bPend = b.moderationStatus === 'pending_review' ? 1 : 0;
+    if (aPend !== bPend) return bPend - aPend;
     if (a.isPinned && !b.isPinned) return -1;
     if (!a.isPinned && b.isPinned) return 1;
     return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
   });
 
   const filtered = sorted.filter(t => {
+    const modStatus = t.moderationStatus || 'approved';
+    const matchStatus = state.threadStatusFilter === 'all' || modStatus === state.threadStatusFilter;
     const matchTag = tagFilter === 'all' || t.tag === tagFilter;
     const matchQ = !q || t.content.toLowerCase().includes(q) || t.authorName.toLowerCase().includes(q);
-    return matchTag && matchQ;
+    return matchStatus && matchTag && matchQ;
   });
 
   listEl.innerHTML = '';
   if (filtered.length === 0) {
-    listEl.innerHTML = '<p class="empty-notice">Không có bài thảo luận nào.</p>';
+    listEl.innerHTML = '<p class="empty-notice">Không có bài viết nào trong mục này.</p>';
     return;
   }
 
@@ -559,24 +571,68 @@ function renderAdminThreadsList(): void {
 
     const threadAuthor = state.users.find(u => u.uid === thread.authorUid);
     const authorNameAttrs = getStyledNameAttrs(threadAuthor);
+    const modStatus = thread.moderationStatus || 'approved';
+    const statusLabel = modStatus === 'pending_review' ? 'Chờ duyệt (AI)' : modStatus === 'rejected' ? 'Đã ẩn / Từ chối' : 'Đã duyệt';
+    const statusClass = modStatus === 'pending_review' ? 'is-pending' : modStatus === 'rejected' ? 'is-rejected' : 'is-approved';
+    const mediaHtml = Array.isArray(thread.media) && thread.media.length > 0
+      ? `<div class="mod-thread-media-row">
+          ${thread.media.map(m => m.type === 'video'
+            ? `<video class="mod-thread-media-video" src="${escapeHtml(m.url)}" controls playsinline preload="metadata"></video>`
+            : `<img class="mod-thread-media-thumb" src="${escapeHtml(m.url)}" alt="Ảnh đính kèm" loading="lazy" />`
+          ).join('')}
+        </div>`
+      : '';
+
     card.innerHTML = `
       <div class="mod-thread-head">
         <div class="row-text-stack">
           <div class="row-title-line">
-            <span class="${authorNameAttrs.className}"${authorNameAttrs.styleAttr}>${escapeHtml(threadAuthor?.name || thread.authorName)}</span>
+            <span class="${authorNameAttrs.className}"${authorNameAttrs.styleAttr}>${renderStyledNameHtml(threadAuthor?.name || thread.authorName, threadAuthor)}</span>
             <span class="role-pill">#${escapeHtml(thread.tag)}</span>
+            <span class="word-status-pill ${statusClass}">${statusLabel}</span>
             ${thread.isPinned ? '<span class="role-pill is-admin">Đã ghim</span>' : ''}
           </div>
           <span class="row-sub-line">${formatDate(thread.createdAt)} · ${thread.likesCount} thích · ${replies.length} trả lời</span>
         </div>
         <div class="row-actions-group">
+          ${modStatus !== 'approved' ? `<button type="button" class="btn-sm-action success" data-act="approve-thread">Duyệt hiện</button>` : ''}
+          ${modStatus !== 'rejected' ? `<button type="button" class="btn-sm-action danger" data-act="reject-thread">Ẩn / Từ chối</button>` : ''}
           <button type="button" class="btn-sm-action accent" data-act="pin">${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}</button>
           <button type="button" class="btn-sm-action danger" data-act="delete">Xóa bài</button>
         </div>
       </div>
-      <div class="mod-thread-body">${escapeHtml(thread.content)}</div>
+      ${thread.moderationReason && modStatus !== 'approved' ? `<div class="mod-reason-alert">Lý do kiểm duyệt: ${escapeHtml(thread.moderationReason)}</div>` : ''}
+      ${thread.content ? `<div class="mod-thread-body">${escapeHtml(thread.content)}</div>` : ''}
+      ${mediaHtml}
       ${replies.length > 0 ? '<div class="mod-replies-box"></div>' : ''}
     `;
+
+    card.querySelector('[data-act="approve-thread"]')?.addEventListener('click', async () => {
+      try {
+        await moderateThreadInCloud(thread.id, 'approved', state.currentAdminUid || 'admin');
+        showToast('Đã duyệt hiển thị bài viết lên cộng đồng!');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể duyệt bài viết.', true);
+      }
+    });
+
+    card.querySelector('[data-act="reject-thread"]')?.addEventListener('click', async () => {
+      const reason = prompt('Nhập lý do ẩn / từ chối bài viết:', thread.moderationReason || 'Nội dung chưa phù hợp tiêu chuẩn cộng đồng');
+      if (reason === null) return;
+      try {
+        await moderateThreadInCloud(
+          thread.id,
+          'rejected',
+          state.currentAdminUid || 'admin',
+          reason.trim() || 'Vi phạm tiêu chuẩn cộng đồng'
+        );
+        showToast('Đã ẩn bài viết.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể ẩn bài viết.', true);
+      }
+    });
 
     card.querySelector('[data-act="pin"]')?.addEventListener('click', async () => {
       try {
@@ -1691,6 +1747,16 @@ function bindEvents(): void {
   });
   getEl('admin-thread-search')?.addEventListener('input', renderAdminThreadsList);
   getEl('admin-thread-tag-filter')?.addEventListener('change', renderAdminThreadsList);
+  document.querySelectorAll<HTMLButtonElement>('#admin-thread-status-filter [data-thread-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextStatus = btn.getAttribute('data-thread-status') as AdminState['threadStatusFilter'] | null;
+      if (!nextStatus) return;
+      state.threadStatusFilter = nextStatus;
+      document.querySelectorAll('#admin-thread-status-filter [data-thread-status]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderAdminThreadsList();
+    });
+  });
 
   // Badge Studio Events
   renderPresetBadgesGrid();

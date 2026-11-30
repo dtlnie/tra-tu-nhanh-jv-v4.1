@@ -7,7 +7,7 @@
   <meta name="description" content="Trang quản trị riêng JraiFast: đồng bộ dữ liệu lên Firebase, quản lý Bảng Vàng, danh hiệu, từ vựng đóng góp và kiểm duyệt cộng đồng." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&family=Cinzel:wght@700;800&family=Fredoka:wght@600;700&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Press+Start+2P&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/admin.css" />
 </head>
 <body>
@@ -427,7 +427,7 @@
     <!-- TAB 5: KIỂM DUYỆT CỘNG ĐỒNG -->
     <section id="tab-community" class="admin-tab-panel">
       <div class="admin-card">
-        <div class="toolbar-row">
+        <div class="toolbar-row" style="flex-wrap: wrap;">
           <input type="text" id="admin-thread-search" class="search-box-input" placeholder="Tìm nội dung hoặc tác giả bài viết..." />
           <select id="admin-thread-tag-filter" class="field-input">
             <option value="all">Tất cả chủ đề</option>
@@ -437,6 +437,14 @@
             <option value="văn-hóa">văn-hóa</option>
             <option value="giao-lưu">giao-lưu</option>
           </select>
+        </div>
+        <div id="admin-thread-status-filter" class="admin-word-filter-pills" style="margin-bottom: 10px;">
+          <button type="button" class="btn-word-filter" data-thread-status="pending_review">
+            Chờ duyệt <span id="admin-pending-threads-badge" class="pending-count-pill">0</span>
+          </button>
+          <button type="button" class="btn-word-filter" data-thread-status="approved">Đã duyệt</button>
+          <button type="button" class="btn-word-filter" data-thread-status="rejected">Từ chối</button>
+          <button type="button" class="btn-word-filter active" data-thread-status="all">Tất cả</button>
         </div>
         <div id="admin-threads-list" class="admin-items-list"></div>
       </div>

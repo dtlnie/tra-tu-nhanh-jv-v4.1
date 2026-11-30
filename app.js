@@ -11,19 +11,26 @@ import {
   PRESET_BADGE_TEMPLATES,
   NAME_FONTS,
   NAME_COLORS,
-  DISCORD_GRADIENT_PRESETS,
+  NAME_GRADIENT_PRESETS,
   DEFAULT_GRADIENT_FROM,
   DEFAULT_GRADIENT_TO,
   getBadgeEmblemSvg,
   getBadgeVisualHtml,
   renderBadgeSymbolHtml,
+  renderBadgesWithCapHtml,
   renderUserAvatarHtml,
   getStyledNameClasses,
   getStyledNameAttrs,
   applyStyledNameToElement,
+  renderStyledNameHtml,
   compressImageFileToDataUrl,
+  compressThreadImageToDataUrl,
+  extractVideoPreviewFrames,
+  moderatePostContent,
   sanitizeDataImageUrl,
   sanitizeHexColor,
+  sanitizeHexColorOrEmpty,
+  isSpecialNameColor,
   sanitizeBadgeColor,
   sanitizeNameFont,
   sanitizeNameColor,
@@ -66,6 +73,9 @@ import {
   sanitizeId,
   subscribeFavorites,
   toggleFavoriteInCloud,
+  subscribeSavedThreads,
+  toggleSavedThreadInCloud,
+  uploadThreadMediaFiles,
   recordQuizAttemptInCloud,
   tryAutoMigrateLegacyOnAdminLogin,
   validateUsernameForRegister,
@@ -115,7 +125,7 @@ import {
     };
   }
 
-  // Format thời gian hiển thị thân thiện (Threads style)
+  // Format thời gian hiển thị thân thiện (Mục lục bài viết)
   function formatRelativeTime(timestamp) {
     if (!timestamp) return 'Vừa xong';
     const now = Date.now();
@@ -212,12 +222,20 @@ import {
     systemOverrides: {},
     followEdges: [],
     favoriteWordIds: [],
+    favoriteWords: [],
     favoritesUnsub: null,
+    savedThreadIds: [],
+    savedThreadsUnsub: null,
 
-    // Community / Threads
+    // Community / Mục lục bài viết
     threads: [],
     activeTagFilter: 'all',
-    activeReplyingThreadId: null,
+    activeFeedView: 'all', // 'all' | 'following' | 'liked' | 'saved'
+    activeDetailThreadId: null,
+    detailReplySort: 'top', // 'top' | 'newest'
+    pendingThreadMedia: [], // Array<{ id, type, file, previewUrl }>
+    isPublishingThread: false,
+    activeLikesModalThreadId: null,
     editingReplyId: null,
     editingThreadId: null,
 
@@ -245,11 +263,17 @@ import {
       name: '',
       avatarUrl: '',
       nameFont: 'default',
-      nameColor: 'default',
-      nameGradientFrom: DEFAULT_GRADIENT_FROM,
-      nameGradientTo: DEFAULT_GRADIENT_TO,
+      nameColor: 'solid',
+      nameGradientFrom: '',
+      nameGradientTo: '',
       badgeGradientFrom: DEFAULT_GRADIENT_FROM,
       badgeGradientTo: DEFAULT_GRADIENT_TO
+    },
+    custHsv: {
+      activeSlot: 'from',
+      h: 170,
+      s: 0.79,
+      v: 0.83
     }
   };
 
@@ -259,6 +283,7 @@ import {
   const el = {
     html: document.documentElement,
     statBadge: document.getElementById('dictionary-stat-badge'),
+    btnFeedDrawerOpen: document.getElementById('btn-feed-drawer-open'),
     btnTheme: document.getElementById('btn-theme-toggle'),
     btnHeaderAuth: document.getElementById('btn-header-auth'),
     headerAuthLabel: document.getElementById('header-auth-label'),
@@ -292,11 +317,20 @@ import {
     suggestionsCount: document.getElementById('suggestions-count'),
     quickTagsContainer: document.getElementById('quick-tags-container'),
 
-    // Tab 2: Community (Threads style)
+    // Tab 2: Cộng đồng (Mục lục thảo luận)
     commTagFilterList: document.getElementById('comm-tag-filter-list'),
+    feedViewBanner: document.getElementById('feed-view-banner'),
+    feedViewBannerTitle: document.getElementById('feed-view-banner-title'),
+    feedViewBannerCount: document.getElementById('feed-view-banner-count'),
+    btnResetFeedView: document.getElementById('btn-reset-feed-view'),
     composerAvatar: document.getElementById('composer-avatar'),
     threadsInputText: document.getElementById('threads-input-text'),
+    threadsMediaPreview: document.getElementById('threads-media-preview'),
+    threadsImageInput: document.getElementById('threads-image-input'),
+    threadsVideoInput: document.getElementById('threads-video-input'),
     threadsComposerTag: document.getElementById('threads-composer-tag'),
+    btnAttachThreadImages: document.getElementById('btn-attach-thread-images'),
+    btnAttachThreadVideo: document.getElementById('btn-attach-thread-video'),
     threadsCharCount: document.getElementById('threads-char-count'),
     btnPostThread: document.getElementById('btn-post-thread'),
     threadsFeedList: document.getElementById('threads-feed-list'),
@@ -411,13 +445,51 @@ import {
     tabPanels: document.querySelectorAll('.tab-panel'),
     toastContainer: document.getElementById('toast-container'),
 
-    // Modals
-    threadsReplyModal: document.getElementById('threads-reply-modal'),
-    btnCloseReplyModal: document.getElementById('btn-close-reply-modal'),
-    replyModalParentPost: document.getElementById('reply-modal-parent-post'),
-    replyModalRepliesList: document.getElementById('reply-modal-replies-list'),
+    // Full-Page Thread Detail & Drawer / Collection Modals
+    threadDetailPage: document.getElementById('thread-detail-page'),
+    btnCloseThreadDetail: document.getElementById('btn-close-thread-detail'),
+    detailThreadReplyBadge: document.getElementById('detail-thread-reply-badge'),
+    detailThreadTag: document.getElementById('detail-thread-tag'),
+    threadDetailParent: document.getElementById('thread-detail-parent'),
+    detailRepliesCount: document.getElementById('detail-replies-count'),
+    btnSortRepliesTop: document.getElementById('btn-sort-replies-top'),
+    btnSortRepliesNewest: document.getElementById('btn-sort-replies-newest'),
+    threadDetailRepliesList: document.getElementById('thread-detail-replies-list'),
     formSubmitReply: document.getElementById('form-submit-reply'),
+    detailReplyAvatar: document.getElementById('detail-reply-avatar'),
     replyInputText: document.getElementById('reply-input-text'),
+
+    feedDrawerModal: document.getElementById('feed-drawer-modal'),
+    btnCloseFeedDrawer: document.getElementById('btn-close-feed-drawer'),
+    btnDrawerLiked: document.getElementById('btn-drawer-liked'),
+    drawerLikedCount: document.getElementById('drawer-liked-count'),
+    btnDrawerSaved: document.getElementById('btn-drawer-saved'),
+    drawerSavedCount: document.getElementById('drawer-saved-count'),
+    btnDrawerForYou: document.getElementById('btn-drawer-for-you'),
+    btnDrawerFollowingFeed: document.getElementById('btn-drawer-following-feed'),
+    btnDrawerSavedWords: document.getElementById('btn-drawer-saved-words'),
+    drawerWordsCount: document.getElementById('drawer-words-count'),
+    btnDrawerFollowingAccounts: document.getElementById('btn-drawer-following-accounts'),
+    drawerFollowingCount: document.getElementById('drawer-following-count'),
+
+    threadLikesModal: document.getElementById('thread-likes-modal'),
+    btnCloseLikesModal: document.getElementById('btn-close-likes-modal'),
+    threadLikesModalCount: document.getElementById('thread-likes-modal-count'),
+    threadLikesList: document.getElementById('thread-likes-list'),
+
+    savedWordsModal: document.getElementById('saved-words-modal'),
+    btnCloseSavedWordsModal: document.getElementById('btn-close-saved-words-modal'),
+    savedWordsModalCount: document.getElementById('saved-words-modal-count'),
+    savedWordsList: document.getElementById('saved-words-list'),
+
+    followingAccountsModal: document.getElementById('following-accounts-modal'),
+    btnCloseFollowingModal: document.getElementById('btn-close-following-modal'),
+    followingAccountsModalCount: document.getElementById('following-accounts-modal-count'),
+    followingAccountsList: document.getElementById('following-accounts-list'),
+
+    mediaLightboxModal: document.getElementById('media-lightbox-modal'),
+    btnCloseMediaLightbox: document.getElementById('btn-close-media-lightbox'),
+    mediaLightboxImg: document.getElementById('media-lightbox-img'),
 
     adminUserModal: document.getElementById('admin-user-modal'),
     btnCloseUserModal: document.getElementById('btn-close-user-modal'),
@@ -486,9 +558,14 @@ import {
     inputCustDisplayName: document.getElementById('input-cust-display-name'),
     custFontPicker: document.getElementById('cust-font-picker'),
     custColorPicker: document.getElementById('cust-color-picker'),
-    custGradRow: document.getElementById('cust-grad-row'),
-    custGradFrom: document.getElementById('cust-grad-from'),
-    custGradTo: document.getElementById('cust-grad-to'),
+    custHsvSection: document.getElementById('cust-hsv-section'),
+    custSlotFrom: document.getElementById('cust-slot-from'),
+    custSlotTo: document.getElementById('cust-slot-to'),
+    custHsvSvCanvas: document.getElementById('cust-hsv-sv-canvas'),
+    custHsvSvThumb: document.getElementById('cust-hsv-sv-thumb'),
+    custHsvHueCanvas: document.getElementById('cust-hsv-hue-canvas'),
+    custHsvHueThumb: document.getElementById('cust-hsv-hue-thumb'),
+    custHsvHexBadge: document.getElementById('cust-hsv-hex-badge'),
     custGradPresets: document.getElementById('cust-grad-presets'),
     custMilestoneBadgeBox: document.getElementById('cust-milestone-badge-box'),
     custMilestoneBadgePreview: document.getElementById('cust-milestone-badge-preview'),
@@ -595,6 +672,10 @@ import {
         state.favoritesUnsub();
         state.favoritesUnsub = null;
       }
+      if (typeof state.savedThreadsUnsub === 'function') {
+        state.savedThreadsUnsub();
+        state.savedThreadsUnsub = null;
+      }
 
       if (!fbUser) {
         state.currentUser = null;
@@ -602,13 +683,19 @@ import {
         state.hasGoogleProvider = false;
         state.privateInfo = { email: '', phone: '', authType: 'google' };
         state.favoriteWordIds = [];
+        state.favoriteWords = [];
+        state.savedThreadIds = [];
         state.favoritesLoadedForUid = null;
         state.badgeBaselineReadyForUid = null;
         state.knownBadgeKeys = new Set();
         updateFavButtonState();
         updateAuthUI();
+        updateFeedDrawerCounts();
         renderThreadsFeed();
         renderLeaderboard();
+        if (state.activeDetailThreadId) renderThreadDetailPage();
+        if (!el.savedWordsModal?.classList.contains('hidden')) renderSavedWordsModal();
+        if (!el.followingAccountsModal?.classList.contains('hidden')) renderFollowingAccountsModal();
         return;
       }
 
@@ -634,17 +721,31 @@ import {
           el.inputLinkPhone.value = /^\+84\d{9}$/.test(rawSavedPhone) ? `0${rawSavedPhone.slice(3)}` : rawSavedPhone;
         }
 
-        state.favoritesUnsub = subscribeFavorites(finalProfile.id, favIds => {
+        state.favoritesUnsub = subscribeFavorites(finalProfile.id, (favIds, favWords) => {
           state.favoriteWordIds = favIds;
+          state.favoriteWords = Array.isArray(favWords) ? favWords : [];
           state.favoritesLoadedForUid = finalProfile.id;
           updateFavButtonState();
           updateAuthUI();
+          updateFeedDrawerCounts();
+          if (!el.savedWordsModal?.classList.contains('hidden')) {
+            renderSavedWordsModal();
+          }
           if (state.badgeBaselineReadyForUid !== finalProfile.id) {
             if (state.usersLoaded && state.threadsLoaded) {
               syncBadgeUnlockTracking(false);
             }
           } else {
             syncBadgeUnlockTracking(true);
+          }
+        });
+
+        state.savedThreadsUnsub = subscribeSavedThreads(finalProfile.id, savedIds => {
+          state.savedThreadIds = Array.isArray(savedIds) ? savedIds : [];
+          updateFeedDrawerCounts();
+          renderThreadsFeed();
+          if (state.activeDetailThreadId) {
+            renderThreadDetailPage();
           }
         });
 
@@ -674,6 +775,7 @@ import {
               if (!merged.some(u => u.id === finalProfile.id)) merged.unshift(finalProfile);
               state.users = merged;
               updateAuthUI();
+              updateFeedDrawerCounts();
               renderThreadsFeed();
               renderLeaderboard();
             }
@@ -681,6 +783,7 @@ import {
           .catch(() => {});
 
         updateAuthUI();
+        updateFeedDrawerCounts();
         renderThreadsFeed();
         renderLeaderboard();
       } catch (err) {
@@ -703,6 +806,7 @@ import {
         state.users = users;
         state.usersLoaded = true;
         updateAuthUI();
+        updateFeedDrawerCounts();
         if (state.currentUser) {
           if (state.badgeBaselineReadyForUid !== state.currentUser.id) {
             if (state.threadsLoaded && state.favoritesLoadedForUid === state.currentUser.id) {
@@ -714,6 +818,15 @@ import {
         }
         renderLeaderboard();
         renderThreadsFeed();
+        if (state.activeDetailThreadId) {
+          renderThreadDetailPage();
+        }
+        if (state.activeLikesModalThreadId && !el.threadLikesModal?.classList.contains('hidden')) {
+          renderThreadLikesModal();
+        }
+        if (!el.followingAccountsModal?.classList.contains('hidden')) {
+          renderFollowingAccountsModal();
+        }
         if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
           openUserProfileModal(state.activeViewingUserId);
         }
@@ -740,6 +853,9 @@ import {
         updateAuthUI();
         renderLeaderboard();
         renderThreadsFeed();
+        if (state.activeDetailThreadId) {
+          renderThreadDetailPage();
+        }
         if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
           openUserProfileModal(state.activeViewingUserId);
         }
@@ -749,6 +865,19 @@ import {
 
     subscribeFollows(edges => {
       state.followEdges = edges;
+      updateFeedDrawerCounts();
+      if (state.activeFeedView === 'following') {
+        renderThreadsFeed();
+      }
+      if (state.activeDetailThreadId) {
+        renderThreadDetailPage();
+      }
+      if (state.activeLikesModalThreadId && !el.threadLikesModal?.classList.contains('hidden')) {
+        renderThreadLikesModal();
+      }
+      if (!el.followingAccountsModal?.classList.contains('hidden')) {
+        renderFollowingAccountsModal();
+      }
       if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
         openUserProfileModal(state.activeViewingUserId);
       }
@@ -952,7 +1081,11 @@ import {
       state.authEmail = '';
       state.hasGoogleProvider = false;
       state.privateInfo = { email: '', phone: '', authType: 'google' };
+      state.favoriteWordIds = [];
+      state.favoriteWords = [];
+      state.savedThreadIds = [];
       updateAuthUI();
+      updateFeedDrawerCounts();
       renderThreadsFeed();
       renderLeaderboard();
       showToast('Đã đăng xuất tài khoản.');
@@ -980,9 +1113,12 @@ import {
       el.headerCrownBadge.classList.toggle('hidden', !isAdmin);
     }
 
-    // Community Composer Avatar
+    // Community Composer Avatar & Detail Reply Bar Avatar
     if (el.composerAvatar) {
       el.composerAvatar.innerHTML = renderUserAvatarHtml(user, 38);
+    }
+    if (el.detailReplyAvatar) {
+      el.detailReplyAvatar.innerHTML = renderUserAvatarHtml(user, 32);
     }
 
     // 2. Tab Account: Guest vs Logged
@@ -994,7 +1130,7 @@ import {
         el.profileAvatarBig.innerHTML = renderUserAvatarHtml(user, 56);
       }
       if (el.profileDisplayName) {
-        el.profileDisplayName.textContent = user.name;
+        el.profileDisplayName.innerHTML = renderStyledNameHtml(user.name, user);
         applyStyledNameToElement(el.profileDisplayName, user, 'profile-name');
       }
       if (el.profileCrownBadge) el.profileCrownBadge.classList.toggle('hidden', !isAdmin);
@@ -1044,16 +1180,28 @@ import {
   function updateAdminPendingNavDot() {
     if (!el.navAdminPendingDot) return;
     const isAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
-    const pendingCount = state.customWords.filter(w => w.status === 'pending').length;
-    el.navAdminPendingDot.classList.toggle('hidden', !(isAdmin && pendingCount > 0));
+    const pendingWordsCount = state.customWords.filter(w => w.status === 'pending').length;
+    const pendingThreadsCount = state.threads.filter(t => t.moderationStatus === 'pending_review').length;
+    el.navAdminPendingDot.classList.toggle('hidden', !(isAdmin && (pendingWordsCount + pendingThreadsCount) > 0));
   }
 
   // ==========================================================================
-  // THREADS COMMUNITY & MEMBERS DIRECTORY (Firebase Firestore Real-time)
+  // CỘNG ĐỒNG & KIỂM DUYỆT NỘI DUNG (Firebase Firestore Real-time)
   // ==========================================================================
+  function canViewThread(thread) {
+    if (!thread) return false;
+    const status = thread.moderationStatus || 'approved';
+    if (status === 'approved') return true;
+    const uid = state.currentUser?.id;
+    const isAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
+    return Boolean(isAdmin || (uid && (uid === thread.authorUid || uid === thread.authorId)));
+  }
+
   function getUserPostsCount(uid) {
     if (!uid) return 0;
-    return state.threads.filter(t => t.authorId === uid || t.authorUid === uid).length;
+    return state.threads.filter(
+      t => (t.authorId === uid || t.authorUid === uid) && (t.moderationStatus || 'approved') === 'approved'
+    ).length;
   }
 
   function getUserBadgeStats(uid) {
@@ -1107,6 +1255,7 @@ import {
       state.threads = threads;
       state.threadsLoaded = true;
       updateAuthUI();
+      updateFeedDrawerCounts();
       if (state.currentUser) {
         if (state.badgeBaselineReadyForUid !== state.currentUser.id) {
           if (state.usersLoaded && state.favoritesLoadedForUid === state.currentUser.id) {
@@ -1117,18 +1266,184 @@ import {
         }
       }
       renderThreadsFeed();
-      if (state.activeReplyingThreadId) {
-        const activeThread = state.threads.find(t => t.id === state.activeReplyingThreadId);
-        if (activeThread) renderReplyList(activeThread);
+      if (state.activeDetailThreadId) {
+        const activeThread = state.threads.find(t => t.id === state.activeDetailThreadId);
+        if (activeThread) {
+          renderThreadDetailPage();
+        } else {
+          closeThreadDetailPage();
+        }
+      }
+      if (state.activeLikesModalThreadId && !el.threadLikesModal?.classList.contains('hidden')) {
+        renderThreadLikesModal();
       }
       if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
         openUserProfileModal(state.activeViewingUserId);
       }
     });
+    updateFeedDrawerCounts();
     renderThreadsFeed();
   }
 
+  function getBookmarkSvg(filled = false, size = 18) {
+    return `
+      <svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+      </svg>
+    `;
+  }
+
+  function getThreadCommentSvg(size = 18) {
+    return `
+      <svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+      </svg>
+    `;
+  }
+
+  function getThreadHeartSvg(filled = false, size = 18) {
+    return `
+      <svg class="heart-icon" viewBox="0 0 24 24" width="${size}" height="${size}" fill="${filled ? '#ef4444' : 'none'}" stroke="${filled ? '#ef4444' : 'currentColor'}" stroke-width="2" aria-hidden="true">
+        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+      </svg>
+    `;
+  }
+
+  function renderThreadMediaGalleryHtml(mediaList, compact = false) {
+    if (!Array.isArray(mediaList) || mediaList.length === 0) return '';
+    const valid = mediaList.filter(m => m && (m.type === 'image' || m.type === 'video') && typeof m.url === 'string' && m.url);
+    if (valid.length === 0) return '';
+
+    const images = valid.filter(m => m.type === 'image');
+    const videos = valid.filter(m => m.type === 'video');
+    let html = '<div class="thread-media-stack">';
+
+    if (images.length === 1) {
+      html += `
+        <div class="thread-media-single ${compact ? 'is-compact' : ''}">
+          <img class="thread-media-img" src="${escapeHTML(images[0].url)}" alt="Ảnh đính kèm" loading="lazy" data-lightbox-src="${escapeHTML(images[0].url)}" />
+        </div>
+      `;
+    } else if (images.length > 1) {
+      html += `
+        <div class="thread-media-scroller ${compact ? 'is-compact' : ''}">
+          ${images.map(img => `
+            <div class="thread-media-slide">
+              <img class="thread-media-img" src="${escapeHTML(img.url)}" alt="Ảnh đính kèm" loading="lazy" data-lightbox-src="${escapeHTML(img.url)}" />
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    videos.forEach(vid => {
+      html += `
+        <div class="thread-media-video-wrap ${compact ? 'is-compact' : ''}">
+          <video class="thread-media-video" src="${escapeHTML(vid.url)}" controls playsinline preload="metadata"></video>
+        </div>
+      `;
+    });
+
+    html += '</div>';
+    return html;
+  }
+
+  function renderPendingThreadMedia() {
+    if (!el.threadsMediaPreview) return;
+    if (state.pendingThreadMedia.length === 0) {
+      el.threadsMediaPreview.innerHTML = '';
+      el.threadsMediaPreview.classList.add('hidden');
+      return;
+    }
+
+    el.threadsMediaPreview.classList.remove('hidden');
+    el.threadsMediaPreview.innerHTML = '';
+
+    state.pendingThreadMedia.forEach(item => {
+      const box = document.createElement('div');
+      box.className = 'composer-media-thumb';
+      if (item.type === 'video') {
+        box.innerHTML = `
+          <video src="${escapeHTML(item.previewUrl)}" muted playsinline preload="metadata"></video>
+          <span class="composer-media-badge">VIDEO</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ video" title="Gỡ">×</button>
+        `;
+      } else {
+        box.innerHTML = `
+          <img src="${escapeHTML(item.previewUrl)}" alt="Ảnh xem trước" />
+          <button type="button" class="composer-media-remove" aria-label="Gỡ ảnh" title="Gỡ">×</button>
+        `;
+      }
+      box.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+        removePendingThreadMedia(item.id);
+      });
+      el.threadsMediaPreview.appendChild(box);
+    });
+  }
+
+  function removePendingThreadMedia(itemId) {
+    const target = state.pendingThreadMedia.find(m => m.id === itemId);
+    if (target && target.previewUrl) {
+      try { URL.revokeObjectURL(target.previewUrl); } catch {}
+    }
+    state.pendingThreadMedia = state.pendingThreadMedia.filter(m => m.id !== itemId);
+    renderPendingThreadMedia();
+  }
+
+  function clearPendingThreadMedia() {
+    state.pendingThreadMedia.forEach(m => {
+      if (m.previewUrl) {
+        try { URL.revokeObjectURL(m.previewUrl); } catch {}
+      }
+    });
+    state.pendingThreadMedia = [];
+    renderPendingThreadMedia();
+  }
+
+  function handleSelectThreadImages(fileList) {
+    const files = Array.from(fileList || []).filter(f => f && f.type.startsWith('image/'));
+    if (files.length === 0) return;
+    const remainingSlots = 4 - state.pendingThreadMedia.length;
+    if (remainingSlots <= 0) {
+      showToast('Mỗi bài viết chỉ đính kèm tối đa 4 ảnh/video.', true);
+      return;
+    }
+    if (files.length > remainingSlots) {
+      showToast(`Chỉ thêm được ${remainingSlots} tệp nữa (tối đa 4 tệp/bài).`);
+    }
+    files.slice(0, remainingSlots).forEach(file => {
+      state.pendingThreadMedia.push({
+        id: `med_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'image',
+        file,
+        previewUrl: URL.createObjectURL(file)
+      });
+    });
+    renderPendingThreadMedia();
+  }
+
+  function handleSelectThreadVideo(fileList) {
+    const file = Array.from(fileList || []).find(f => f && f.type.startsWith('video/'));
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      showToast('Video tối đa 25MB. Vui lòng chọn video ngắn hơn.', true);
+      return;
+    }
+    if (state.pendingThreadMedia.length >= 4) {
+      showToast('Mỗi bài viết chỉ đính kèm tối đa 4 ảnh/video.', true);
+      return;
+    }
+    state.pendingThreadMedia.push({
+      id: `vid_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'video',
+      file,
+      previewUrl: URL.createObjectURL(file)
+    });
+    renderPendingThreadMedia();
+  }
+
   async function handleCreateThread() {
+    if (state.isPublishingThread) return;
     if (!state.currentUser) {
       showToast('Vui lòng đăng nhập tài khoản để đăng bài thảo luận!');
       switchTab('tab-account');
@@ -1137,9 +1452,10 @@ import {
 
     const text = cleanString(el.threadsInputText?.value);
     const tag = el.threadsComposerTag?.value || 'hỏi-đáp';
+    const hasMedia = state.pendingThreadMedia.length > 0;
 
-    if (!text) {
-      showToast('Vui lòng nhập nội dung bài viết.');
+    if (!text && !hasMedia) {
+      showToast('Vui lòng nhập nội dung hoặc chọn ảnh/video để đăng bài.');
       return;
     }
 
@@ -1148,20 +1464,73 @@ import {
       return;
     }
 
+    state.isPublishingThread = true;
+    const btnPost = el.btnPostThread;
+    const prevHtml = btnPost ? btnPost.innerHTML : '';
+    const isAdminUser = state.currentUser.role === 'admin';
+    if (btnPost) {
+      btnPost.disabled = true;
+      btnPost.textContent = hasMedia ? 'Đang tải & kiểm tra...' : 'Đang kiểm tra...';
+    }
+
     try {
-      await createThreadInCloud(state.currentUser, tag, text);
+      const uploadPromise = hasMedia
+        ? uploadThreadMediaFiles(
+            state.currentUser.id,
+            state.pendingThreadMedia.map(m => ({ type: m.type, file: m.file }))
+          )
+        : Promise.resolve([]);
+
+      const moderationPromise = isAdminUser
+        ? Promise.resolve({ flagged: false, reason: '', category: 'ok' })
+        : (async () => {
+            const imgFiles = state.pendingThreadMedia.filter(m => m.type === 'image').slice(0, 3);
+            const vidFiles = state.pendingThreadMedia.filter(m => m.type === 'video').slice(0, 1);
+            const [imgPreviews, vidFramesNested] = await Promise.all([
+              Promise.all(imgFiles.map(m => compressThreadImageToDataUrl(m.file, 512, 95000).catch(() => ''))),
+              Promise.all(vidFiles.map(m => extractVideoPreviewFrames(m.file, 2).catch(() => [])))
+            ]);
+            return moderatePostContent({
+              text,
+              images: imgPreviews.filter(Boolean),
+              videoFrames: vidFramesNested.flat().slice(0, 3)
+            });
+          })();
+
+      const [uploadedMedia, modResult] = await Promise.all([uploadPromise, moderationPromise]);
+      const moderationPayload = (!isAdminUser && modResult?.flagged)
+        ? {
+            status: 'pending_review',
+            reason: modResult.reason || 'Nội dung cần Quản trị viên kiểm duyệt trước khi hiển thị công khai.'
+          }
+        : { status: 'approved' };
+
+      await createThreadInCloud(state.currentUser, tag, text, uploadedMedia, moderationPayload);
       if (el.threadsInputText) el.threadsInputText.value = '';
       if (el.threadsCharCount) el.threadsCharCount.textContent = '0/500';
-      showToast('Đã đăng bài viết mới lên bảng tin!');
+      clearPendingThreadMedia();
+
+      if (moderationPayload.status === 'pending_review') {
+        showToast('Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.');
+      } else {
+        showToast('Đã đăng bài viết mới lên cộng đồng!');
+      }
     } catch (err) {
       console.error(err);
       showToast(formatActionError(err, 'Không thể đăng bài viết. Vui lòng thử lại.'), true);
+    } finally {
+      state.isPublishingThread = false;
+      if (btnPost) {
+        btnPost.disabled = false;
+        btnPost.innerHTML = prevHtml;
+      }
     }
   }
 
   async function toggleLikeThread(threadId) {
     if (!state.currentUser) {
       showToast('Vui lòng đăng nhập tài khoản để thả tim bài viết!');
+      closeThreadDetailPage();
       switchTab('tab-account');
       return;
     }
@@ -1174,6 +1543,48 @@ import {
     } catch (err) {
       console.error(err);
       showToast('Không thể cập nhật lượt thích.', true);
+    }
+  }
+
+  async function toggleSaveThread(threadId) {
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập tài khoản để lưu bài viết!');
+      closeThreadDetailPage();
+      switchTab('tab-account');
+      return;
+    }
+    const isSaved = state.savedThreadIds.includes(threadId);
+    try {
+      const added = await toggleSavedThreadInCloud(state.currentUser.id, threadId, isSaved);
+      showToast(added ? 'Đã lưu bài viết vào danh sách đã lưu.' : 'Đã bỏ lưu bài viết.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật bài viết đã lưu.', true);
+    }
+  }
+
+  async function toggleFollowTargetUid(targetUid) {
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập tài khoản để theo dõi thành viên!');
+      closeThreadLikesModal();
+      closeFollowingAccountsModal();
+      closeThreadDetailPage();
+      closeUserProfileModal();
+      switchTab('tab-account');
+      return;
+    }
+    if (!targetUid || targetUid === state.currentUser.id) return;
+    const target = state.users.find(u => u.id === targetUid);
+    const targetName = target ? target.name : 'thành viên này';
+    const isFollowing = state.followEdges.some(
+      e => e.followerUid === state.currentUser.id && e.targetUid === targetUid
+    );
+    try {
+      await toggleFollowInCloud(state.currentUser.id, targetUid, isFollowing);
+      showToast(isFollowing ? `Đã hủy theo dõi ${targetName}.` : `Đã theo dõi ${targetName}!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật theo dõi.', true);
     }
   }
 
@@ -1201,7 +1612,7 @@ import {
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
-    const isAuthor = state.currentUser && state.currentUser.id === thread.authorId;
+    const isAuthor = state.currentUser && (state.currentUser.id === thread.authorId || state.currentUser.id === thread.authorUid);
     const isAdmin = state.currentUser && state.currentUser.role === 'admin';
 
     if (!isAuthor && !isAdmin) {
@@ -1212,6 +1623,9 @@ import {
     if (confirm('Xác nhận xóa bài thảo luận này?')) {
       try {
         await deleteThreadInCloud(threadId);
+        if (state.activeDetailThreadId === threadId) {
+          closeThreadDetailPage();
+        }
         showToast('Đã xóa bài viết.');
       } catch (err) {
         console.error(err);
@@ -1220,92 +1634,280 @@ import {
     }
   }
 
-  // Reply Drawer / Modal
-  function openReplyModal(threadId) {
+  // ==========================================================================
+  // TRANG CHI TIẾT BÀI VIẾT & BÌNH LUẬN
+  // ==========================================================================
+  function openThreadDetailPage(threadId, focusReplyInput = false) {
     const thread = state.threads.find(t => t.id === threadId);
-    if (!thread) return;
+    if (!thread || !canViewThread(thread)) return;
 
-    state.activeReplyingThreadId = threadId;
-
-    if (el.replyModalParentPost) {
-      const isPinnedBadge = thread.isPinned ? `
-        <span class="pinned-tag">
-          ${getPinSvg(11)}
-          <span>Đã ghim</span>
-        </span>` : '';
-      const parentAuthor = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
-      const parentAuthorId = thread.authorId || (parentAuthor ? parentAuthor.id : '');
-      const parentBadges = getUserBadges(parentAuthor, false, getUserBadgeStats(parentAuthorId), state.systemOverrides).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
-      const parentDisplayName = parentAuthor ? parentAuthor.name : thread.authorName;
-      const parentNameAttrs = getStyledNameAttrs(parentAuthor);
-
-      el.replyModalParentPost.innerHTML = `
-        <div class="thread-item-card mini">
-          <div class="thread-header-row">
-            <div class="thread-author-wrap">
-              <div class="user-avatar-sm" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(parentAuthor, 32)}</div>
-              <div class="thread-author-meta">
-                <div class="author-name-badge">
-                  <span class="author-name ${parentNameAttrs.className}"${parentNameAttrs.styleAttr} data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(parentDisplayName)}</span>
-                  ${parentBadges}
-                </div>
-                <span class="thread-time-tag">${formatRelativeTime(thread.createdAt)}</span>
-              </div>
-            </div>
-            ${isPinnedBadge}
-          </div>
-          <p class="thread-content-body">${escapeHTML(thread.content)}</p>
-        </div>
-      `;
-    }
-
+    state.activeDetailThreadId = threadId;
     state.editingReplyId = null;
-    renderReplyList(thread);
+    state.editingThreadId = null;
+    renderThreadDetailPage();
 
-    if (el.threadsReplyModal) el.threadsReplyModal.classList.remove('hidden');
+    if (el.threadDetailPage) {
+      el.threadDetailPage.classList.remove('hidden');
+      document.body.classList.add('detail-page-open');
+    }
+    if (el.detailReplyAvatar) {
+      el.detailReplyAvatar.innerHTML = renderUserAvatarHtml(state.currentUser, 32);
+    }
     if (el.replyInputText) {
       el.replyInputText.value = '';
-      el.replyInputText.focus();
+      if (focusReplyInput) {
+        setTimeout(() => el.replyInputText?.focus(), 140);
+      }
     }
   }
 
-  function closeReplyModal() {
-    state.activeReplyingThreadId = null;
+  function closeThreadDetailPage() {
+    state.activeDetailThreadId = null;
     state.editingReplyId = null;
-    if (el.threadsReplyModal) el.threadsReplyModal.classList.add('hidden');
+    state.editingThreadId = null;
+    if (el.threadDetailPage) el.threadDetailPage.classList.add('hidden');
+    document.body.classList.remove('detail-page-open');
   }
 
-  function renderReplyList(thread) {
-    if (!el.replyModalRepliesList) return;
-    el.replyModalRepliesList.innerHTML = '';
+  function renderThreadDetailPage() {
+    if (!state.activeDetailThreadId) return;
+    const thread = state.threads.find(t => t.id === state.activeDetailThreadId);
+    if (!thread || !canViewThread(thread)) {
+      closeThreadDetailPage();
+      return;
+    }
 
-    const replies = thread.replies || [];
+    const currentUserId = state.currentUser ? state.currentUser.id : null;
+    const isCurrentUserAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
+    const parentAuthor = state.users.find(u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName);
+    const parentAuthorId = thread.authorUid || thread.authorId || (parentAuthor ? parentAuthor.id : '');
+    const parentDisplayName = parentAuthor ? parentAuthor.name : thread.authorName;
+    const parentNameAttrs = getStyledNameAttrs(parentAuthor);
+    const parentBadges = getUserBadges(parentAuthor, false, getUserBadgeStats(parentAuthorId), state.systemOverrides)
+      .map(b => renderBadgeSymbolHtml(b, 'sm'))
+      .join('');
+
+    const isLiked = Array.isArray(thread.likes) && currentUserId ? thread.likes.includes(currentUserId) : false;
+    const isSaved = state.savedThreadIds.includes(thread.id);
+    const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+    const replies = Array.isArray(thread.replies) ? thread.replies : [];
+    const repliesCount = replies.length;
+    const isAuthor = Boolean(currentUserId && (currentUserId === thread.authorId || currentUserId === thread.authorUid));
+    const isFollowingAuthor = Boolean(
+      currentUserId &&
+      parentAuthorId &&
+      state.followEdges.some(e => e.followerUid === currentUserId && e.targetUid === parentAuthorId)
+    );
+    const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
+    const modStatus = thread.moderationStatus || 'approved';
+    const modBannerHtml = modStatus === 'pending_review'
+      ? `<div class="thread-moderation-banner"><span>Bài viết đang được ẩn để Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
+      : modStatus === 'rejected'
+        ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
+        : '';
+
+    if (el.detailThreadReplyBadge) {
+      el.detailThreadReplyBadge.textContent = `${repliesCount} bình luận`;
+    }
+    if (el.detailThreadTag) {
+      el.detailThreadTag.textContent = `#${thread.tag || 'thảo-luận'}`;
+    }
+    if (el.detailRepliesCount) {
+      el.detailRepliesCount.textContent = String(repliesCount);
+    }
+    if (el.replyInputText) {
+      el.replyInputText.placeholder = `Trả lời ${parentDisplayName}...`;
+    }
+
+    el.btnSortRepliesTop?.classList.toggle('active', state.detailReplySort === 'top');
+    el.btnSortRepliesNewest?.classList.toggle('active', state.detailReplySort === 'newest');
+
+    if (el.threadDetailParent) {
+      const pinTagHtml = thread.isPinned
+        ? `<span class="pinned-tag">${getPinSvg(11)}<span>Đã ghim</span></span>`
+        : '';
+
+      el.threadDetailParent.innerHTML = `
+        <div class="detail-parent-card">
+          <div class="thread-card-top">
+            <div class="thread-avatar-circle" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ ${escapeHTML(parentDisplayName)}">
+              ${renderUserAvatarHtml(parentAuthor, 40)}
+            </div>
+            <div class="thread-header-meta">
+              <div class="thread-author-line">
+                <span class="thread-user-name ${parentNameAttrs.className}"${parentNameAttrs.styleAttr} data-user-id="${escapeHTML(parentAuthorId)}">${renderStyledNameHtml(parentDisplayName, parentAuthor)}</span>
+                ${parentBadges}
+              </div>
+              <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
+            </div>
+            <div class="thread-top-right">
+              ${pinTagHtml}
+              ${!isAuthor && parentAuthorId ? `
+                <button type="button" class="detail-follow-pill ${isFollowingAuthor ? 'is-following' : ''}" data-detail-follow-uid="${escapeHTML(parentAuthorId)}">
+                  ${isFollowingAuthor ? 'Đang theo dõi' : '+ Theo dõi'}
+                </button>
+              ` : ''}
+              ${(isAuthor || isCurrentUserAdmin) ? `
+                <div class="post-menu-actions">
+                  ${isCurrentUserAdmin ? `
+                    <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">${getPinSvg(14)}</button>
+                  ` : ''}
+                  <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">${getPencilSvg(13)}</button>
+                  <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">${getTrashSvg(14)}</button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="detail-parent-body">
+            ${modBannerHtml}
+            ${isEditingPost ? `
+              <form class="reply-edit-form post-edit-form">
+                <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
+                <div class="reply-edit-actions">
+                  <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
+                  <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
+                </div>
+              </form>
+            ` : (thread.content ? `<p class="detail-parent-text">${escapeHTML(thread.content)}</p>` : '')}
+            ${renderThreadMediaGalleryHtml(thread.media, false)}
+          </div>
+
+          <div class="detail-parent-actions">
+            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''}" aria-label="Thích">
+              ${getThreadHeartSvg(isLiked, 19)}
+              <span class="action-count">${likesCount}</span>
+            </button>
+            <button type="button" class="thread-action-btn btn-focus-reply" aria-label="Bình luận">
+              ${getThreadCommentSvg(19)}
+              <span class="action-count">${repliesCount}</span>
+            </button>
+            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''}" aria-label="${isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}">
+              ${getBookmarkSvg(isSaved, 18)}
+              <span class="action-count">${isSaved ? 'Đã lưu' : 'Lưu'}</span>
+            </button>
+          </div>
+
+          <button type="button" class="thread-activity-trigger" id="btn-open-thread-activity">
+            <span class="thread-activity-summary">${likesCount} lượt thích · ${repliesCount} bình luận</span>
+            <span class="thread-activity-cta">
+              <span>Xem hoạt động</span>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            </span>
+          </button>
+        </div>
+      `;
+
+      el.threadDetailParent.querySelector('[data-detail-follow-uid]')?.addEventListener('click', () => {
+        toggleFollowTargetUid(parentAuthorId);
+      });
+      el.threadDetailParent.querySelector('.btn-like-action')?.addEventListener('click', throttle(() => toggleLikeThread(thread.id), 300));
+      el.threadDetailParent.querySelector('.btn-save-action')?.addEventListener('click', throttle(() => toggleSaveThread(thread.id), 300));
+      el.threadDetailParent.querySelector('.btn-focus-reply')?.addEventListener('click', () => {
+        el.replyInputText?.focus();
+      });
+      el.threadDetailParent.querySelector('#btn-open-thread-activity')?.addEventListener('click', () => {
+        openThreadLikesModal(thread.id);
+      });
+      el.threadDetailParent.querySelector('.btn-pin-post')?.addEventListener('click', () => togglePinThread(thread.id));
+      el.threadDetailParent.querySelector('.btn-delete-post')?.addEventListener('click', () => deleteThread(thread.id));
+      el.threadDetailParent.querySelector('.btn-edit-post')?.addEventListener('click', () => {
+        state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
+        renderThreadDetailPage();
+      });
+      el.threadDetailParent.querySelector('.btn-cancel-post-edit')?.addEventListener('click', () => {
+        state.editingThreadId = null;
+        renderThreadDetailPage();
+      });
+      el.threadDetailParent.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const input = el.threadDetailParent.querySelector('.post-edit-input');
+        const nextText = cleanString(input?.value || '');
+        if (!nextText && !(Array.isArray(thread.media) && thread.media.length > 0)) {
+          showToast('Nội dung bài viết không được để trống.', true);
+          return;
+        }
+        try {
+          let moderationArg;
+          if (!isCurrentUserAdmin) {
+            const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
+              .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
+              .map(m => m.url)
+              .slice(0, 3);
+            const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
+            moderationArg = modRes.flagged
+              ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
+              : { status: 'approved' };
+          }
+          await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
+          state.editingThreadId = null;
+          showToast(
+            moderationArg?.status === 'pending_review'
+              ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
+              : 'Đã cập nhật bài viết!'
+          );
+        } catch (err) {
+          console.error(err);
+          showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
+        }
+      });
+      el.threadDetailParent.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
+        imgEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const src = imgEl.getAttribute('data-lightbox-src');
+          if (src) openMediaLightbox(src);
+        });
+      });
+    }
+
+    renderDetailReplyList(thread, parentAuthorId);
+  }
+
+  function renderDetailReplyList(thread, parentAuthorId) {
+    if (!el.threadDetailRepliesList) return;
+    el.threadDetailRepliesList.innerHTML = '';
+
+    const replies = [...(thread.replies || [])];
     if (replies.length === 0) {
-      el.replyModalRepliesList.innerHTML = `
-        <p class="empty-list-notice">Chưa có câu trả lời nào. Hãy là người đầu tiên thảo luận!</p>
+      el.threadDetailRepliesList.innerHTML = `
+        <p class="empty-list-notice">Chưa có bình luận nào. Hãy là người đầu tiên trả lời!</p>
       `;
       return;
     }
 
-    replies.forEach(rep => {
+    if (state.detailReplySort === 'newest') {
+      replies.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    } else {
+      replies.sort((a, b) => Number(a.createdAt || 0) - Number(b.createdAt || 0));
+    }
+
+    replies.forEach((rep, idx) => {
       const item = document.createElement('div');
-      item.className = 'reply-item-row';
-      const repAuthor = state.users.find(u => u.id === rep.authorId || u.name === rep.authorName);
-      const repAuthorId = rep.authorId || (repAuthor ? repAuthor.id : '');
+      const isLast = idx === replies.length - 1;
+      item.className = `detail-reply-row ${isLast ? 'is-last' : ''}`;
+      const repAuthor = state.users.find(u => u.id === rep.authorId || u.id === rep.authorUid || u.name === rep.authorName);
+      const repAuthorId = rep.authorUid || rep.authorId || (repAuthor ? repAuthor.id : '');
       const repDisplayName = repAuthor ? repAuthor.name : rep.authorName;
       const repNameAttrs = getStyledNameAttrs(repAuthor);
       const repBadgesHtml = repAuthor
         ? getUserBadges(repAuthor, false, getUserBadgeStats(repAuthor.id), state.systemOverrides).map(b => renderBadgeSymbolHtml(b, 'sm')).join('')
         : (rep.authorRole === 'admin' ? renderBadgeSymbolHtml({ icon: 'crown', label: 'Quản trị viên (Admin)', color: 'gold' }, 'sm') : '');
-      const isCanEditOrDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === rep.authorId);
+      const isPostAuthor = Boolean(parentAuthorId && repAuthorId && repAuthorId === parentAuthorId);
+      const isCanEditOrDelete = state.currentUser && (state.currentUser.role === 'admin' || state.currentUser.id === repAuthorId);
       const isEditingThis = Boolean(isCanEditOrDelete && state.editingReplyId === rep.id);
       const editedTagHtml = rep.editedAt ? '<span class="reply-edited-tag">(đã sửa)</span>' : '';
 
       item.innerHTML = `
-        <div class="user-avatar-xs" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${renderUserAvatarHtml(repAuthor, 24)}</div>
-        <div class="reply-bubble">
+        <div class="detail-reply-rail">
+          <div class="user-avatar-sm" data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ">${renderUserAvatarHtml(repAuthor, 32)}</div>
+          <span class="detail-reply-connector" aria-hidden="true"></span>
+        </div>
+        <div class="detail-reply-content">
           <div class="reply-header-line">
-            <span class="reply-author-name ${repNameAttrs.className}"${repNameAttrs.styleAttr} data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ" style="cursor: pointer;">${escapeHTML(repDisplayName)}</span>
+            <span class="reply-author-name ${repNameAttrs.className}"${repNameAttrs.styleAttr} data-user-id="${escapeHTML(repAuthorId)}" title="Bấm xem hồ sơ">${renderStyledNameHtml(repDisplayName, repAuthor)}</span>
+            ${isPostAuthor ? '<span class="author-role-pill">Tác giả</span>' : ''}
             ${repBadgesHtml}
             <span class="reply-time">${formatRelativeTime(rep.createdAt)}</span>
             ${editedTagHtml}
@@ -1331,12 +1933,12 @@ import {
       if (isCanEditOrDelete) {
         item.querySelector('.btn-edit-reply')?.addEventListener('click', () => {
           state.editingReplyId = state.editingReplyId === rep.id ? null : rep.id;
-          renderReplyList(thread);
+          renderDetailReplyList(thread, parentAuthorId);
         });
 
         item.querySelector('.btn-cancel-reply-edit')?.addEventListener('click', () => {
           state.editingReplyId = null;
-          renderReplyList(thread);
+          renderDetailReplyList(thread, parentAuthorId);
         });
 
         item.querySelector('.reply-edit-form')?.addEventListener('submit', async (ev) => {
@@ -1368,10 +1970,9 @@ import {
         });
       }
 
-      el.replyModalRepliesList.appendChild(item);
+      el.threadDetailRepliesList.appendChild(item);
       if (isEditingThis) {
-        const editInp = item.querySelector('.reply-edit-input');
-        editInp?.focus();
+        item.querySelector('.reply-edit-input')?.focus();
       }
     });
   }
@@ -1381,12 +1982,12 @@ import {
 
     if (!state.currentUser) {
       showToast('Vui lòng đăng nhập tài khoản để bình luận!');
-      closeReplyModal();
+      closeThreadDetailPage();
       switchTab('tab-account');
       return;
     }
 
-    const thread = state.threads.find(t => t.id === state.activeReplyingThreadId);
+    const thread = state.threads.find(t => t.id === state.activeDetailThreadId);
     if (!thread) return;
 
     const text = cleanString(el.replyInputText?.value);
@@ -1405,12 +2006,330 @@ import {
     }
   }
 
+  // ==========================================================================
+  // TOP-LEFT FEED DRAWER, LIKES ACTIVITY, SAVED WORDS, FOLLOWING & LIGHTBOX
+  // ==========================================================================
+  function updateFeedDrawerCounts() {
+    const uid = state.currentUser?.id || '';
+    const visibleThreads = state.threads.filter(canViewThread);
+    const likedCount = uid
+      ? visibleThreads.filter(t => Array.isArray(t.likes) && t.likes.includes(uid)).length
+      : 0;
+    const savedCount = uid
+      ? visibleThreads.filter(t => state.savedThreadIds.includes(t.id)).length
+      : 0;
+    const wordsCount = uid ? state.favoriteWords.length : 0;
+    const followingCount = uid
+      ? state.followEdges.filter(e => e.followerUid === uid).length
+      : 0;
+
+    if (el.drawerLikedCount) el.drawerLikedCount.textContent = String(likedCount);
+    if (el.drawerSavedCount) el.drawerSavedCount.textContent = String(savedCount);
+    if (el.drawerWordsCount) el.drawerWordsCount.textContent = String(wordsCount);
+    if (el.drawerFollowingCount) el.drawerFollowingCount.textContent = String(followingCount);
+
+    el.btnDrawerForYou?.classList.toggle('active', state.activeFeedView === 'all');
+    el.btnDrawerFollowingFeed?.classList.toggle('active', state.activeFeedView === 'following');
+    el.btnDrawerLiked?.classList.toggle('active', state.activeFeedView === 'liked');
+    el.btnDrawerSaved?.classList.toggle('active', state.activeFeedView === 'saved');
+  }
+
+  function openFeedDrawer() {
+    updateFeedDrawerCounts();
+    if (el.feedDrawerModal) el.feedDrawerModal.classList.remove('hidden');
+  }
+
+  function closeFeedDrawer() {
+    if (el.feedDrawerModal) el.feedDrawerModal.classList.add('hidden');
+  }
+
+  function setActiveFeedView(view) {
+    if ((view === 'following' || view === 'liked' || view === 'saved') && !state.currentUser) {
+      closeFeedDrawer();
+      showToast('Vui lòng đăng nhập tài khoản để xem mục này!');
+      switchTab('tab-account');
+      return;
+    }
+    state.activeFeedView = view || 'all';
+    updateFeedDrawerCounts();
+    closeFeedDrawer();
+    switchTab('tab-community');
+    renderThreadsFeed();
+  }
+
+  function openThreadLikesModal(threadId) {
+    state.activeLikesModalThreadId = threadId;
+    renderThreadLikesModal();
+    if (el.threadLikesModal) el.threadLikesModal.classList.remove('hidden');
+  }
+
+  function closeThreadLikesModal() {
+    state.activeLikesModalThreadId = null;
+    if (el.threadLikesModal) el.threadLikesModal.classList.add('hidden');
+  }
+
+  function renderThreadLikesModal() {
+    if (!el.threadLikesList || !state.activeLikesModalThreadId) return;
+    const thread = state.threads.find(t => t.id === state.activeLikesModalThreadId);
+    const likerUids = thread && Array.isArray(thread.likes) ? thread.likes : [];
+    if (el.threadLikesModalCount) el.threadLikesModalCount.textContent = String(likerUids.length);
+    el.threadLikesList.innerHTML = '';
+
+    if (likerUids.length === 0) {
+      el.threadLikesList.innerHTML = '<p class="empty-list-notice">Chưa có lượt thích nào cho bài viết này.</p>';
+      return;
+    }
+
+    const myUid = state.currentUser?.id || '';
+    likerUids.forEach(uid => {
+      const userObj = state.users.find(u => u.id === uid);
+      const displayName = userObj ? userObj.name : 'Thành viên JraiFast';
+      const nameAttrs = getStyledNameAttrs(userObj);
+      const badgesHtml = userObj
+        ? getUserBadges(userObj, false, getUserBadgeStats(uid), state.systemOverrides)
+            .slice(0, 3)
+            .map(b => renderBadgeSymbolHtml(b, 'sm'))
+            .join('')
+        : '';
+      const isSelf = myUid && myUid === uid;
+      const isFollowing = Boolean(
+        myUid && state.followEdges.some(e => e.followerUid === myUid && e.targetUid === uid)
+      );
+
+      const row = document.createElement('div');
+      row.className = 'activity-account-row';
+      row.innerHTML = `
+        <div class="activity-account-main" data-user-id="${escapeHTML(uid)}">
+          <div class="user-avatar-sm">${renderUserAvatarHtml(userObj, 34)}</div>
+          <div class="activity-account-meta">
+            <div class="activity-account-name-row">
+              <span class="activity-account-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(displayName, userObj)}</span>
+              ${badgesHtml}
+            </div>
+            <span class="activity-account-sub">${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} pts` : 'Thành viên'}</span>
+          </div>
+        </div>
+        ${!isSelf ? `
+          <button type="button" class="detail-follow-pill ${isFollowing ? 'is-following' : ''}" data-row-follow-uid="${escapeHTML(uid)}">
+            ${isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
+          </button>
+        ` : '<span class="activity-self-label">Bạn</span>'}
+      `;
+
+      row.querySelector('[data-user-id]')?.addEventListener('click', () => {
+        closeThreadLikesModal();
+        openUserProfileModal(uid);
+      });
+      row.querySelector('[data-row-follow-uid]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleFollowTargetUid(uid);
+      });
+      el.threadLikesList.appendChild(row);
+    });
+  }
+
+  function openSavedWordsModal() {
+    closeFeedDrawer();
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập để xem từ vựng đã lưu!');
+      switchTab('tab-account');
+      return;
+    }
+    renderSavedWordsModal();
+    if (el.savedWordsModal) el.savedWordsModal.classList.remove('hidden');
+  }
+
+  function closeSavedWordsModal() {
+    if (el.savedWordsModal) el.savedWordsModal.classList.add('hidden');
+  }
+
+  function renderSavedWordsModal() {
+    if (!el.savedWordsList) return;
+    const list = state.currentUser ? state.favoriteWords : [];
+    if (el.savedWordsModalCount) el.savedWordsModalCount.textContent = String(list.length);
+    el.savedWordsList.innerHTML = '';
+
+    if (!state.currentUser) {
+      el.savedWordsList.innerHTML = '<p class="empty-list-notice">Đăng nhập để đồng bộ từ vựng đã lưu.</p>';
+      return;
+    }
+
+    if (list.length === 0) {
+      el.savedWordsList.innerHTML = '<p class="empty-list-notice">Bạn chưa lưu từ vựng nào. Hãy bấm biểu tượng đánh dấu ở kết quả tra từ!</p>';
+      return;
+    }
+
+    list.forEach(item => {
+      const dictEntry = state.dictionary.find(
+        d => sanitizeId(String(d.id || d.tiengViet), 'fav') === item.id || d.tiengViet === item.tiengViet
+      );
+      const row = document.createElement('div');
+      row.className = 'saved-word-item-row';
+      row.innerHTML = `
+        <div class="saved-word-main">
+          <span class="saved-word-vi">${escapeHTML(item.tiengViet)}</span>
+          <span class="saved-word-jrai">${escapeHTML(item.tiengJrai)}</span>
+        </div>
+        <div class="saved-word-actions">
+          <button type="button" class="inline-audio-btn btn-saved-word-speak" aria-label="Phát âm" title="Phát âm">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+          </button>
+          <button type="button" class="btn-secondary-sm btn-unsave-word" title="Bỏ lưu">Bỏ lưu</button>
+        </div>
+      `;
+
+      row.querySelector('.saved-word-main')?.addEventListener('click', () => {
+        closeSavedWordsModal();
+        switchTab('tab-translate');
+        if (el.searchInput) {
+          state.direction = 'vi-jrai';
+          if (el.sourceLangLabel) el.sourceLangLabel.textContent = 'Tiếng Việt';
+          if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
+          el.searchInput.value = item.tiengViet;
+          performSearch(item.tiengViet);
+        }
+      });
+
+      const speakBtn = row.querySelector('.btn-saved-word-speak');
+      speakBtn?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        pronounce(item.tiengJrai, dictEntry?.amThanhJrai || '', 'vi-VN', speakBtn);
+      });
+
+      row.querySelector('.btn-unsave-word')?.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        if (!state.currentUser) return;
+        try {
+          await toggleFavoriteInCloud(
+            state.currentUser.id,
+            { id: item.wordId || item.id, tiengViet: item.tiengViet, tiengJrai: item.tiengJrai },
+            true
+          );
+          showToast(`Đã bỏ lưu từ "${item.tiengViet}".`);
+        } catch (err) {
+          console.error(err);
+          showToast('Không thể bỏ lưu từ này.', true);
+        }
+      });
+
+      el.savedWordsList.appendChild(row);
+    });
+  }
+
+  function openFollowingAccountsModal() {
+    closeFeedDrawer();
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập để xem tài khoản đang theo dõi!');
+      switchTab('tab-account');
+      return;
+    }
+    renderFollowingAccountsModal();
+    if (el.followingAccountsModal) el.followingAccountsModal.classList.remove('hidden');
+  }
+
+  function closeFollowingAccountsModal() {
+    if (el.followingAccountsModal) el.followingAccountsModal.classList.add('hidden');
+  }
+
+  function renderFollowingAccountsModal() {
+    if (!el.followingAccountsList) return;
+    const myUid = state.currentUser?.id || '';
+    const targetUids = myUid
+      ? state.followEdges.filter(e => e.followerUid === myUid).map(e => e.targetUid)
+      : [];
+    if (el.followingAccountsModalCount) el.followingAccountsModalCount.textContent = String(targetUids.length);
+    el.followingAccountsList.innerHTML = '';
+
+    if (!state.currentUser) {
+      el.followingAccountsList.innerHTML = '<p class="empty-list-notice">Đăng nhập để xem danh sách đang theo dõi.</p>';
+      return;
+    }
+
+    if (targetUids.length === 0) {
+      el.followingAccountsList.innerHTML = '<p class="empty-list-notice">Bạn chưa theo dõi tài khoản nào.</p>';
+      return;
+    }
+
+    targetUids.forEach(uid => {
+      const userObj = state.users.find(u => u.id === uid);
+      const displayName = userObj ? userObj.name : 'Thành viên JraiFast';
+      const nameAttrs = getStyledNameAttrs(userObj);
+      const badgesHtml = userObj
+        ? getUserBadges(userObj, false, getUserBadgeStats(uid), state.systemOverrides)
+            .slice(0, 3)
+            .map(b => renderBadgeSymbolHtml(b, 'sm'))
+            .join('')
+        : '';
+
+      const row = document.createElement('div');
+      row.className = 'activity-account-row';
+      row.innerHTML = `
+        <div class="activity-account-main" data-user-id="${escapeHTML(uid)}">
+          <div class="user-avatar-sm">${renderUserAvatarHtml(userObj, 34)}</div>
+          <div class="activity-account-meta">
+            <div class="activity-account-name-row">
+              <span class="activity-account-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(displayName, userObj)}</span>
+              ${badgesHtml}
+            </div>
+            <span class="activity-account-sub">${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} pts` : 'Thành viên'}</span>
+          </div>
+        </div>
+        <button type="button" class="detail-follow-pill is-following" data-unfollow-uid="${escapeHTML(uid)}">
+          Đang theo dõi
+        </button>
+      `;
+
+      row.querySelector('[data-user-id]')?.addEventListener('click', () => {
+        closeFollowingAccountsModal();
+        openUserProfileModal(uid);
+      });
+      row.querySelector('[data-unfollow-uid]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleFollowTargetUid(uid);
+      });
+
+      el.followingAccountsList.appendChild(row);
+    });
+  }
+
+  function openMediaLightbox(src) {
+    if (!src || !el.mediaLightboxModal || !el.mediaLightboxImg) return;
+    el.mediaLightboxImg.src = src;
+    el.mediaLightboxModal.classList.remove('hidden');
+  }
+
+  function closeMediaLightbox() {
+    if (el.mediaLightboxModal) el.mediaLightboxModal.classList.add('hidden');
+    if (el.mediaLightboxImg) el.mediaLightboxImg.src = '';
+  }
+
   function renderThreadsFeed() {
     if (!el.threadsFeedList) return;
     el.threadsFeedList.innerHTML = '';
 
+    const currentUserId = state.currentUser ? state.currentUser.id : null;
+    const followingSet = new Set(
+      currentUserId
+        ? state.followEdges.filter(e => e.followerUid === currentUserId).map(e => e.targetUid)
+        : []
+    );
+    const savedSet = new Set(state.savedThreadIds);
+
+    let list = state.threads.filter(canViewThread);
+
+    // Lọc theo bộ sưu tập từ Mục lục (góc trái)
+    if (state.activeFeedView === 'following') {
+      list = list.filter(t => followingSet.has(t.authorId) || followingSet.has(t.authorUid));
+    } else if (state.activeFeedView === 'liked') {
+      list = list.filter(t => currentUserId && Array.isArray(t.likes) && t.likes.includes(currentUserId));
+    } else if (state.activeFeedView === 'saved') {
+      list = list.filter(t => savedSet.has(t.id));
+    }
+
     // Lọc theo tag
-    let list = [...state.threads];
     if (state.activeTagFilter !== 'all') {
       list = list.filter(t => t.tag === state.activeTagFilter);
     }
@@ -1422,28 +2341,55 @@ import {
       return Number(b.createdAt) - Number(a.createdAt);
     });
 
+    if (el.feedViewBanner) {
+      if (state.activeFeedView !== 'all') {
+        const viewLabels = {
+          following: 'Đang theo dõi',
+          liked: 'Bài viết đã thích',
+          saved: 'Bài viết đã lưu'
+        };
+        if (el.feedViewBannerTitle) {
+          el.feedViewBannerTitle.textContent = viewLabels[state.activeFeedView] || 'Mục lục';
+        }
+        if (el.feedViewBannerCount) {
+          el.feedViewBannerCount.textContent = `${list.length} bài viết`;
+        }
+        el.feedViewBanner.classList.remove('hidden');
+      } else {
+        el.feedViewBanner.classList.add('hidden');
+      }
+    }
+
     if (list.length === 0) {
+      const emptyMsg =
+        state.activeFeedView === 'liked'
+          ? 'Bạn chưa thích bài viết nào.'
+          : state.activeFeedView === 'saved'
+            ? 'Bạn chưa lưu bài viết nào.'
+            : state.activeFeedView === 'following'
+              ? 'Chưa có bài viết nào từ tài khoản bạn đang theo dõi.'
+              : 'Chưa có bài viết nào trong chủ đề này. Hãy là người đầu tiên chia sẻ!';
       el.threadsFeedList.innerHTML = `
         <div class="empty-feed-card">
-          <p class="empty-list-notice">Chưa có bài viết nào trong chủ đề này. Hãy là người đầu tiên chia sẻ!</p>
+          <p class="empty-list-notice">${emptyMsg}</p>
         </div>
       `;
       return;
     }
 
-    const currentUserId = state.currentUser ? state.currentUser.id : null;
     const isCurrentUserAdmin = state.currentUser && state.currentUser.role === 'admin';
 
     list.forEach(thread => {
       const card = document.createElement('div');
-      card.className = `thread-post-card ${thread.isPinned ? 'pinned-post' : ''}`;
+      card.className = `thread-post-card is-clickable ${thread.isPinned ? 'pinned-post' : ''}`;
 
-      const isLiked = Array.isArray(thread.likes) && thread.likes.includes(currentUserId);
+      const isLiked = Array.isArray(thread.likes) && currentUserId && thread.likes.includes(currentUserId);
+      const isSaved = savedSet.has(thread.id);
       const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
       const repliesCount = Array.isArray(thread.replies) ? thread.replies.length : 0;
-      const isAuthor = currentUserId === thread.authorId;
-      const authorUser = state.users.find(u => u.id === thread.authorId || u.name === thread.authorName);
-      const authorId = thread.authorId || (authorUser ? authorUser.id : '');
+      const isAuthor = Boolean(currentUserId && (currentUserId === thread.authorId || currentUserId === thread.authorUid));
+      const authorUser = state.users.find(u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName);
+      const authorId = thread.authorUid || thread.authorId || (authorUser ? authorUser.id : '');
       const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
       const authorNameAttrs = getStyledNameAttrs(authorUser);
       const authorBadges = getUserBadges(authorUser, false, getUserBadgeStats(authorId), state.systemOverrides);
@@ -1454,14 +2400,20 @@ import {
           <span>Đã ghim</span>
         </span>` : '';
       const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
+      const modStatus = thread.moderationStatus || 'approved';
+      const modBannerHtml = modStatus === 'pending_review'
+        ? `<div class="thread-moderation-banner"><span>Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
+        : modStatus === 'rejected'
+          ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
+          : '';
 
       card.id = `thread-card-${thread.id}`;
       card.innerHTML = `
         <div class="thread-card-top">
-          <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${renderUserAvatarHtml(authorUser, 38)}</div>
+          <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderUserAvatarHtml(authorUser, 38)}</div>
           <div class="thread-header-meta">
             <div class="thread-author-line">
-              <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}" style="cursor: pointer;">${escapeHTML(authorDisplayName)}</span>
+              <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderStyledNameHtml(authorDisplayName, authorUser)}</span>
               ${badgesHtml}
               <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
             </div>
@@ -1472,14 +2424,14 @@ import {
             ${(isAuthor || isCurrentUserAdmin) ? `
               <div class="post-menu-actions">
                 ${isCurrentUserAdmin ? `
-                  <button class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
+                  <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
                     ${getPinSvg(14)}
                   </button>
                 ` : ''}
-                <button class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
+                <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
                   ${getPencilSvg(13)}
                 </button>
-                <button class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
+                <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
                   ${getTrashSvg(14)}
                 </button>
               </div>
@@ -1488,75 +2440,123 @@ import {
         </div>
 
         <div class="thread-content-body">
+          ${modBannerHtml}
           ${isEditingPost ? `
             <form class="reply-edit-form post-edit-form">
-              <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500" required>${escapeHTML(thread.content)}</textarea>
+              <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
               <div class="reply-edit-actions">
                 <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
                 <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
               </div>
             </form>
-          ` : `<p class="thread-post-text">${escapeHTML(thread.content)}</p>`}
+          ` : (thread.content ? `<p class="thread-post-text">${escapeHTML(thread.content)}</p>` : '')}
+          ${renderThreadMediaGalleryHtml(thread.media, false)}
         </div>
 
         <div class="thread-footer-interactions">
-          <button class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''}" aria-label="Thích">
-            <svg class="heart-icon" viewBox="0 0 24 24" width="18" height="18" fill="${isLiked ? '#ef4444' : 'none'}" stroke="${isLiked ? '#ef4444' : 'currentColor'}" stroke-width="2">
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-            </svg>
+          <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''}" aria-label="Thích">
+            ${getThreadHeartSvg(isLiked, 18)}
             <span class="action-count">${likesCount}</span>
           </button>
 
-          <button class="thread-action-btn btn-reply-action" aria-label="Bình luận">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-            </svg>
+          <button type="button" class="thread-action-btn btn-reply-action" aria-label="Bình luận">
+            ${getThreadCommentSvg(18)}
             <span class="action-count">${repliesCount}</span>
+          </button>
+
+          <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
+            ${getBookmarkSvg(isSaved, 17)}
           </button>
         </div>
       `;
 
       // Event Listeners
-      const btnLike = card.querySelector('.btn-like-action');
-      btnLike?.addEventListener('click', throttle(() => toggleLikeThread(thread.id), 300));
+      card.querySelector('.btn-like-action')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleLikeThread(thread.id);
+      });
 
-      const btnReply = card.querySelector('.btn-reply-action');
-      btnReply?.addEventListener('click', () => openReplyModal(thread.id));
+      card.querySelector('.btn-reply-action')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openThreadDetailPage(thread.id, true);
+      });
 
-      const btnPin = card.querySelector('.btn-pin-post');
-      btnPin?.addEventListener('click', () => togglePinThread(thread.id));
+      card.querySelector('.btn-save-action')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleSaveThread(thread.id);
+      });
 
-      const btnEditPost = card.querySelector('.btn-edit-post');
-      btnEditPost?.addEventListener('click', () => {
+      card.querySelector('.btn-pin-post')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        togglePinThread(thread.id);
+      });
+
+      card.querySelector('.btn-edit-post')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
         renderThreadsFeed();
       });
 
-      card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', () => {
+      card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         state.editingThreadId = null;
         renderThreadsFeed();
       });
 
       card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         const input = card.querySelector('.post-edit-input');
         const nextText = cleanString(input?.value || '');
-        if (!nextText) {
+        if (!nextText && !(Array.isArray(thread.media) && thread.media.length > 0)) {
           showToast('Nội dung bài viết không được để trống.', true);
           return;
         }
         try {
-          await updateThreadInCloud(thread.id, nextText);
+          let moderationArg;
+          if (!isCurrentUserAdmin) {
+            const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
+              .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
+              .map(m => m.url)
+              .slice(0, 3);
+            const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
+            moderationArg = modRes.flagged
+              ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
+              : { status: 'approved' };
+          }
+          await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
           state.editingThreadId = null;
-          showToast('Đã cập nhật bài viết!');
+          showToast(
+            moderationArg?.status === 'pending_review'
+              ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
+              : 'Đã cập nhật bài viết!'
+          );
         } catch (err) {
           console.error(err);
           showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
         }
       });
 
-      const btnDelete = card.querySelector('.btn-delete-post');
-      btnDelete?.addEventListener('click', () => deleteThread(thread.id));
+      card.querySelector('.btn-delete-post')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        deleteThread(thread.id);
+      });
+
+      card.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
+        imgEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const src = imgEl.getAttribute('data-lightbox-src');
+          if (src) openMediaLightbox(src);
+        });
+      });
+
+      card.addEventListener('click', (ev) => {
+        if (state.editingThreadId === thread.id) return;
+        if (ev.target.closest('button, a, form, input, textarea, video, [data-user-id], [data-lightbox-src], .post-menu-actions')) {
+          return;
+        }
+        openThreadDetailPage(thread.id, false);
+      });
 
       el.threadsFeedList.appendChild(card);
     });
@@ -1714,8 +2714,8 @@ import {
 
         const score = Number(user[scoreKey]) || 0;
         const words = Number(user.wordsAdded) || 0;
-        const userBadges = getUserBadges(user, rankNum === 1, getUserBadgeStats(user.id), state.systemOverrides).slice(0, 3);
-        const badgesHtml = userBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const userBadges = getUserBadges(user, rankNum === 1, getUserBadgeStats(user.id), state.systemOverrides);
+        const badgesHtml = renderBadgesWithCapHtml(userBadges, 4, 'sm');
         const podiumNameAttrs = getStyledNameAttrs(user);
 
         return `
@@ -1727,7 +2727,7 @@ import {
               ${renderUserAvatarHtml(user, rankNum === 1 ? 40 : 34)}
             </div>
             <div class="lb-podium-name-row">
-              <span class="lb-podium-user-name ${podiumNameAttrs.className}"${podiumNameAttrs.styleAttr}>${escapeHTML(user.name)}</span>
+              <span class="lb-podium-user-name ${podiumNameAttrs.className}"${podiumNameAttrs.styleAttr}>${renderStyledNameHtml(user.name, user)}</span>
             </div>
             <div class="lb-podium-badges-row">${badgesHtml}</div>
             <span class="lb-podium-points-pill">${score} pts</span>
@@ -1747,8 +2747,8 @@ import {
     if (el.lbBestPlayerCard) {
       if (top1) {
         const top1Score = Number(top1[scoreKey]) || 0;
-        const top1Badges = getUserBadges(top1, true, getUserBadgeStats(top1.id), state.systemOverrides).slice(0, 4);
-        const top1BadgesHtml = top1Badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const top1Badges = getUserBadges(top1, true, getUserBadgeStats(top1.id), state.systemOverrides);
+        const top1BadgesHtml = renderBadgesWithCapHtml(top1Badges, 4, 'sm');
         const top1NameAttrs = getStyledNameAttrs(top1);
 
         el.lbBestPlayerCard.innerHTML = `
@@ -1765,7 +2765,7 @@ import {
             <div style="width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: flex; flex-shrink: 0;">
               ${renderUserAvatarHtml(top1, 24)}
             </div>
-            <span class="bp-name-text ${top1NameAttrs.className}"${top1NameAttrs.styleAttr}>${escapeHTML(top1.name)}</span>
+            <span class="bp-name-text ${top1NameAttrs.className}"${top1NameAttrs.styleAttr}>${renderStyledNameHtml(top1.name, top1)}</span>
             <span class="lb-row-badges">${top1BadgesHtml}</span>
           </div>
         `;
@@ -1785,7 +2785,7 @@ import {
 
         if (el.myRankNumber) el.myRankNumber.textContent = `#${formattedMyRank}`;
         if (el.myRankName) {
-          el.myRankName.textContent = state.currentUser.name;
+          el.myRankName.innerHTML = renderStyledNameHtml(state.currentUser.name, state.currentUser);
           applyStyledNameToElement(el.myRankName, state.currentUser, 'my-rank-name');
         }
         if (el.myRankDetail) {
@@ -1796,6 +2796,7 @@ import {
         if (el.myRankName) {
           el.myRankName.textContent = 'Chưa đăng nhập';
           el.myRankName.className = 'my-rank-name';
+          el.myRankName.style.removeProperty('--uname-solid-color');
           el.myRankName.style.removeProperty('--uname-grad-from');
           el.myRankName.style.removeProperty('--uname-grad-to');
         }
@@ -1819,7 +2820,7 @@ import {
         const rankStr = rankPos < 10 ? `0${rankPos}` : `${rankPos}`;
         const isMe = state.currentUser && state.currentUser.id === u.id;
         const badges = getUserBadges(u, rankPos === 1, getUserBadgeStats(u.id), state.systemOverrides);
-        const badgesHtml = badges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const badgesHtml = renderBadgesWithCapHtml(badges, 4, 'sm');
         const rowNameAttrs = getStyledNameAttrs(u);
 
         const row = document.createElement('div');
@@ -1832,7 +2833,7 @@ import {
           <div class="lb-row-user-col">
             <div class="lb-row-avatar">${renderUserAvatarHtml(u, 28)}</div>
             <div class="lb-row-name-wrap">
-              <span class="lb-row-name ${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(u.name)}</span>
+              <span class="lb-row-name ${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${renderStyledNameHtml(u.name, u)}</span>
               <span class="lb-row-badges">${badgesHtml}</span>
             </div>
           </div>
@@ -1857,7 +2858,7 @@ import {
       el.modalProfileAvatar.innerHTML = renderUserAvatarHtml(user, 58);
     }
     if (el.modalProfileName) {
-      el.modalProfileName.textContent = user.name;
+      el.modalProfileName.innerHTML = renderStyledNameHtml(user.name, user);
       applyStyledNameToElement(el.modalProfileName, user, 'up-name');
     }
 
@@ -1908,8 +2909,10 @@ import {
 
     // Danh sách bài viết của thành viên này
     if (el.modalProfilePostsList) {
-      const userPosts = state.threads.filter(t => t.authorId === user.id || (!t.authorId && t.authorName === user.name));
-      if (el.modalProfilePostsCount) el.modalProfilePostsCount.textContent = userPosts.length;
+      const userPosts = state.threads
+        .filter(t => canViewThread(t) && (t.authorUid === user.id || t.authorId === user.id || (!t.authorId && !t.authorUid && t.authorName === user.name)))
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+      if (el.modalProfilePostsCount) el.modalProfilePostsCount.textContent = String(userPosts.length);
 
       if (userPosts.length === 0) {
         el.modalProfilePostsList.innerHTML = `
@@ -1920,12 +2923,31 @@ import {
         userPosts.forEach(post => {
           const item = document.createElement('div');
           item.className = 'profile-post-card';
+          const mediaArr = Array.isArray(post.media) ? post.media : [];
+          const previewMediaHtml = mediaArr.length > 0
+            ? `<div class="profile-post-media-row">
+                ${mediaArr.slice(0, 3).map(m => m.type === 'video'
+                  ? '<span class="profile-media-video-pill">Video đính kèm</span>'
+                  : `<img class="profile-media-thumb" src="${escapeHTML(m.url)}" alt="Ảnh bài viết" loading="lazy" />`
+                ).join('')}
+                ${mediaArr.length > 3 ? `<span class="profile-media-more">+${mediaArr.length - 3}</span>` : ''}
+              </div>`
+            : '';
+          const modStatus = post.moderationStatus || 'approved';
+          const modPill = modStatus === 'pending_review'
+            ? '<span class="word-status-pill is-pending">Chờ duyệt</span>'
+            : modStatus === 'rejected'
+              ? '<span class="word-status-pill is-rejected">Bị ẩn</span>'
+              : '';
+
           item.innerHTML = `
             <div class="post-preview-header">
               <span class="post-tag">#${escapeHTML(post.tag)}</span>
+              ${modPill}
               <span class="post-time">${formatRelativeTime(post.createdAt)}</span>
             </div>
-            <p class="post-preview-text">${escapeHTML(post.content)}</p>
+            ${post.content ? `<p class="post-preview-text">${escapeHTML(post.content)}</p>` : ''}
+            ${previewMediaHtml}
             <div class="post-preview-stats">
               <span class="post-stat-pill">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
@@ -1940,10 +2962,7 @@ import {
           item.addEventListener('click', () => {
             closeUserProfileModal();
             switchTab('tab-community');
-            setTimeout(() => {
-              const targetCard = document.getElementById(`thread-card-${post.id}`);
-              if (targetCard) targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }, 300);
+            openThreadDetailPage(post.id, false);
           });
           el.modalProfilePostsList.appendChild(item);
         });
@@ -2350,8 +3369,196 @@ import {
   }
 
   // ==========================================================================
-  // PROFILE CUSTOMIZATION MODAL (AVATAR, DISPLAY NAME, NITRO FONTS, 2-COLOR GRADIENT)
+  // PROFILE CUSTOMIZATION MODAL (12 FONTS, 7 COLOR EFFECTS, 2D HSV + HUE PICKER)
   // ==========================================================================
+  function getMiniLockSvg() {
+    return `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+  }
+
+  function hsvToHex(h, s, v) {
+    const hue = ((Number(h) % 360) + 360) % 360;
+    const sat = Math.max(0, Math.min(1, Number(s) || 0));
+    const val = Math.max(0, Math.min(1, Number(v) || 0));
+    const c = val * sat;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = val - c;
+    let r = 0, g = 0, b = 0;
+    if (hue < 60) { r = c; g = x; b = 0; }
+    else if (hue < 120) { r = x; g = c; b = 0; }
+    else if (hue < 180) { r = 0; g = c; b = x; }
+    else if (hue < 240) { r = 0; g = x; b = c; }
+    else if (hue < 300) { r = x; g = 0; b = c; }
+    else { r = c; g = 0; b = x; }
+    const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  function hexToHsv(hex) {
+    const clean = sanitizeHexColor(hex, '#2dd4bf').slice(1);
+    const r = parseInt(clean.slice(0, 2), 16) / 255;
+    const g = parseInt(clean.slice(2, 4), 16) / 255;
+    const b = parseInt(clean.slice(4, 6), 16) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d > 0) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    const s = max === 0 ? 0 : d / max;
+    const v = max;
+    return { h, s, v };
+  }
+
+  function getActiveEffectDefaults(colorKey) {
+    const found = NAME_COLORS.find(c => c.key === colorKey);
+    return found
+      ? { from: found.defaultFrom, to: found.defaultTo }
+      : { from: DEFAULT_GRADIENT_FROM, to: DEFAULT_GRADIENT_TO };
+  }
+
+  function getSlotEffectiveHex(slot) {
+    const rawFrom = sanitizeHexColorOrEmpty(state.custDraft.nameGradientFrom);
+    const rawTo = sanitizeHexColorOrEmpty(state.custDraft.nameGradientTo);
+    const defs = getActiveEffectDefaults(state.custDraft.nameColor);
+    if (slot === 'to') return rawTo || defs.to;
+    if (state.custDraft.nameColor === 'solid' || state.custDraft.nameColor === 'default') {
+      return rawFrom || '#2563eb';
+    }
+    return rawFrom || defs.from;
+  }
+
+  function drawHsvSvCanvas() {
+    const canvas = el.custHsvSvCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const pureHue = hsvToHex(state.custHsv.h, 1, 1);
+
+    ctx.fillStyle = pureHue;
+    ctx.fillRect(0, 0, w, h);
+
+    const whiteGrad = ctx.createLinearGradient(0, 0, w, 0);
+    whiteGrad.addColorStop(0, '#ffffff');
+    whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = whiteGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    const blackGrad = ctx.createLinearGradient(0, 0, 0, h);
+    blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    blackGrad.addColorStop(1, '#000000');
+    ctx.fillStyle = blackGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (el.custHsvSvThumb) {
+      const leftPct = Math.max(0, Math.min(100, state.custHsv.s * 100));
+      const topPct = Math.max(0, Math.min(100, (1 - state.custHsv.v) * 100));
+      el.custHsvSvThumb.style.left = `${leftPct}%`;
+      el.custHsvSvThumb.style.top = `${topPct}%`;
+      el.custHsvSvThumb.style.background = hsvToHex(state.custHsv.h, state.custHsv.s, state.custHsv.v);
+    }
+  }
+
+  function drawHsvHueCanvas() {
+    const canvas = el.custHsvHueCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, '#ff0000');
+    grad.addColorStop(1 / 6, '#ffff00');
+    grad.addColorStop(2 / 6, '#00ff00');
+    grad.addColorStop(3 / 6, '#00ffff');
+    grad.addColorStop(4 / 6, '#0000ff');
+    grad.addColorStop(5 / 6, '#ff00ff');
+    grad.addColorStop(1, '#ff0000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (el.custHsvHueThumb) {
+      const leftPct = Math.max(0, Math.min(100, (state.custHsv.h / 360) * 100));
+      el.custHsvHueThumb.style.left = `${leftPct}%`;
+      el.custHsvHueThumb.style.background = hsvToHex(state.custHsv.h, 1, 1);
+    }
+  }
+
+  function syncHsvFromActiveHex() {
+    const hex = getSlotEffectiveHex(state.custHsv.activeSlot);
+    const { h, s, v } = hexToHsv(hex);
+    state.custHsv.h = h;
+    state.custHsv.s = s;
+    state.custHsv.v = v;
+  }
+
+  function syncHsvSectionUi() {
+    const { unlockedEffects } = getProfileCustomizePermissions();
+    const colorKey = sanitizeNameColor(state.custDraft.nameColor);
+    const isRainbow = colorKey === 'gummy' || colorKey === 'prism';
+    const showHsv = unlockedEffects && !isRainbow;
+
+    el.custHsvSection?.classList.toggle('hidden', !showHsv);
+    if (!showHsv) return;
+
+    const isSolid = colorKey === 'solid' || colorKey === 'default';
+    if (isSolid && state.custHsv.activeSlot !== 'from') {
+      state.custHsv.activeSlot = 'from';
+    }
+    el.custSlotTo?.classList.toggle('hidden', isSolid);
+    el.custGradPresets?.classList.toggle('hidden', isSolid);
+
+    const fromHex = getSlotEffectiveHex('from');
+    const toHex = getSlotEffectiveHex('to');
+    if (el.custSlotFrom) {
+      el.custSlotFrom.classList.toggle('active', state.custHsv.activeSlot === 'from');
+      const dot = el.custSlotFrom.querySelector('.cust-slot-dot');
+      if (dot) dot.style.background = fromHex;
+    }
+    if (el.custSlotTo) {
+      el.custSlotTo.classList.toggle('active', state.custHsv.activeSlot === 'to');
+      const dot = el.custSlotTo.querySelector('.cust-slot-dot');
+      if (dot) dot.style.background = toHex;
+    }
+    if (el.custHsvHexBadge) {
+      const currentHex = state.custHsv.activeSlot === 'to' ? toHex : fromHex;
+      el.custHsvHexBadge.textContent = currentHex.toUpperCase();
+    }
+    drawHsvSvCanvas();
+    drawHsvHueCanvas();
+  }
+
+  function applyHsvSelection() {
+    const { badgeCount, unlockedEffects } = getProfileCustomizePermissions();
+    if (!unlockedEffects) {
+      showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để tùy biến màu tên (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
+      return;
+    }
+    const chosenHex = hsvToHex(state.custHsv.h, state.custHsv.s, state.custHsv.v);
+    if (state.custDraft.nameColor === 'solid' || state.custDraft.nameColor === 'default') {
+      state.custDraft.nameColor = 'solid';
+      state.custDraft.nameGradientFrom = chosenHex;
+      state.custDraft.nameGradientTo = '';
+    } else if (state.custHsv.activeSlot === 'to') {
+      if (!sanitizeHexColorOrEmpty(state.custDraft.nameGradientFrom)) {
+        state.custDraft.nameGradientFrom = getSlotEffectiveHex('from');
+      }
+      state.custDraft.nameGradientTo = chosenHex;
+    } else {
+      state.custDraft.nameGradientFrom = chosenHex;
+      if (!sanitizeHexColorOrEmpty(state.custDraft.nameGradientTo)) {
+        state.custDraft.nameGradientTo = getSlotEffectiveHex('to');
+      }
+    }
+    syncHsvSectionUi();
+    renderCustPreview();
+  }
+
   function getProfileCustomizePermissions() {
     const badgeCount = getCurrentUserBadgeCount();
     const unlockedEffects = hasUnlockedProfileEffects(state.currentUser, badgeCount);
@@ -2378,7 +3585,7 @@ import {
       }, 56);
     }
     if (el.custPreviewName) {
-      el.custPreviewName.textContent = state.custDraft.name || 'Tên người dùng';
+      el.custPreviewName.innerHTML = renderStyledNameHtml(state.custDraft.name || 'Tên người dùng', state.custDraft);
       applyStyledNameToElement(el.custPreviewName, state.custDraft, 'cust-preview-name');
     }
   }
@@ -2391,17 +3598,17 @@ import {
       const isLocked = !unlockedEffects && f.key !== 'default';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cust-font-chip uname-font-${f.key} ${state.custDraft.nameFont === f.key ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
+      btn.className = `cust-font-tile ${state.custDraft.nameFont === f.key ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
+      btn.setAttribute('title', `${f.label} — ${f.note}`);
+      btn.setAttribute('aria-label', f.label);
       btn.innerHTML = `
-        <div style="display:flex;align-items:center;gap:6px;width:100%;">
-          <span>${escapeHTML(f.label)}</span>
-          ${isLocked ? `<span class="lock-badge-mini">Cần ${PROFILE_STYLE_REQUIRED_BADGES}+ danh hiệu</span>` : ''}
-        </div>
-        <span class="cust-font-sub">${escapeHTML(f.nitroNote)}</span>
+        ${isLocked ? `<span class="cust-lock-corner">${getMiniLockSvg()}</span>` : ''}
+        <span class="cust-font-sample uname-font-${f.key}">${escapeHTML(f.sample || 'Gg')}</span>
+        <span class="cust-font-tile-label">${escapeHTML(f.label)}</span>
       `;
       btn.addEventListener('click', () => {
         if (isLocked) {
-          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để đổi font chữ (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
+          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để đổi kiểu chữ (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
           return;
         }
         state.custDraft.nameFont = f.key;
@@ -2415,7 +3622,7 @@ import {
   function renderCustGradPresets() {
     if (!el.custGradPresets) return;
     el.custGradPresets.innerHTML = '';
-    DISCORD_GRADIENT_PRESETS.forEach(preset => {
+    NAME_GRADIENT_PRESETS.forEach(preset => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cust-grad-preset-btn';
@@ -2423,9 +3630,8 @@ import {
       btn.addEventListener('click', () => {
         state.custDraft.nameGradientFrom = preset.from;
         state.custDraft.nameGradientTo = preset.to;
-        if (el.custGradFrom) el.custGradFrom.value = preset.from;
-        if (el.custGradTo) el.custGradTo.value = preset.to;
-        renderCustColorPicker();
+        syncHsvFromActiveHex();
+        syncHsvSectionUi();
         renderCustPreview();
       });
       el.custGradPresets.appendChild(btn);
@@ -2437,61 +3643,88 @@ import {
     const { badgeCount, unlockedEffects } = getProfileCustomizePermissions();
     el.custColorPicker.innerHTML = '';
     NAME_COLORS.forEach(c => {
-      const isGradientChoice = c.key === 'gradient-sunset' || c.key === 'gradient-ocean' || c.key === 'custom-gradient';
-      const isLocked = !unlockedEffects && isGradientChoice;
-      const swatchBg = c.key === 'custom-gradient'
-        ? `linear-gradient(135deg, ${state.custDraft.nameGradientFrom}, ${state.custDraft.nameGradientTo})`
-        : c.swatch;
+      const isSpecialEffect = c.key !== 'solid';
+      const isLocked = !unlockedEffects && isSpecialEffect;
+      const sampleUser = {
+        nameColor: c.key,
+        nameGradientFrom: c.key === 'solid' ? '' : c.defaultFrom,
+        nameGradientTo: c.key === 'solid' ? '' : c.defaultTo
+      };
+      const sampleAttrs = getStyledNameAttrs(sampleUser);
+      const isActive =
+        state.custDraft.nameColor === c.key ||
+        (c.key === 'solid' && state.custDraft.nameColor === 'default') ||
+        (c.key === 'gradient' && (state.custDraft.nameColor === 'gradient-sunset' || state.custDraft.nameColor === 'gradient-ocean' || state.custDraft.nameColor === 'custom-gradient'));
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `cust-color-swatch ${state.custDraft.nameColor === c.key ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
+      btn.className = `cust-effect-card ${isActive ? 'active' : ''} ${isLocked ? 'is-locked' : ''}`;
       btn.innerHTML = `
-        <span class="swatch-dot" style="background: ${swatchBg};"></span>
-        <span>${escapeHTML(c.label)}</span>
-        ${isLocked ? `<span class="lock-badge-mini">3+ DH</span>` : ''}
+        ${c.isRainbowDot ? '<span class="cust-rainbow-dot" aria-hidden="true"></span>' : ''}
+        ${isLocked ? `<span class="cust-lock-corner">${getMiniLockSvg()}</span>` : ''}
+        <span class="cust-effect-preview ${sampleAttrs.className}"${sampleAttrs.styleAttr}>${renderStyledNameHtml(c.label, sampleUser)}</span>
       `;
       btn.addEventListener('click', () => {
         if (isLocked) {
-          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để dùng tên chuyển màu (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
+          showToast(`Cần từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để dùng hiệu ứng màu tên (bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES}).`, true);
           return;
         }
+        const prevColor = state.custDraft.nameColor;
         state.custDraft.nameColor = c.key;
+        if (c.key === 'solid') {
+          state.custDraft.nameGradientFrom = '';
+          state.custDraft.nameGradientTo = '';
+          state.custHsv.activeSlot = 'from';
+        } else if (c.key === 'gummy' || c.key === 'prism') {
+          state.custDraft.nameGradientFrom = '';
+          state.custDraft.nameGradientTo = '';
+        } else {
+          if (prevColor !== c.key || !sanitizeHexColorOrEmpty(state.custDraft.nameGradientFrom)) {
+            state.custDraft.nameGradientFrom = c.defaultFrom;
+            state.custDraft.nameGradientTo = c.defaultTo;
+          }
+        }
+        syncHsvFromActiveHex();
         renderCustColorPicker();
         renderCustPreview();
       });
       el.custColorPicker.appendChild(btn);
     });
-    if (el.custGradRow) {
-      el.custGradRow.classList.toggle('hidden', !unlockedEffects || state.custDraft.nameColor !== 'custom-gradient');
-    }
+    syncHsvSectionUi();
   }
 
   function openProfileCustomizeModal() {
     if (!state.currentUser) return;
     const { badgeCount, unlockedEffects, unlockedMilestone } = getProfileCustomizePermissions();
     const rawFont = sanitizeNameFont(state.currentUser.nameFont);
-    const rawColor = sanitizeNameColor(state.currentUser.nameColor);
-    const isGrad = rawColor === 'gradient-sunset' || rawColor === 'gradient-ocean' || rawColor === 'custom-gradient';
+    let rawColor = sanitizeNameColor(state.currentUser.nameColor);
+    if (rawColor === 'gradient-sunset' || rawColor === 'gradient-ocean' || rawColor === 'custom-gradient') {
+      rawColor = 'gradient';
+    }
+    const rawFrom = sanitizeHexColorOrEmpty(state.currentUser.nameGradientFrom);
+    const rawTo = sanitizeHexColorOrEmpty(state.currentUser.nameGradientTo);
+    const isEffectLocked = !unlockedEffects && isSpecialNameColor(rawColor, rawFrom);
 
     state.custDraft = {
       name: state.currentUser.name || '',
       avatarUrl: sanitizeDataImageUrl(state.currentUser.avatarUrl, 200000),
       nameFont: unlockedEffects ? rawFont : 'default',
-      nameColor: unlockedEffects || !isGrad ? rawColor : 'default',
-      nameGradientFrom: sanitizeHexColor(state.currentUser.nameGradientFrom, DEFAULT_GRADIENT_FROM),
-      nameGradientTo: sanitizeHexColor(state.currentUser.nameGradientTo, DEFAULT_GRADIENT_TO),
+      nameColor: isEffectLocked ? 'solid' : rawColor,
+      nameGradientFrom: isEffectLocked ? '' : rawFrom,
+      nameGradientTo: isEffectLocked ? '' : rawTo,
       badgeGradientFrom: sanitizeHexColor(state.currentUser.badgeGradientFrom, DEFAULT_GRADIENT_FROM),
       badgeGradientTo: sanitizeHexColor(state.currentUser.badgeGradientTo, DEFAULT_GRADIENT_TO)
     };
+    state.custHsv.activeSlot = 'from';
+    syncHsvFromActiveHex();
+
     if (el.inputCustDisplayName) el.inputCustDisplayName.value = state.custDraft.name;
-    if (el.custGradFrom) el.custGradFrom.value = state.custDraft.nameGradientFrom;
-    if (el.custGradTo) el.custGradTo.value = state.custDraft.nameGradientTo;
     if (el.custBadgeGradFrom) el.custBadgeGradFrom.value = state.custDraft.badgeGradientFrom;
     if (el.custBadgeGradTo) el.custBadgeGradTo.value = state.custDraft.badgeGradientTo;
 
     if (el.custUnlockNotice) {
       if (!unlockedEffects) {
-        el.custUnlockNotice.textContent = `Bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu. Đạt từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để mở khóa kiểu chữ (Font) và tên chuyển màu!`;
+        el.custUnlockNotice.textContent = `Bạn hiện có ${badgeCount}/${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu. Đạt từ ${PROFILE_STYLE_REQUIRED_BADGES} danh hiệu trở lên để mở khóa kiểu chữ (Font) và hiệu ứng màu tên!`;
         el.custUnlockNotice.classList.remove('hidden');
       } else {
         el.custUnlockNotice.classList.add('hidden');
@@ -2522,6 +3755,9 @@ import {
       return;
     }
     const { unlockedEffects, unlockedMilestone } = getProfileCustomizePermissions();
+    const safeColor = unlockedEffects
+      ? sanitizeNameColor(state.custDraft.nameColor)
+      : 'solid';
     try {
       await updateOwnProfileInCloud(
         state.currentUser.id,
@@ -2529,15 +3765,9 @@ import {
           name: nameCheck.name,
           avatarUrl: state.custDraft.avatarUrl,
           nameFont: unlockedEffects ? state.custDraft.nameFont : 'default',
-          nameColor: unlockedEffects ? state.custDraft.nameColor : (
-            state.custDraft.nameColor === 'gradient-sunset' ||
-            state.custDraft.nameColor === 'gradient-ocean' ||
-            state.custDraft.nameColor === 'custom-gradient'
-              ? 'default'
-              : state.custDraft.nameColor
-          ),
-          nameGradientFrom: state.custDraft.nameGradientFrom,
-          nameGradientTo: state.custDraft.nameGradientTo,
+          nameColor: safeColor,
+          nameGradientFrom: unlockedEffects ? sanitizeHexColorOrEmpty(state.custDraft.nameGradientFrom) : '',
+          nameGradientTo: unlockedEffects ? sanitizeHexColorOrEmpty(state.custDraft.nameGradientTo) : '',
           ...(unlockedMilestone ? {
             badgeGradientFrom: state.custDraft.badgeGradientFrom,
             badgeGradientTo: state.custDraft.badgeGradientTo
@@ -2551,6 +3781,35 @@ import {
       console.error(err);
       showToast(formatActionError(err, 'Không thể lưu hồ sơ.'), true);
     }
+  }
+
+  function bindHsvCanvasDrag(canvas, onPick) {
+    if (!canvas) return;
+    const updateFromPointer = (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      onPick(nx, ny);
+    };
+    let isDragging = false;
+    canvas.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      isDragging = true;
+      canvas.setPointerCapture?.(ev.pointerId);
+      updateFromPointer(ev);
+    });
+    canvas.addEventListener('pointermove', (ev) => {
+      if (!isDragging) return;
+      updateFromPointer(ev);
+    });
+    const endDrag = (ev) => {
+      if (!isDragging) return;
+      isDragging = false;
+      try { canvas.releasePointerCapture?.(ev.pointerId); } catch {}
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
   }
 
   function initUserProfileAndAdminEdit() {
@@ -2578,15 +3837,24 @@ import {
       state.custDraft.name = e.target.value;
       renderCustPreview();
     });
-    el.custGradFrom?.addEventListener('input', (e) => {
-      state.custDraft.nameGradientFrom = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_FROM);
-      renderCustColorPicker();
-      renderCustPreview();
+    el.custSlotFrom?.addEventListener('click', () => {
+      state.custHsv.activeSlot = 'from';
+      syncHsvFromActiveHex();
+      syncHsvSectionUi();
     });
-    el.custGradTo?.addEventListener('input', (e) => {
-      state.custDraft.nameGradientTo = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_TO);
-      renderCustColorPicker();
-      renderCustPreview();
+    el.custSlotTo?.addEventListener('click', () => {
+      state.custHsv.activeSlot = 'to';
+      syncHsvFromActiveHex();
+      syncHsvSectionUi();
+    });
+    bindHsvCanvasDrag(el.custHsvSvCanvas, (nx, ny) => {
+      state.custHsv.s = nx;
+      state.custHsv.v = 1 - ny;
+      applyHsvSelection();
+    });
+    bindHsvCanvasDrag(el.custHsvHueCanvas, (nx) => {
+      state.custHsv.h = Math.min(359.9, Math.max(0, nx * 360));
+      applyHsvSelection();
     });
     el.custBadgeGradFrom?.addEventListener('input', (e) => {
       state.custDraft.badgeGradientFrom = sanitizeHexColor(e.target.value, DEFAULT_GRADIENT_FROM);
@@ -2689,7 +3957,7 @@ import {
 
     // Global click delegation for [data-user-id] and [data-badge-title]
     document.addEventListener('click', (e) => {
-      const badgeEl = e.target.closest('.badge-symbol-only[data-badge-title]');
+      const badgeEl = e.target.closest('.badge-symbol-only[data-badge-title], .badge-overflow-pill[data-badge-title]');
       if (badgeEl) {
         const title = badgeEl.getAttribute('data-badge-title');
         if (title) {
@@ -2842,7 +4110,7 @@ import {
         <div class="user-row-check-wrap">
           <input type="checkbox" class="main-user-select-cb" ${isChecked ? 'checked' : ''} aria-label="Chọn ${escapeHTML(user.name)}" />
           <div class="user-meta-left" data-user-id="${user.id}" title="Xem hồ sơ" style="cursor: pointer;">
-            <div class="user-row-name">#${idx + 1} <span class="${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${escapeHTML(user.name)}</span> ${crown}</div>
+            <div class="user-row-name">#${idx + 1} <span class="${rowNameAttrs.className}"${rowNameAttrs.styleAttr}>${renderStyledNameHtml(user.name, user)}</span> ${crown}</div>
             <span class="user-row-stats">Điểm tháng: ${user.pointsMonth || 0} · Vĩnh viễn: ${user.pointsAll || 0} · ${user.wordsAdded || 0} từ</span>
           </div>
         </div>
@@ -3875,7 +5143,20 @@ import {
       }
     });
 
-    // 3. Community Tab
+    // 3. Community Tab, Media Composer, Thread Detail Page & Feed Drawer
+    el.btnFeedDrawerOpen?.addEventListener('click', openFeedDrawer);
+    el.btnCloseFeedDrawer?.addEventListener('click', closeFeedDrawer);
+    el.feedDrawerModal?.addEventListener('click', (e) => {
+      if (e.target === el.feedDrawerModal) closeFeedDrawer();
+    });
+    el.btnDrawerForYou?.addEventListener('click', () => setActiveFeedView('all'));
+    el.btnDrawerFollowingFeed?.addEventListener('click', () => setActiveFeedView('following'));
+    el.btnDrawerLiked?.addEventListener('click', () => setActiveFeedView('liked'));
+    el.btnDrawerSaved?.addEventListener('click', () => setActiveFeedView('saved'));
+    el.btnDrawerSavedWords?.addEventListener('click', openSavedWordsModal);
+    el.btnDrawerFollowingAccounts?.addEventListener('click', openFollowingAccountsModal);
+    el.btnResetFeedView?.addEventListener('click', () => setActiveFeedView('all'));
+
     el.commTagFilterList?.addEventListener('click', (e) => {
       const pill = e.target.closest('.comm-filter-pill');
       if (!pill) return;
@@ -3890,14 +5171,52 @@ import {
       if (el.threadsCharCount) el.threadsCharCount.textContent = `${len}/500`;
     });
 
+    el.btnAttachThreadImages?.addEventListener('click', () => el.threadsImageInput?.click());
+    el.btnAttachThreadVideo?.addEventListener('click', () => el.threadsVideoInput?.click());
+    el.threadsImageInput?.addEventListener('change', (e) => {
+      handleSelectThreadImages(e.target.files);
+      e.target.value = '';
+    });
+    el.threadsVideoInput?.addEventListener('change', (e) => {
+      handleSelectThreadVideo(e.target.files);
+      e.target.value = '';
+    });
+
     el.btnPostThread?.addEventListener('click', throttle(handleCreateThread, 400));
 
-    // Reply Drawer
-    el.btnCloseReplyModal?.addEventListener('click', closeReplyModal);
-    el.threadsReplyModal?.addEventListener('click', (e) => {
-      if (e.target === el.threadsReplyModal) closeReplyModal();
+    // Full-Page Thread Detail View & Activity/Collection Modals
+    el.btnCloseThreadDetail?.addEventListener('click', closeThreadDetailPage);
+    el.btnSortRepliesTop?.addEventListener('click', () => {
+      state.detailReplySort = 'top';
+      renderThreadDetailPage();
+    });
+    el.btnSortRepliesNewest?.addEventListener('click', () => {
+      state.detailReplySort = 'newest';
+      renderThreadDetailPage();
     });
     el.formSubmitReply?.addEventListener('submit', throttle(handleAddReply, 400));
+
+    el.btnCloseLikesModal?.addEventListener('click', closeThreadLikesModal);
+    el.threadLikesModal?.addEventListener('click', (e) => {
+      if (e.target === el.threadLikesModal) closeThreadLikesModal();
+    });
+
+    el.btnCloseSavedWordsModal?.addEventListener('click', closeSavedWordsModal);
+    el.savedWordsModal?.addEventListener('click', (e) => {
+      if (e.target === el.savedWordsModal) closeSavedWordsModal();
+    });
+
+    el.btnCloseFollowingModal?.addEventListener('click', closeFollowingAccountsModal);
+    el.followingAccountsModal?.addEventListener('click', (e) => {
+      if (e.target === el.followingAccountsModal) closeFollowingAccountsModal();
+    });
+
+    el.btnCloseMediaLightbox?.addEventListener('click', closeMediaLightbox);
+    el.mediaLightboxModal?.addEventListener('click', (e) => {
+      if (e.target === el.mediaLightboxModal || e.target.classList.contains('media-lightbox-stage')) {
+        closeMediaLightbox();
+      }
+    });
 
     // 4. Learn Tab (Browse & Quiz)
     el.browseFilterInput?.addEventListener('input', debouncedBrowse);
