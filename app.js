@@ -254,6 +254,10 @@ import {
     recentlyAnimatedSaveThreadId: null,
     likeAnimTimer: null,
     saveAnimTimer: null,
+    activeTab: 'tab-translate',
+    actionHistory: [],
+    lastBackPressAt: 0,
+    isExitingApp: false,
     isPublishingThread: false,
     activeLikesModalThreadId: null,
     editingReplyId: null,
@@ -529,6 +533,7 @@ import {
     welcomeNoelModal: document.getElementById('welcome-noel-modal'),
     btnWelcomeSnooze24h: document.getElementById('btn-welcome-snooze-24h'),
     btnWelcomeClose: document.getElementById('btn-welcome-close'),
+    btnWelcomeCloseX: document.getElementById('btn-welcome-close-x'),
 
     threadLikesModal: document.getElementById('thread-likes-modal'),
     btnCloseLikesModal: document.getElementById('btn-close-likes-modal'),
@@ -1621,6 +1626,52 @@ import {
     }, 560);
   }
 
+  const overlayCloseTimers = new WeakMap();
+
+  function isOverlayVisible(node) {
+    return Boolean(node && !node.classList.contains('hidden') && !node.classList.contains('is-closing'));
+  }
+
+  function showOverlay(node) {
+    if (!node) return;
+    const prevTimer = overlayCloseTimers.get(node);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      overlayCloseTimers.delete(node);
+    }
+    node.classList.remove('is-closing');
+    node.classList.remove('hidden');
+  }
+
+  function animateHideOverlay(node, onDone, durationMs = 175) {
+    if (!node) {
+      if (onDone) onDone();
+      return;
+    }
+    if (node.classList.contains('hidden')) {
+      node.classList.remove('is-closing');
+      if (onDone) onDone();
+      return;
+    }
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      node.classList.remove('is-closing');
+      node.classList.add('hidden');
+      if (onDone) onDone();
+      return;
+    }
+    const prevTimer = overlayCloseTimers.get(node);
+    if (prevTimer) clearTimeout(prevTimer);
+    node.classList.add('is-closing');
+    const timer = setTimeout(() => {
+      overlayCloseTimers.delete(node);
+      node.classList.remove('is-closing');
+      node.classList.add('hidden');
+      if (onDone) onDone();
+    }, durationMs);
+    overlayCloseTimers.set(node, timer);
+  }
+
   function openStickerPicker(target = 'thread') {
     state.stickerPickerTarget = target === 'reply' ? 'reply' : 'thread';
     if (!state.stickerPickerTab) state.stickerPickerTab = 'bun';
@@ -1628,14 +1679,14 @@ import {
     if (el.inputStickerSearch) el.inputStickerSearch.value = '';
     el.btnClearStickerSearch?.classList.add('hidden');
     renderStickerPickerBody();
-    el.stickerPickerModal?.classList.remove('hidden');
+    showOverlay(el.stickerPickerModal);
     if (el.stickerGridContainer && state.stickerPickerTab !== 'upload') {
       el.stickerGridContainer.scrollTop = 0;
     }
   }
 
   function closeStickerPicker() {
-    el.stickerPickerModal?.classList.add('hidden');
+    animateHideOverlay(el.stickerPickerModal);
   }
 
   function applySelectedSticker(stk) {
@@ -1839,7 +1890,7 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_13_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_14_snooze_until';
 
   function initWelcomePopup() {
     if (!el.welcomeNoelModal) return;
@@ -1849,7 +1900,7 @@ import {
         return;
       }
     } catch {}
-    el.welcomeNoelModal.classList.remove('hidden');
+    showOverlay(el.welcomeNoelModal);
   }
 
   function closeWelcomePopup(snooze24h = false) {
@@ -1858,7 +1909,7 @@ import {
         localStorage.setItem(WELCOME_SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
       } catch {}
     }
-    el.welcomeNoelModal?.classList.add('hidden');
+    animateHideOverlay(el.welcomeNoelModal, null, 165);
     tryStartNoelAudioOnGesture();
   }
 
@@ -2215,7 +2266,7 @@ import {
     renderThreadDetailPage();
 
     if (el.threadDetailPage) {
-      el.threadDetailPage.classList.remove('hidden');
+      showOverlay(el.threadDetailPage);
       document.body.classList.add('detail-page-open');
     }
     if (el.detailReplyAvatar) {
@@ -2234,8 +2285,9 @@ import {
     state.editingReplyId = null;
     state.editingThreadId = null;
     clearPendingReplyAttachments();
-    if (el.threadDetailPage) el.threadDetailPage.classList.add('hidden');
-    document.body.classList.remove('detail-page-open');
+    animateHideOverlay(el.threadDetailPage, () => {
+      document.body.classList.remove('detail-page-open');
+    }, 185);
   }
 
   function renderThreadDetailPage() {
@@ -2663,36 +2715,41 @@ import {
 
   function openFeedDrawer() {
     updateFeedDrawerCounts();
-    if (el.feedDrawerModal) el.feedDrawerModal.classList.remove('hidden');
+    showOverlay(el.feedDrawerModal);
   }
 
   function closeFeedDrawer() {
-    if (el.feedDrawerModal) el.feedDrawerModal.classList.add('hidden');
+    animateHideOverlay(el.feedDrawerModal, null, 165);
   }
 
-  function setActiveFeedView(view) {
+  function setActiveFeedView(view, options = {}) {
+    const recordHistory = options.recordHistory !== false;
     if ((view === 'following' || view === 'liked' || view === 'saved') && !state.currentUser) {
       closeFeedDrawer();
       showToast('Vui lòng đăng nhập tài khoản để xem mục này!');
       switchTab('tab-account');
       return;
     }
-    state.activeFeedView = view || 'all';
+    const nextView = view || 'all';
+    if (recordHistory && state.activeTab === 'tab-community' && state.activeFeedView !== nextView) {
+      pushNavHistory({ type: 'feedView', prevView: state.activeFeedView });
+    }
+    state.activeFeedView = nextView;
     updateFeedDrawerCounts();
     closeFeedDrawer();
-    switchTab('tab-community');
+    switchTab('tab-community', { recordHistory });
     renderThreadsFeed();
   }
 
   function openThreadLikesModal(threadId) {
     state.activeLikesModalThreadId = threadId;
     renderThreadLikesModal();
-    if (el.threadLikesModal) el.threadLikesModal.classList.remove('hidden');
+    showOverlay(el.threadLikesModal);
   }
 
   function closeThreadLikesModal() {
     state.activeLikesModalThreadId = null;
-    if (el.threadLikesModal) el.threadLikesModal.classList.add('hidden');
+    animateHideOverlay(el.threadLikesModal);
   }
 
   function renderThreadLikesModal() {
@@ -2763,11 +2820,11 @@ import {
       return;
     }
     renderSavedWordsModal();
-    if (el.savedWordsModal) el.savedWordsModal.classList.remove('hidden');
+    showOverlay(el.savedWordsModal);
   }
 
   function closeSavedWordsModal() {
-    if (el.savedWordsModal) el.savedWordsModal.classList.add('hidden');
+    animateHideOverlay(el.savedWordsModal);
   }
 
   function renderSavedWordsModal() {
@@ -2854,11 +2911,11 @@ import {
       return;
     }
     renderFollowingAccountsModal();
-    if (el.followingAccountsModal) el.followingAccountsModal.classList.remove('hidden');
+    showOverlay(el.followingAccountsModal);
   }
 
   function closeFollowingAccountsModal() {
-    if (el.followingAccountsModal) el.followingAccountsModal.classList.add('hidden');
+    animateHideOverlay(el.followingAccountsModal);
   }
 
   function renderFollowingAccountsModal() {
@@ -2925,12 +2982,15 @@ import {
   function openMediaLightbox(src) {
     if (!src || !el.mediaLightboxModal || !el.mediaLightboxImg) return;
     el.mediaLightboxImg.src = src;
-    el.mediaLightboxModal.classList.remove('hidden');
+    showOverlay(el.mediaLightboxModal);
   }
 
   function closeMediaLightbox() {
-    if (el.mediaLightboxModal) el.mediaLightboxModal.classList.add('hidden');
-    if (el.mediaLightboxImg) el.mediaLightboxImg.src = '';
+    animateHideOverlay(el.mediaLightboxModal, () => {
+      if (el.mediaLightboxImg && el.mediaLightboxModal?.classList.contains('hidden')) {
+        el.mediaLightboxImg.src = '';
+      }
+    }, 160);
   }
 
   function renderThreadsFeed() {
@@ -3602,11 +3662,11 @@ import {
       }
     }
 
-    if (el.userProfileModal) el.userProfileModal.classList.remove('hidden');
+    showOverlay(el.userProfileModal);
   }
 
   function closeUserProfileModal() {
-    if (el.userProfileModal) el.userProfileModal.classList.add('hidden');
+    animateHideOverlay(el.userProfileModal, null, 165);
     state.activeViewingUserId = null;
   }
 
@@ -3807,11 +3867,11 @@ import {
     renderAdminEditBadges();
     renderAdminUserContributedWords(target);
 
-    if (el.adminUserEditModal) el.adminUserEditModal.classList.remove('hidden');
+    showOverlay(el.adminUserEditModal);
   }
 
   function closeAdminEditUserModal() {
-    if (el.adminUserEditModal) el.adminUserEditModal.classList.add('hidden');
+    animateHideOverlay(el.adminUserEditModal, null, 165);
     state.activeEditingUserId = null;
     state.tempEditBadges = [];
     state.tempSuppressedAuto = [];
@@ -4372,11 +4432,11 @@ import {
     renderCustGradPresets();
     renderCustColorPicker();
     renderCustPreview();
-    el.profileCustomizeModal?.classList.remove('hidden');
+    showOverlay(el.profileCustomizeModal);
   }
 
   function closeProfileCustomizeModal() {
-    el.profileCustomizeModal?.classList.add('hidden');
+    animateHideOverlay(el.profileCustomizeModal, null, 165);
   }
 
   async function handleSaveProfileCustomize(e) {
@@ -4618,10 +4678,10 @@ import {
     // Open user manager
     el.btnOpenUserManager?.addEventListener('click', openUserManagerModal);
     el.btnCloseUserModal?.addEventListener('click', () => {
-      if (el.adminUserModal) el.adminUserModal.classList.add('hidden');
+      animateHideOverlay(el.adminUserModal, null, 165);
     });
     el.adminUserModal?.addEventListener('click', (e) => {
-      if (e.target === el.adminUserModal) el.adminUserModal.classList.add('hidden');
+      if (e.target === el.adminUserModal) animateHideOverlay(el.adminUserModal, null, 165);
     });
 
     // Reset monthly leaderboard points
@@ -4771,7 +4831,7 @@ import {
       });
 
       row.querySelector('[data-action="edit-user"]')?.addEventListener('click', () => {
-        if (el.adminUserModal) el.adminUserModal.classList.add('hidden');
+        animateHideOverlay(el.adminUserModal, null, 165);
         openAdminEditUserModal(user.id);
       });
 
@@ -4812,7 +4872,7 @@ import {
       el.adminUserListContainer.appendChild(row);
     });
 
-    if (el.adminUserModal) el.adminUserModal.classList.remove('hidden');
+    showOverlay(el.adminUserModal);
   }
 
   // Sao lưu toàn bộ dữ liệu Cloud ra file JSON
@@ -5153,7 +5213,11 @@ import {
     el.btnSubQuiz?.addEventListener('click', () => switchLearnSub('quiz'));
   }
 
-  function switchLearnSub(sub) {
+  function switchLearnSub(sub, options = {}) {
+    const recordHistory = options.recordHistory !== false;
+    if (recordHistory && state.activeLearnSub !== sub) {
+      pushNavHistory({ type: 'learnSub', prevSub: state.activeLearnSub });
+    }
     state.activeLearnSub = sub;
     const isBrowse = sub === 'browse';
 
@@ -5663,7 +5727,186 @@ import {
   // ==========================================================================
   // NAVIGATION (5 TABS: Translate, Community, Leaderboard, Learn, Account)
   // ==========================================================================
-  function switchTab(targetTabId) {
+  function pushNavHistory(entry) {
+    if (!entry) return;
+    const last = state.actionHistory[state.actionHistory.length - 1];
+    if (
+      last &&
+      last.type === entry.type &&
+      last.prevTab === entry.prevTab &&
+      last.prevView === entry.prevView &&
+      last.prevSub === entry.prevSub
+    ) {
+      return;
+    }
+    state.actionHistory.push(entry);
+    if (state.actionHistory.length > 40) {
+      state.actionHistory.shift();
+    }
+    armHistoryGuard();
+  }
+
+  function armHistoryGuard() {
+    try {
+      if (!window.history || typeof window.history.pushState !== 'function') return;
+      if (window.history.state?.jf !== 'active') {
+        if (window.history.state?.jf !== 'root') {
+          window.history.replaceState({ jf: 'root' }, '');
+        }
+        window.history.pushState({ jf: 'active' }, '');
+      }
+    } catch {}
+  }
+
+  function closeTopmostOverlay() {
+    if (isOverlayVisible(el.mediaLightboxModal)) {
+      closeMediaLightbox();
+      return true;
+    }
+    if (isOverlayVisible(el.stickerPickerModal)) {
+      closeStickerPicker();
+      return true;
+    }
+    if (isOverlayVisible(el.welcomeNoelModal)) {
+      closeWelcomePopup(false);
+      return true;
+    }
+    if (isOverlayVisible(el.adminUserEditModal)) {
+      closeAdminEditUserModal();
+      return true;
+    }
+    if (isOverlayVisible(el.profileCustomizeModal)) {
+      closeProfileCustomizeModal();
+      return true;
+    }
+    if (isOverlayVisible(el.adminUserModal)) {
+      animateHideOverlay(el.adminUserModal, null, 165);
+      return true;
+    }
+    if (isOverlayVisible(el.userProfileModal)) {
+      closeUserProfileModal();
+      return true;
+    }
+    if (isOverlayVisible(el.threadLikesModal)) {
+      closeThreadLikesModal();
+      return true;
+    }
+    if (isOverlayVisible(el.savedWordsModal)) {
+      closeSavedWordsModal();
+      return true;
+    }
+    if (isOverlayVisible(el.followingAccountsModal)) {
+      closeFollowingAccountsModal();
+      return true;
+    }
+    if (isOverlayVisible(el.feedDrawerModal)) {
+      closeFeedDrawer();
+      return true;
+    }
+    if (isOverlayVisible(el.threadDetailPage)) {
+      closeThreadDetailPage();
+      return true;
+    }
+    return false;
+  }
+
+  function handleInAppBack(fromPopState = false) {
+    if (closeTopmostOverlay()) {
+      if (fromPopState) armHistoryGuard();
+      return true;
+    }
+
+    while (state.actionHistory.length > 0) {
+      const entry = state.actionHistory.pop();
+      if (entry.type === 'feedView' && entry.prevView && entry.prevView !== state.activeFeedView) {
+        state.activeFeedView = entry.prevView;
+        updateFeedDrawerCounts();
+        if (state.activeTab !== 'tab-community') {
+          switchTab('tab-community', { recordHistory: false });
+        } else {
+          renderThreadsFeed();
+        }
+        if (fromPopState) armHistoryGuard();
+        return true;
+      }
+      if (entry.type === 'learnSub' && entry.prevSub && entry.prevSub !== state.activeLearnSub) {
+        switchLearnSub(entry.prevSub, { recordHistory: false });
+        if (state.activeTab !== 'tab-learn') {
+          switchTab('tab-learn', { recordHistory: false });
+        }
+        if (fromPopState) armHistoryGuard();
+        return true;
+      }
+      if (entry.type === 'tab' && entry.prevTab && entry.prevTab !== state.activeTab) {
+        switchTab(entry.prevTab, { recordHistory: false });
+        if (fromPopState) armHistoryGuard();
+        return true;
+      }
+    }
+
+    if (state.activeTab === 'tab-community' && state.activeFeedView !== 'all') {
+      state.activeFeedView = 'all';
+      updateFeedDrawerCounts();
+      renderThreadsFeed();
+      if (fromPopState) armHistoryGuard();
+      return true;
+    }
+
+    if (state.activeTab === 'tab-learn' && state.activeLearnSub !== 'browse') {
+      switchLearnSub('browse', { recordHistory: false });
+      if (fromPopState) armHistoryGuard();
+      return true;
+    }
+
+    if (state.activeTab !== 'tab-translate') {
+      switchTab('tab-translate', { recordHistory: false });
+      if (fromPopState) armHistoryGuard();
+      return true;
+    }
+
+    return false;
+  }
+
+  function initBackNavigation() {
+    armHistoryGuard();
+    const ensureArmed = () => armHistoryGuard();
+    document.addEventListener('pointerdown', ensureArmed, { passive: true });
+    document.addEventListener('keydown', (e) => {
+      ensureArmed();
+      if (e.key === 'Escape') {
+        if (closeTopmostOverlay()) {
+          e.preventDefault();
+        }
+      }
+    });
+
+    window.addEventListener('popstate', () => {
+      if (state.isExitingApp) return;
+      const handled = handleInAppBack(true);
+      if (handled) {
+        state.lastBackPressAt = 0;
+        return;
+      }
+
+      const now = Date.now();
+      if (now - state.lastBackPressAt < 2000) {
+        state.isExitingApp = true;
+        window.history.back();
+        return;
+      }
+      state.lastBackPressAt = now;
+      armHistoryGuard();
+      showToast('Nhấn quay lại lần nữa để thoát');
+    });
+  }
+
+  function switchTab(targetTabId, options = {}) {
+    const recordHistory = options.recordHistory !== false;
+    if (recordHistory && state.activeTab && state.activeTab !== targetTabId) {
+      pushNavHistory({ type: 'tab', prevTab: state.activeTab });
+    }
+    state.activeTab = targetTabId;
+
     el.tabPanels.forEach(panel => {
       panel.classList.toggle('active', panel.id === targetTabId);
     });
@@ -5950,6 +6193,7 @@ import {
     });
 
     el.btnWelcomeClose?.addEventListener('click', () => closeWelcomePopup(false));
+    el.btnWelcomeCloseX?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeSnooze24h?.addEventListener('click', () => closeWelcomePopup(true));
     el.welcomeNoelModal?.addEventListener('click', (e) => {
       if (e.target === el.welcomeNoelModal) closeWelcomePopup(false);
@@ -6055,6 +6299,7 @@ import {
     initAdminTools();
     initUserProfileAndAdminEdit();
     initEventListeners();
+    initBackNavigation();
     loadDictionaryData();
   }
 
