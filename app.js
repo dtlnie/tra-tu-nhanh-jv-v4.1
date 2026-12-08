@@ -87,7 +87,15 @@ import {
   hasUnlockedProfileEffects,
   canCustomizeMilestoneBadge,
   PROFILE_STYLE_REQUIRED_BADGES,
-  SYSTEM_DEFAULT_BADGES
+  SYSTEM_DEFAULT_BADGES,
+  SYSTEM_STICKER_PACKS,
+  SYSTEM_BUILTIN_STICKERS,
+  compressStickerFileToDataUrl,
+  getVideoMetadata,
+  uploadReplyMediaFile,
+  subscribeStickers,
+  submitStickerInCloud,
+  sanitizeStickerUrl
 } from './src/firebase-client.ts';
 
 (() => {
@@ -229,15 +237,35 @@ import {
 
     // Community / Mục lục bài viết
     threads: [],
+    stickers: [],
     activeTagFilter: 'all',
     activeFeedView: 'all', // 'all' | 'following' | 'liked' | 'saved'
     activeDetailThreadId: null,
     detailReplySort: 'top', // 'top' | 'newest'
     pendingThreadMedia: [], // Array<{ id, type, file, previewUrl }>
+    pendingThreadSticker: null,
+    pendingReplyMedia: null, // { type, file, previewUrl } | null
+    pendingReplySticker: null,
+    stickerPickerTarget: 'thread', // 'thread' | 'reply'
+    stickerPickerTab: 'bun', // 'bun' | 'capoo' | 'tonton' | 'pusheen' | 'noel' | 'community' | 'upload'
+    stickerSearchQuery: '',
+    pendingUploadStickerUrl: '',
+    recentlyAnimatedLikeThreadId: null,
+    recentlyAnimatedSaveThreadId: null,
+    likeAnimTimer: null,
+    saveAnimTimer: null,
     isPublishingThread: false,
     activeLikesModalThreadId: null,
     editingReplyId: null,
     editingThreadId: null,
+    noelAudio: {
+      muted: localStorage.getItem('jraifast_noel_muted') === '1',
+      volume: (() => {
+        const raw = localStorage.getItem('jraifast_noel_volume');
+        const n = raw === null ? 35 : parseInt(raw, 10);
+        return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 35;
+      })()
+    },
 
     // Leaderboard
     activeLbPeriod: 'month', // 'month' hoặc 'all'
@@ -326,11 +354,13 @@ import {
     composerAvatar: document.getElementById('composer-avatar'),
     threadsInputText: document.getElementById('threads-input-text'),
     threadsMediaPreview: document.getElementById('threads-media-preview'),
+    threadsStickerPreview: document.getElementById('threads-sticker-preview'),
     threadsImageInput: document.getElementById('threads-image-input'),
     threadsVideoInput: document.getElementById('threads-video-input'),
     threadsComposerTag: document.getElementById('threads-composer-tag'),
     btnAttachThreadImages: document.getElementById('btn-attach-thread-images'),
     btnAttachThreadVideo: document.getElementById('btn-attach-thread-video'),
+    btnAttachThreadSticker: document.getElementById('btn-attach-thread-sticker'),
     threadsCharCount: document.getElementById('threads-char-count'),
     btnPostThread: document.getElementById('btn-post-thread'),
     threadsFeedList: document.getElementById('threads-feed-list'),
@@ -457,6 +487,12 @@ import {
     threadDetailRepliesList: document.getElementById('thread-detail-replies-list'),
     formSubmitReply: document.getElementById('form-submit-reply'),
     detailReplyAvatar: document.getElementById('detail-reply-avatar'),
+    replyMediaPreview: document.getElementById('reply-media-preview'),
+    replyImageInput: document.getElementById('reply-image-input'),
+    replyVideoInput: document.getElementById('reply-video-input'),
+    btnAttachReplyImage: document.getElementById('btn-attach-reply-image'),
+    btnAttachReplyVideo: document.getElementById('btn-attach-reply-video'),
+    btnAttachReplySticker: document.getElementById('btn-attach-reply-sticker'),
     replyInputText: document.getElementById('reply-input-text'),
 
     feedDrawerModal: document.getElementById('feed-drawer-modal'),
@@ -471,6 +507,28 @@ import {
     drawerWordsCount: document.getElementById('drawer-words-count'),
     btnDrawerFollowingAccounts: document.getElementById('btn-drawer-following-accounts'),
     drawerFollowingCount: document.getElementById('drawer-following-count'),
+    btnNoelMusicToggle: document.getElementById('btn-noel-music-toggle'),
+    inputNoelMusicVolume: document.getElementById('input-noel-music-volume'),
+    noelMusicVolLabel: document.getElementById('noel-music-vol-label'),
+    noelBgmAudio: document.getElementById('noel-bgm-audio'),
+
+    stickerPickerModal: document.getElementById('sticker-picker-modal'),
+    btnCloseStickerModal: document.getElementById('btn-close-sticker-modal'),
+    inputStickerSearch: document.getElementById('input-sticker-search'),
+    btnClearStickerSearch: document.getElementById('btn-clear-sticker-search'),
+    stickerPackTabs: document.getElementById('sticker-pack-tabs'),
+    stickerGridContainer: document.getElementById('sticker-grid-container'),
+    stickerUploadPanel: document.getElementById('sticker-upload-panel'),
+    stickerUploadPreviewBox: document.getElementById('sticker-upload-preview-box'),
+    inputUserStickerName: document.getElementById('input-user-sticker-name'),
+    inputUserStickerFile: document.getElementById('input-user-sticker-file'),
+    btnPickUserStickerFile: document.getElementById('btn-pick-user-sticker-file'),
+    btnSubmitUserSticker: document.getElementById('btn-submit-user-sticker'),
+    stickerMyStatusList: document.getElementById('sticker-my-status-list'),
+
+    welcomeNoelModal: document.getElementById('welcome-noel-modal'),
+    btnWelcomeSnooze24h: document.getElementById('btn-welcome-snooze-24h'),
+    btnWelcomeClose: document.getElementById('btn-welcome-close'),
 
     threadLikesModal: document.getElementById('thread-likes-modal'),
     btnCloseLikesModal: document.getElementById('btn-close-likes-modal'),
@@ -1182,7 +1240,8 @@ import {
     const isAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
     const pendingWordsCount = state.customWords.filter(w => w.status === 'pending').length;
     const pendingThreadsCount = state.threads.filter(t => t.moderationStatus === 'pending_review').length;
-    el.navAdminPendingDot.classList.toggle('hidden', !(isAdmin && (pendingWordsCount + pendingThreadsCount) > 0));
+    const pendingStickersCount = state.stickers.filter(s => s.status === 'pending').length;
+    el.navAdminPendingDot.classList.toggle('hidden', !(isAdmin && (pendingWordsCount + pendingThreadsCount + pendingStickersCount) > 0));
   }
 
   // ==========================================================================
@@ -1281,6 +1340,13 @@ import {
         openUserProfileModal(state.activeViewingUserId);
       }
     });
+    subscribeStickers(stickers => {
+      state.stickers = Array.isArray(stickers) ? stickers : [];
+      updateAdminPendingNavDot();
+      if (!el.stickerPickerModal?.classList.contains('hidden')) {
+        renderStickerPickerBody();
+      }
+    });
     updateFeedDrawerCounts();
     renderThreadsFeed();
   }
@@ -1346,6 +1412,495 @@ import {
 
     html += '</div>';
     return html;
+  }
+
+  function renderStickerAttachmentHtml(sticker, variant = 'post') {
+    if (!sticker || typeof sticker !== 'object') return '';
+    const safeUrl = sanitizeStickerUrl(sticker.url || sticker.imageUrl);
+    if (!safeUrl) return '';
+    const alt = escapeHTML(sticker.name || 'Nhãn dán');
+    if (variant === 'reply') {
+      return `
+        <div class="reply-sticker-wrap">
+          <img class="reply-sticker-img" src="${escapeHTML(safeUrl)}" alt="${alt}" loading="lazy" />
+        </div>
+      `;
+    }
+    return `
+      <div class="thread-sticker-wrap">
+        <img class="thread-sticker-img" src="${escapeHTML(safeUrl)}" alt="${alt}" loading="lazy" />
+      </div>
+    `;
+  }
+
+  function renderReplyMediaHtml(mediaList) {
+    if (!Array.isArray(mediaList) || mediaList.length === 0) return '';
+    const valid = mediaList.filter(
+      m => m && (m.type === 'image' || m.type === 'video') && typeof m.url === 'string' && m.url
+    );
+    if (valid.length === 0) return '';
+    return valid
+      .map(m =>
+        m.type === 'video'
+          ? `<div class="reply-media-box"><video src="${escapeHTML(m.url)}" controls playsinline preload="metadata"></video></div>`
+          : `<div class="reply-media-box"><img src="${escapeHTML(m.url)}" alt="Ảnh bình luận" loading="lazy" data-lightbox-src="${escapeHTML(m.url)}" /></div>`
+      )
+      .join('');
+  }
+
+  function renderPendingThreadSticker() {
+    if (!el.threadsStickerPreview) return;
+    const stk = state.pendingThreadSticker;
+    const stkUrl = stk ? (stk.url || stk.imageUrl || '') : '';
+    if (!stk || !stkUrl) {
+      el.threadsStickerPreview.innerHTML = '';
+      el.threadsStickerPreview.classList.add('hidden');
+      return;
+    }
+    el.threadsStickerPreview.classList.remove('hidden');
+    el.threadsStickerPreview.innerHTML = `
+      <div class="composer-sticker-chip">
+        <img src="${escapeHTML(stkUrl)}" alt="${escapeHTML(stk.name || 'Nhãn dán')}" />
+        <span>${escapeHTML(stk.name || 'Nhãn dán')}</span>
+        <button type="button" class="composer-media-remove" aria-label="Gỡ nhãn dán" title="Gỡ nhãn dán">×</button>
+      </div>
+    `;
+    el.threadsStickerPreview.querySelector('.composer-media-remove')?.addEventListener('click', clearPendingThreadSticker);
+  }
+
+  function clearPendingThreadSticker() {
+    state.pendingThreadSticker = null;
+    renderPendingThreadSticker();
+  }
+
+  function renderPendingReplyAttachments() {
+    if (!el.replyMediaPreview) return;
+    const hasMedia = Boolean(state.pendingReplyMedia);
+    const replyStkUrl = state.pendingReplySticker ? (state.pendingReplySticker.url || state.pendingReplySticker.imageUrl || '') : '';
+    const hasSticker = Boolean(state.pendingReplySticker && replyStkUrl);
+    if (!hasMedia && !hasSticker) {
+      el.replyMediaPreview.innerHTML = '';
+      el.replyMediaPreview.classList.add('hidden');
+      return;
+    }
+
+    el.replyMediaPreview.classList.remove('hidden');
+    el.replyMediaPreview.innerHTML = '';
+
+    if (hasMedia) {
+      const item = state.pendingReplyMedia;
+      const chip = document.createElement('div');
+      chip.className = 'reply-media-chip';
+      if (item.type === 'video') {
+        chip.innerHTML = `
+          <video src="${escapeHTML(item.previewUrl)}" muted playsinline preload="metadata"></video>
+          <span class="reply-media-chip-label">Video (${Number(item.duration || 0).toFixed(1)}s)</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ video" title="Gỡ video">×</button>
+        `;
+      } else {
+        chip.innerHTML = `
+          <img src="${escapeHTML(item.previewUrl)}" alt="Ảnh bình luận" />
+          <span class="reply-media-chip-label">Ảnh đính kèm</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ ảnh" title="Gỡ ảnh">×</button>
+        `;
+      }
+      chip.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+        if (state.pendingReplyMedia?.previewUrl) {
+          try { URL.revokeObjectURL(state.pendingReplyMedia.previewUrl); } catch {}
+        }
+        state.pendingReplyMedia = null;
+        renderPendingReplyAttachments();
+      });
+      el.replyMediaPreview.appendChild(chip);
+    }
+
+    if (hasSticker) {
+      const stk = state.pendingReplySticker;
+      const chip = document.createElement('div');
+      chip.className = 'reply-media-chip';
+      chip.innerHTML = `
+        <img src="${escapeHTML(replyStkUrl)}" alt="${escapeHTML(stk.name || 'Nhãn dán')}" style="object-fit: contain;" />
+        <span class="reply-media-chip-label">${escapeHTML(stk.name || 'Nhãn dán')}</span>
+        <button type="button" class="composer-media-remove" aria-label="Gỡ nhãn dán" title="Gỡ nhãn dán">×</button>
+      `;
+      chip.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+        state.pendingReplySticker = null;
+        renderPendingReplyAttachments();
+      });
+      el.replyMediaPreview.appendChild(chip);
+    }
+  }
+
+  function clearPendingReplyAttachments() {
+    if (state.pendingReplyMedia?.previewUrl) {
+      try { URL.revokeObjectURL(state.pendingReplyMedia.previewUrl); } catch {}
+    }
+    state.pendingReplyMedia = null;
+    state.pendingReplySticker = null;
+    renderPendingReplyAttachments();
+  }
+
+  function handleSelectReplyImage(fileList) {
+    const file = Array.from(fileList || []).find(f => f && f.type.startsWith('image/'));
+    if (!file) return;
+    if (state.pendingReplyMedia?.previewUrl) {
+      try { URL.revokeObjectURL(state.pendingReplyMedia.previewUrl); } catch {}
+    }
+    state.pendingReplyMedia = {
+      type: 'image',
+      file,
+      previewUrl: URL.createObjectURL(file)
+    };
+    renderPendingReplyAttachments();
+  }
+
+  async function handleSelectReplyVideo(fileList) {
+    const file = Array.from(fileList || []).find(f => f && f.type.startsWith('video/'));
+    if (!file) return;
+    if (file.size > 30 * 1024 * 1024) {
+      showToast('Video bình luận tối đa 30MB.', true);
+      return;
+    }
+    try {
+      const meta = await getVideoMetadata(file);
+      if (!meta || meta.duration <= 0 || meta.duration >= 10) {
+        showToast('Video bình luận phải ngắn hơn 10 giây!', true);
+        return;
+      }
+      if (state.pendingReplyMedia?.previewUrl) {
+        try { URL.revokeObjectURL(state.pendingReplyMedia.previewUrl); } catch {}
+      }
+      state.pendingReplyMedia = {
+        type: 'video',
+        file,
+        duration: meta.duration,
+        previewUrl: URL.createObjectURL(file)
+      };
+      renderPendingReplyAttachments();
+    } catch (err) {
+      console.error(err);
+      showToast('Không đọc được thời lượng video. Vui lòng chọn video ngắn hơn 10 giây.', true);
+    }
+  }
+
+  function applyPulseToButtons(selector, animClass) {
+    document.querySelectorAll(selector).forEach(btn => {
+      btn.classList.remove(animClass);
+      void btn.offsetWidth;
+      btn.classList.add(animClass);
+    });
+  }
+
+  function triggerLikeAnimation(threadId) {
+    state.recentlyAnimatedLikeThreadId = threadId;
+    if (state.likeAnimTimer) clearTimeout(state.likeAnimTimer);
+    applyPulseToButtons(
+      `#thread-card-${threadId} .btn-like-action, #thread-detail-parent .btn-like-action`,
+      'is-animating-like'
+    );
+    state.likeAnimTimer = setTimeout(() => {
+      if (state.recentlyAnimatedLikeThreadId === threadId) {
+        state.recentlyAnimatedLikeThreadId = null;
+      }
+      document.querySelectorAll('.btn-like-action.is-animating-like').forEach(b => b.classList.remove('is-animating-like'));
+    }, 560);
+  }
+
+  function triggerSaveAnimation(threadId) {
+    state.recentlyAnimatedSaveThreadId = threadId;
+    if (state.saveAnimTimer) clearTimeout(state.saveAnimTimer);
+    applyPulseToButtons(
+      `#thread-card-${threadId} .btn-save-action, #thread-detail-parent .btn-save-action`,
+      'is-animating-save'
+    );
+    state.saveAnimTimer = setTimeout(() => {
+      if (state.recentlyAnimatedSaveThreadId === threadId) {
+        state.recentlyAnimatedSaveThreadId = null;
+      }
+      document.querySelectorAll('.btn-save-action.is-animating-save').forEach(b => b.classList.remove('is-animating-save'));
+    }, 560);
+  }
+
+  function openStickerPicker(target = 'thread') {
+    state.stickerPickerTarget = target === 'reply' ? 'reply' : 'thread';
+    if (!state.stickerPickerTab) state.stickerPickerTab = 'bun';
+    state.stickerSearchQuery = '';
+    if (el.inputStickerSearch) el.inputStickerSearch.value = '';
+    el.btnClearStickerSearch?.classList.add('hidden');
+    renderStickerPickerBody();
+    el.stickerPickerModal?.classList.remove('hidden');
+    if (el.stickerGridContainer && state.stickerPickerTab !== 'upload') {
+      el.stickerGridContainer.scrollTop = 0;
+    }
+  }
+
+  function closeStickerPicker() {
+    el.stickerPickerModal?.classList.add('hidden');
+  }
+
+  function applySelectedSticker(stk) {
+    const ref = {
+      id: stk.id || `stk_${Date.now()}`,
+      name: stk.name || 'Nhãn dán',
+      url: stk.url || stk.imageUrl
+    };
+    if (state.stickerPickerTarget === 'reply') {
+      state.pendingReplySticker = ref;
+      renderPendingReplyAttachments();
+    } else {
+      state.pendingThreadSticker = ref;
+      renderPendingThreadSticker();
+    }
+    closeStickerPicker();
+  }
+
+  function normalizeStickerSearchText(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .trim();
+  }
+
+  function setActiveStickerTabUI(tabKey) {
+    el.stickerPackTabs?.querySelectorAll('.sticker-pack-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-sticker-tab') === tabKey);
+    });
+  }
+
+  function scrollToStickerPackSection(packKey) {
+    if (!el.stickerGridContainer) return;
+    const sectionEl = el.stickerGridContainer.querySelector(`[data-sticker-section="${packKey}"]`);
+    if (sectionEl) {
+      el.stickerGridContainer.scrollTo({
+        top: Math.max(0, sectionEl.offsetTop - 2),
+        behavior: 'smooth'
+      });
+    }
+  }
+
+  function renderStickerPickerBody() {
+    if (!el.stickerPickerModal) return;
+    const activeTab = state.stickerPickerTab || 'bun';
+    setActiveStickerTabUI(activeTab);
+
+    if (activeTab === 'upload') {
+      el.stickerGridContainer?.classList.add('hidden');
+      el.stickerUploadPanel?.classList.remove('hidden');
+
+      if (el.stickerUploadPreviewBox) {
+        el.stickerUploadPreviewBox.innerHTML = state.pendingUploadStickerUrl
+          ? `<img src="${escapeHTML(state.pendingUploadStickerUrl)}" alt="Xem trước nhãn dán" />`
+          : '<span style="font-size:0.68rem;color:var(--text-muted);">Ảnh</span>';
+      }
+
+      if (el.stickerMyStatusList) {
+        const myUid = state.currentUser?.id || '';
+        const myStickers = myUid ? state.stickers.filter(s => s.creatorUid === myUid) : [];
+        if (!state.currentUser) {
+          el.stickerMyStatusList.innerHTML = '<p class="empty-list-notice" style="padding:8px 0;">Vui lòng đăng nhập để tải nhãn dán lên kho.</p>';
+        } else if (myStickers.length === 0) {
+          el.stickerMyStatusList.innerHTML = '<p class="empty-list-notice" style="padding:8px 0;">Bạn chưa gửi nhãn dán nào.</p>';
+        } else {
+          el.stickerMyStatusList.innerHTML = '';
+          myStickers.forEach(s => {
+            const stLabel = s.status === 'approved' ? 'Đã duyệt' : s.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt';
+            const stCls = s.status === 'approved' ? 'is-approved' : s.status === 'rejected' ? 'is-rejected' : 'is-pending';
+            const row = document.createElement('div');
+            row.className = 'sticker-my-status-row';
+            row.innerHTML = `
+              <div class="sticker-my-status-left">
+                <img src="${escapeHTML(s.imageUrl)}" alt="${escapeHTML(s.name)}" />
+                <span><strong>${escapeHTML(s.name)}</strong>${s.status === 'rejected' && s.rejectReason ? `<br><small style="color:var(--danger);">${escapeHTML(s.rejectReason)}</small>` : ''}</span>
+              </div>
+              <span class="word-status-pill ${stCls}">${stLabel}</span>
+            `;
+            el.stickerMyStatusList.appendChild(row);
+          });
+        }
+      }
+      return;
+    }
+
+    el.stickerUploadPanel?.classList.add('hidden');
+    el.stickerGridContainer?.classList.remove('hidden');
+    if (!el.stickerGridContainer) return;
+
+    const approvedCloud = state.stickers.filter(s => s.status === 'approved');
+    const systemPackKeys = new Set(SYSTEM_STICKER_PACKS.map(p => p.key));
+    const q = normalizeStickerSearchText(state.stickerSearchQuery);
+
+    const sections = SYSTEM_STICKER_PACKS.map(pack => {
+      const items = [
+        ...SYSTEM_BUILTIN_STICKERS.filter(s => s.category === pack.key).map(s => ({ id: s.id, name: s.name, imageUrl: s.url })),
+        ...approvedCloud.filter(s => s.category === pack.key).map(s => ({ id: s.id, name: s.name, imageUrl: s.imageUrl }))
+      ];
+      return { key: pack.key, label: pack.label, items };
+    });
+
+    const communityItems = approvedCloud
+      .filter(s => !systemPackKeys.has(s.category))
+      .map(s => ({ id: s.id, name: s.name, imageUrl: s.imageUrl }));
+    sections.push({ key: 'community', label: 'Cộng đồng', items: communityItems });
+
+    el.stickerGridContainer.innerHTML = '';
+    let renderedCount = 0;
+
+    sections.forEach(sec => {
+      const filteredItems = q
+        ? sec.items.filter(item =>
+            normalizeStickerSearchText(item.name).includes(q) ||
+            normalizeStickerSearchText(sec.label).includes(q)
+          )
+        : sec.items;
+
+      if (filteredItems.length === 0) return;
+      renderedCount += filteredItems.length;
+
+      const groupEl = document.createElement('div');
+      groupEl.className = 'sticker-section-group';
+      groupEl.setAttribute('data-sticker-section', sec.key);
+
+      const titleEl = document.createElement('h4');
+      titleEl.className = 'sticker-section-title';
+      titleEl.textContent = sec.label;
+      groupEl.appendChild(titleEl);
+
+      const gridEl = document.createElement('div');
+      gridEl.className = 'sticker-section-grid';
+
+      filteredItems.forEach(item => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'sticker-tile';
+        tile.title = item.name;
+        tile.setAttribute('aria-label', item.name);
+        tile.innerHTML = `<img class="sticker-tile-img" src="${escapeHTML(item.imageUrl)}" alt="${escapeHTML(item.name)}" loading="lazy" />`;
+        tile.addEventListener('click', () => applySelectedSticker(item));
+        gridEl.appendChild(tile);
+      });
+
+      groupEl.appendChild(gridEl);
+      el.stickerGridContainer.appendChild(groupEl);
+    });
+
+    if (renderedCount === 0) {
+      el.stickerGridContainer.innerHTML = q
+        ? '<p class="empty-list-notice" style="padding:28px 12px;">Không tìm thấy nhãn dán phù hợp với từ khóa.</p>'
+        : '<p class="empty-list-notice" style="padding:28px 12px;">Chưa có nhãn dán nào khả dụng.</p>';
+    }
+  }
+
+  async function handleSubmitUserSticker() {
+    if (!state.currentUser) {
+      closeStickerPicker();
+      showToast('Vui lòng đăng nhập tài khoản để tải nhãn dán!');
+      switchTab('tab-account');
+      return;
+    }
+    const name = cleanString(el.inputUserStickerName?.value);
+    if (!name) {
+      showToast('Vui lòng nhập tên nhãn dán.', true);
+      return;
+    }
+    if (!state.pendingUploadStickerUrl) {
+      showToast('Vui lòng chọn file ảnh hoặc GIF cho nhãn dán.', true);
+      return;
+    }
+    const btn = el.btnSubmitUserSticker;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang gửi...';
+    }
+    try {
+      const res = await submitStickerInCloud(state.currentUser, {
+        name,
+        category: state.currentUser.role === 'admin' ? 'noel' : 'community',
+        imageUrl: state.pendingUploadStickerUrl
+      });
+      state.pendingUploadStickerUrl = '';
+      if (el.inputUserStickerName) el.inputUserStickerName.value = '';
+      renderStickerPickerBody();
+      if (res.status === 'approved') {
+        showToast(`Đã thêm nhãn dán "${name}" lên kho!`);
+      } else {
+        showToast(`Đã gửi nhãn dán "${name}" chờ Quản trị viên duyệt!`);
+      }
+    } catch (err) {
+      console.error(err);
+      showToast(formatActionError(err, 'Không thể gửi nhãn dán.'), true);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Gửi duyệt';
+      }
+    }
+  }
+
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_13_snooze_until';
+
+  function initWelcomePopup() {
+    if (!el.welcomeNoelModal) return;
+    try {
+      const snoozeUntil = Number(localStorage.getItem(WELCOME_SNOOZE_KEY) || 0);
+      if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) {
+        return;
+      }
+    } catch {}
+    el.welcomeNoelModal.classList.remove('hidden');
+  }
+
+  function closeWelcomePopup(snooze24h = false) {
+    if (snooze24h) {
+      try {
+        localStorage.setItem(WELCOME_SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+      } catch {}
+    }
+    el.welcomeNoelModal?.classList.add('hidden');
+    tryStartNoelAudioOnGesture();
+  }
+
+  function syncNoelAudioUI() {
+    const audio = el.noelBgmAudio;
+    const vol = Math.max(0, Math.min(100, Number(state.noelAudio.volume) || 0));
+    const isMuted = Boolean(state.noelAudio.muted || vol === 0);
+
+    if (audio) {
+      audio.volume = vol / 100;
+      audio.muted = isMuted;
+    }
+    if (el.inputNoelMusicVolume) {
+      el.inputNoelMusicVolume.value = String(vol);
+    }
+    if (el.noelMusicVolLabel) {
+      el.noelMusicVolLabel.textContent = isMuted ? 'Tắt' : `${vol}%`;
+    }
+    if (el.btnNoelMusicToggle) {
+      el.btnNoelMusicToggle.classList.toggle('is-playing', !isMuted);
+      el.btnNoelMusicToggle.innerHTML = `<span>${isMuted ? 'Đang tắt' : 'Đang bật'}</span>`;
+    }
+  }
+
+  function tryStartNoelAudioOnGesture() {
+    const audio = el.noelBgmAudio;
+    if (!audio) return;
+    if (state.noelAudio.muted || state.noelAudio.volume <= 0) return;
+    audio.volume = state.noelAudio.volume / 100;
+    audio.muted = false;
+    if (audio.paused) {
+      audio.play().catch(() => {});
+    }
+  }
+
+  function initNoelMusic() {
+    syncNoelAudioUI();
+    const onFirstGesture = () => {
+      tryStartNoelAudioOnGesture();
+    };
+    document.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+    document.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
   }
 
   function renderPendingThreadMedia() {
@@ -1425,8 +1980,8 @@ import {
   function handleSelectThreadVideo(fileList) {
     const file = Array.from(fileList || []).find(f => f && f.type.startsWith('video/'));
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      showToast('Video tối đa 25MB. Vui lòng chọn video ngắn hơn.', true);
+    if (file.size > 60 * 1024 * 1024) {
+      showToast('Video tối đa 60MB. Vui lòng chọn video ngắn hơn.', true);
       return;
     }
     if (state.pendingThreadMedia.length >= 4) {
@@ -1453,9 +2008,11 @@ import {
     const text = cleanString(el.threadsInputText?.value);
     const tag = el.threadsComposerTag?.value || 'hỏi-đáp';
     const hasMedia = state.pendingThreadMedia.length > 0;
+    const pendingSticker = state.pendingThreadSticker;
+    const hasSticker = Boolean(pendingSticker && (pendingSticker.url || pendingSticker.imageUrl));
 
-    if (!text && !hasMedia) {
-      showToast('Vui lòng nhập nội dung hoặc chọn ảnh/video để đăng bài.');
+    if (!text && !hasMedia && !hasSticker) {
+      showToast('Vui lòng nhập nội dung, chọn nhãn dán hoặc ảnh/video để đăng bài.');
       return;
     }
 
@@ -1505,10 +2062,18 @@ import {
           }
         : { status: 'approved' };
 
-      await createThreadInCloud(state.currentUser, tag, text, uploadedMedia, moderationPayload);
+      await createThreadInCloud(
+        state.currentUser,
+        tag,
+        text,
+        uploadedMedia,
+        moderationPayload,
+        hasSticker ? pendingSticker : null
+      );
       if (el.threadsInputText) el.threadsInputText.value = '';
       if (el.threadsCharCount) el.threadsCharCount.textContent = '0/500';
       clearPendingThreadMedia();
+      clearPendingThreadSticker();
 
       if (moderationPayload.status === 'pending_review') {
         showToast('Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.');
@@ -1538,6 +2103,7 @@ import {
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
+    triggerLikeAnimation(threadId);
     try {
       await toggleLikeInCloud(thread, state.currentUser.id);
     } catch (err) {
@@ -1554,6 +2120,7 @@ import {
       return;
     }
     const isSaved = state.savedThreadIds.includes(threadId);
+    triggerSaveAnimation(threadId);
     try {
       const added = await toggleSavedThreadInCloud(state.currentUser.id, threadId, isSaved);
       showToast(added ? 'Đã lưu bài viết vào danh sách đã lưu.' : 'Đã bỏ lưu bài viết.');
@@ -1644,6 +2211,7 @@ import {
     state.activeDetailThreadId = threadId;
     state.editingReplyId = null;
     state.editingThreadId = null;
+    clearPendingReplyAttachments();
     renderThreadDetailPage();
 
     if (el.threadDetailPage) {
@@ -1665,6 +2233,7 @@ import {
     state.activeDetailThreadId = null;
     state.editingReplyId = null;
     state.editingThreadId = null;
+    clearPendingReplyAttachments();
     if (el.threadDetailPage) el.threadDetailPage.classList.add('hidden');
     document.body.classList.remove('detail-page-open');
   }
@@ -1771,10 +2340,11 @@ import {
               </form>
             ` : (thread.content ? `<p class="detail-parent-text">${escapeHTML(thread.content)}</p>` : '')}
             ${renderThreadMediaGalleryHtml(thread.media, false)}
+            ${renderStickerAttachmentHtml(thread.sticker, 'post')}
           </div>
 
           <div class="detail-parent-actions">
-            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''}" aria-label="Thích">
+            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
               ${getThreadHeartSvg(isLiked, 19)}
               <span class="action-count">${likesCount}</span>
             </button>
@@ -1782,7 +2352,7 @@ import {
               ${getThreadCommentSvg(19)}
               <span class="action-count">${repliesCount}</span>
             </button>
-            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''}" aria-label="${isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}">
+            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}">
               ${getBookmarkSvg(isSaved, 18)}
               <span class="action-count">${isSaved ? 'Đã lưu' : 'Lưu'}</span>
             </button>
@@ -1825,7 +2395,10 @@ import {
         ev.preventDefault();
         const input = el.threadDetailParent.querySelector('.post-edit-input');
         const nextText = cleanString(input?.value || '');
-        if (!nextText && !(Array.isArray(thread.media) && thread.media.length > 0)) {
+        const hasExistingAttachment =
+          (Array.isArray(thread.media) && thread.media.length > 0) ||
+          Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
+        if (!nextText && !hasExistingAttachment) {
           showToast('Nội dung bài viết không được để trống.', true);
           return;
         }
@@ -1926,9 +2499,19 @@ import {
                 <button type="submit" class="btn-user-action-sm promote">Lưu</button>
               </div>
             </form>
-          ` : `<p class="reply-text">${escapeHTML(rep.text)}</p>`}
+          ` : (rep.text ? `<p class="reply-text">${escapeHTML(rep.text)}</p>` : '')}
+          ${renderReplyMediaHtml(rep.media)}
+          ${renderStickerAttachmentHtml(rep.sticker, 'reply')}
         </div>
       `;
+
+      item.querySelectorAll('.reply-media-box img[data-lightbox-src]').forEach(imgEl => {
+        imgEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const src = imgEl.getAttribute('data-lightbox-src');
+          if (src) openMediaLightbox(src);
+        });
+      });
 
       if (isCanEditOrDelete) {
         item.querySelector('.btn-edit-reply')?.addEventListener('click', () => {
@@ -1991,18 +2574,62 @@ import {
     if (!thread) return;
 
     const text = cleanString(el.replyInputText?.value);
-    if (!text) {
-      showToast('Vui lòng nhập nội dung phản hồi.');
+    const pendingMedia = state.pendingReplyMedia;
+    const pendingSticker = state.pendingReplySticker;
+    const hasMedia = Boolean(pendingMedia);
+    const hasSticker = Boolean(pendingSticker && (pendingSticker.url || pendingSticker.imageUrl));
+
+    if (!text && !hasMedia && !hasSticker) {
+      showToast('Vui lòng nhập bình luận, chọn nhãn dán hoặc đính kèm ảnh/video.');
       return;
     }
 
+    const sendBtn = el.formSubmitReply?.querySelector('.btn-reply-send');
+    if (sendBtn) sendBtn.disabled = true;
+
     try {
-      await addReplyInCloud(thread, state.currentUser, text);
+      const isAdminUser = state.currentUser.role === 'admin';
+      if (!isAdminUser && (text || hasMedia)) {
+        let previewImgs = [];
+        let videoFrames = [];
+        if (pendingMedia?.type === 'image') {
+          const preview = await compressThreadImageToDataUrl(pendingMedia.file, 512, 95000).catch(() => '');
+          if (preview) previewImgs = [preview];
+        } else if (pendingMedia?.type === 'video') {
+          videoFrames = await extractVideoPreviewFrames(pendingMedia.file, 2).catch(() => []);
+        }
+        const modRes = await moderatePostContent({
+          text,
+          images: previewImgs,
+          videoFrames: videoFrames.slice(0, 2)
+        });
+        if (modRes?.flagged) {
+          showToast('Bình luận chứa nội dung không phù hợp và đã bị chặn.', true);
+          return;
+        }
+      }
+
+      let uploadedReplyMedia = [];
+      if (hasMedia) {
+        const mediaItem = await uploadReplyMediaFile(state.currentUser.id, {
+          type: pendingMedia.type,
+          file: pendingMedia.file
+        });
+        uploadedReplyMedia = [mediaItem];
+      }
+
+      await addReplyInCloud(thread, state.currentUser, text, {
+        media: uploadedReplyMedia,
+        sticker: hasSticker ? pendingSticker : null
+      });
       if (el.replyInputText) el.replyInputText.value = '';
+      clearPendingReplyAttachments();
       showToast('Đã gửi phản hồi thành công!');
     } catch (err) {
       console.error(err);
       showToast(formatActionError(err, 'Không thể gửi phản hồi.'), true);
+    } finally {
+      if (sendBtn) sendBtn.disabled = false;
     }
   }
 
@@ -2451,10 +3078,11 @@ import {
             </form>
           ` : (thread.content ? `<p class="thread-post-text">${escapeHTML(thread.content)}</p>` : '')}
           ${renderThreadMediaGalleryHtml(thread.media, false)}
+          ${renderStickerAttachmentHtml(thread.sticker, 'post')}
         </div>
 
         <div class="thread-footer-interactions">
-          <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''}" aria-label="Thích">
+          <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
             ${getThreadHeartSvg(isLiked, 18)}
             <span class="action-count">${likesCount}</span>
           </button>
@@ -2464,7 +3092,7 @@ import {
             <span class="action-count">${repliesCount}</span>
           </button>
 
-          <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
+          <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
             ${getBookmarkSvg(isSaved, 17)}
           </button>
         </div>
@@ -2508,7 +3136,10 @@ import {
         ev.stopPropagation();
         const input = card.querySelector('.post-edit-input');
         const nextText = cleanString(input?.value || '');
-        if (!nextText && !(Array.isArray(thread.media) && thread.media.length > 0)) {
+        const hasExistingAttachment =
+          (Array.isArray(thread.media) && thread.media.length > 0) ||
+          Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
+        if (!nextText && !hasExistingAttachment) {
           showToast('Nội dung bài viết không được để trống.', true);
           return;
         }
@@ -2924,13 +3555,15 @@ import {
           const item = document.createElement('div');
           item.className = 'profile-post-card';
           const mediaArr = Array.isArray(post.media) ? post.media : [];
-          const previewMediaHtml = mediaArr.length > 0
+          const hasSticker = Boolean(post.sticker && (post.sticker.url || post.sticker.imageUrl));
+          const previewMediaHtml = (mediaArr.length > 0 || hasSticker)
             ? `<div class="profile-post-media-row">
                 ${mediaArr.slice(0, 3).map(m => m.type === 'video'
                   ? '<span class="profile-media-video-pill">Video đính kèm</span>'
                   : `<img class="profile-media-thumb" src="${escapeHTML(m.url)}" alt="Ảnh bài viết" loading="lazy" />`
                 ).join('')}
                 ${mediaArr.length > 3 ? `<span class="profile-media-more">+${mediaArr.length - 3}</span>` : ''}
+                ${hasSticker ? '<span class="profile-media-video-pill">Nhãn dán</span>' : ''}
               </div>`
             : '';
           const modStatus = post.moderationStatus || 'approved';
@@ -5122,6 +5755,11 @@ import {
         switchTab('tab-account');
         return;
       }
+      el.btnFavTarget.classList.remove('is-animating-save');
+      void el.btnFavTarget.offsetWidth;
+      el.btnFavTarget.classList.add('is-animating-save');
+      setTimeout(() => el.btnFavTarget?.classList.remove('is-animating-save'), 560);
+
       const cleanId = sanitizeId(String(state.currentMatchedWord.id || state.currentMatchedWord.tiengViet), 'fav');
       const isFav = state.favoriteWordIds.includes(cleanId);
       try {
@@ -5173,6 +5811,7 @@ import {
 
     el.btnAttachThreadImages?.addEventListener('click', () => el.threadsImageInput?.click());
     el.btnAttachThreadVideo?.addEventListener('click', () => el.threadsVideoInput?.click());
+    el.btnAttachThreadSticker?.addEventListener('click', () => openStickerPicker('thread'));
     el.threadsImageInput?.addEventListener('change', (e) => {
       handleSelectThreadImages(e.target.files);
       e.target.value = '';
@@ -5184,7 +5823,7 @@ import {
 
     el.btnPostThread?.addEventListener('click', throttle(handleCreateThread, 400));
 
-    // Full-Page Thread Detail View & Activity/Collection Modals
+    // Full-Page Thread Detail View, Reply Media/Stickers & Activity/Collection Modals
     el.btnCloseThreadDetail?.addEventListener('click', closeThreadDetailPage);
     el.btnSortRepliesTop?.addEventListener('click', () => {
       state.detailReplySort = 'top';
@@ -5194,7 +5833,127 @@ import {
       state.detailReplySort = 'newest';
       renderThreadDetailPage();
     });
+    el.btnAttachReplyImage?.addEventListener('click', () => el.replyImageInput?.click());
+    el.btnAttachReplyVideo?.addEventListener('click', () => el.replyVideoInput?.click());
+    el.btnAttachReplySticker?.addEventListener('click', () => openStickerPicker('reply'));
+    el.replyImageInput?.addEventListener('change', (e) => {
+      handleSelectReplyImage(e.target.files);
+      e.target.value = '';
+    });
+    el.replyVideoInput?.addEventListener('change', (e) => {
+      handleSelectReplyVideo(e.target.files);
+      e.target.value = '';
+    });
     el.formSubmitReply?.addEventListener('submit', throttle(handleAddReply, 400));
+
+    // Sticker Picker Modal
+    el.btnCloseStickerModal?.addEventListener('click', closeStickerPicker);
+    el.stickerPickerModal?.addEventListener('click', (e) => {
+      if (e.target === el.stickerPickerModal) closeStickerPicker();
+    });
+    el.stickerPackTabs?.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('.sticker-pack-tab');
+      if (!tabBtn) return;
+      const nextTab = tabBtn.getAttribute('data-sticker-tab') || 'bun';
+      const prevTab = state.stickerPickerTab;
+      state.stickerPickerTab = nextTab;
+      if (nextTab === 'upload') {
+        renderStickerPickerBody();
+        return;
+      }
+      if (prevTab === 'upload' || !el.stickerGridContainer?.children.length) {
+        renderStickerPickerBody();
+      } else {
+        setActiveStickerTabUI(nextTab);
+      }
+      if (nextTab === 'community' && !el.stickerGridContainer?.querySelector('[data-sticker-section="community"]')) {
+        showToast('Chưa có nhãn dán cộng đồng nào được duyệt — bấm dấu + để tải nhãn dán!');
+        return;
+      }
+      scrollToStickerPackSection(nextTab);
+    });
+    el.inputStickerSearch?.addEventListener('input', (e) => {
+      state.stickerSearchQuery = e.target.value || '';
+      el.btnClearStickerSearch?.classList.toggle('hidden', !state.stickerSearchQuery);
+      if (state.stickerPickerTab === 'upload') {
+        state.stickerPickerTab = 'bun';
+      }
+      renderStickerPickerBody();
+    });
+    el.btnClearStickerSearch?.addEventListener('click', () => {
+      state.stickerSearchQuery = '';
+      if (el.inputStickerSearch) el.inputStickerSearch.value = '';
+      el.btnClearStickerSearch?.classList.add('hidden');
+      renderStickerPickerBody();
+    });
+    el.stickerGridContainer?.addEventListener('scroll', () => {
+      if (state.stickerPickerTab === 'upload' || !el.stickerGridContainer) return;
+      const containerTop = el.stickerGridContainer.scrollTop + 36;
+      const groups = el.stickerGridContainer.querySelectorAll('.sticker-section-group');
+      let currentKey = 'bun';
+      groups.forEach(grp => {
+        if (grp.offsetTop <= containerTop) {
+          currentKey = grp.getAttribute('data-sticker-section') || currentKey;
+        }
+      });
+      state.stickerPickerTab = currentKey;
+      setActiveStickerTabUI(currentKey);
+    });
+    el.btnPickUserStickerFile?.addEventListener('click', () => el.inputUserStickerFile?.click());
+    el.inputUserStickerFile?.addEventListener('change', async (e) => {
+      const inp = e.target;
+      const file = inp.files?.[0];
+      if (!file) return;
+      try {
+        state.pendingUploadStickerUrl = await compressStickerFileToDataUrl(file);
+        renderStickerPickerBody();
+        showToast('Đã tải ảnh nhãn dán!');
+      } catch (err) {
+        console.error(err);
+        showToast(err instanceof Error ? err.message : 'Không thể xử lý file nhãn dán.', true);
+      } finally {
+        inp.value = '';
+      }
+    });
+    el.btnSubmitUserSticker?.addEventListener('click', throttle(handleSubmitUserSticker, 400));
+
+    // Christmas Music Controls & Welcome Popup
+    el.btnNoelMusicToggle?.addEventListener('click', () => {
+      const isCurrentlyMuted = Boolean(state.noelAudio.muted || state.noelAudio.volume === 0);
+      if (isCurrentlyMuted) {
+        state.noelAudio.muted = false;
+        if (state.noelAudio.volume <= 0) state.noelAudio.volume = 35;
+        localStorage.setItem('jraifast_noel_muted', '0');
+        localStorage.setItem('jraifast_noel_volume', String(state.noelAudio.volume));
+        syncNoelAudioUI();
+        el.noelBgmAudio?.play().catch(() => {});
+      } else {
+        state.noelAudio.muted = true;
+        localStorage.setItem('jraifast_noel_muted', '1');
+        syncNoelAudioUI();
+        el.noelBgmAudio?.pause();
+      }
+    });
+
+    el.inputNoelMusicVolume?.addEventListener('input', (e) => {
+      const nextVol = Math.max(0, Math.min(100, parseInt(e.target.value || '0', 10) || 0));
+      state.noelAudio.volume = nextVol;
+      state.noelAudio.muted = nextVol === 0;
+      localStorage.setItem('jraifast_noel_volume', String(nextVol));
+      localStorage.setItem('jraifast_noel_muted', nextVol === 0 ? '1' : '0');
+      syncNoelAudioUI();
+      if (nextVol === 0) {
+        el.noelBgmAudio?.pause();
+      } else {
+        el.noelBgmAudio?.play().catch(() => {});
+      }
+    });
+
+    el.btnWelcomeClose?.addEventListener('click', () => closeWelcomePopup(false));
+    el.btnWelcomeSnooze24h?.addEventListener('click', () => closeWelcomePopup(true));
+    el.welcomeNoelModal?.addEventListener('click', (e) => {
+      if (e.target === el.welcomeNoelModal) closeWelcomePopup(false);
+    });
 
     el.btnCloseLikesModal?.addEventListener('click', closeThreadLikesModal);
     el.threadLikesModal?.addEventListener('click', (e) => {
@@ -5287,6 +6046,8 @@ import {
   // ==========================================================================
   function bootstrap() {
     initTheme();
+    initWelcomePopup();
+    initNoelMusic();
     initUsersAndAuth();
     initThreadsCommunity();
     initLeaderboard();

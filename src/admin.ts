@@ -6,6 +6,7 @@ import {
   type ThreadPost,
   type SystemBadgeDef,
   type SystemBadgeOverride,
+  type StickerDef,
   CUSTOM_BADGE_CATALOG,
   PRESET_BADGE_TEMPLATES,
   SYSTEM_DEFAULT_BADGES,
@@ -18,7 +19,9 @@ import {
   getStyledNameAttrs,
   renderStyledNameHtml,
   compressImageFileToDataUrl,
+  compressStickerFileToDataUrl,
   sanitizeDataImageUrl,
+  sanitizeStickerUrl,
   sanitizeHexColor,
   sanitizeBadgeColor,
   getUserBadges,
@@ -34,6 +37,7 @@ import {
   subscribeSystemBadges,
   subscribeCustomWords,
   subscribeThreads,
+  subscribeStickers,
   createCustomBadgeInCloud,
   updateCustomBadgeInCloud,
   deleteCustomBadgeInCloud,
@@ -52,6 +56,10 @@ import {
   deleteThreadInCloud,
   updateReplyInCloud,
   deleteReplyInCloud,
+  submitStickerInCloud,
+  approveStickerInCloud,
+  rejectStickerInCloud,
+  deleteStickerInCloud,
   migrateLegacyDataToCloud,
   tryAutoMigrateLegacyOnAdminLogin
 } from './firebase-client';
@@ -65,9 +73,11 @@ interface AdminState {
   systemOverrides: Record<string, SystemBadgeOverride>;
   customWords: CustomWord[];
   threads: ThreadPost[];
+  stickers: StickerDef[];
   lbPeriod: 'month' | 'all';
   wordStatusFilter: 'pending' | 'approved' | 'rejected' | 'all';
   threadStatusFilter: 'pending_review' | 'approved' | 'rejected' | 'all';
+  stickerStatusFilter: 'pending' | 'approved' | 'rejected' | 'all';
   editingUserId: string | null;
   tempBadges: BadgeObj[];
   tempSuppressedAuto: string[];
@@ -78,6 +88,7 @@ interface AdminState {
   studioEditingSystemKey: string | null;
   studioSelectedEmblem: string;
   studioImageUrl: string;
+  adminStickerImageUrl: string;
   editingWordId: string | null;
   selectedUserUids: Set<string>;
   bulkSelectedEmblem: string;
@@ -93,9 +104,11 @@ const state: AdminState = {
   systemOverrides: {},
   customWords: [],
   threads: [],
+  stickers: [],
   lbPeriod: 'month',
   wordStatusFilter: 'pending',
   threadStatusFilter: 'all',
+  stickerStatusFilter: 'pending',
   editingUserId: null,
   tempBadges: [],
   tempSuppressedAuto: [],
@@ -106,6 +119,7 @@ const state: AdminState = {
   studioEditingSystemKey: null,
   studioSelectedEmblem: 'star',
   studioImageUrl: '',
+  adminStickerImageUrl: '',
   editingWordId: null,
   selectedUserUids: new Set<string>(),
   bulkSelectedEmblem: 'star',
@@ -582,6 +596,10 @@ function renderAdminThreadsList(): void {
           ).join('')}
         </div>`
       : '';
+    const threadStickerUrl = sanitizeStickerUrl(thread.sticker?.url);
+    const threadStickerHtml = threadStickerUrl
+      ? `<div class="mod-thread-media-row"><img class="mod-thread-sticker-img" src="${escapeHtml(threadStickerUrl)}" alt="${escapeHtml(thread.sticker?.name || 'Nhãn dán')}" loading="lazy" /></div>`
+      : '';
 
     card.innerHTML = `
       <div class="mod-thread-head">
@@ -604,6 +622,7 @@ function renderAdminThreadsList(): void {
       ${thread.moderationReason && modStatus !== 'approved' ? `<div class="mod-reason-alert">Lý do kiểm duyệt: ${escapeHtml(thread.moderationReason)}</div>` : ''}
       ${thread.content ? `<div class="mod-thread-body">${escapeHtml(thread.content)}</div>` : ''}
       ${mediaHtml}
+      ${threadStickerHtml}
       ${replies.length > 0 ? '<div class="mod-replies-box"></div>' : ''}
     `;
 
@@ -660,8 +679,23 @@ function renderAdminThreadsList(): void {
       replies.forEach(rep => {
         const repRow = document.createElement('div');
         repRow.className = 'mod-reply-row';
+        const repMediaHtml = Array.isArray(rep.media) && rep.media.length > 0
+          ? rep.media.map(m => m.type === 'video'
+              ? `<video class="mod-reply-media-video" src="${escapeHtml(m.url)}" controls playsinline preload="metadata"></video>`
+              : `<img class="mod-reply-media-img" src="${escapeHtml(m.url)}" alt="Ảnh bình luận" loading="lazy" />`
+            ).join('')
+          : '';
+        const repStickerUrl = sanitizeStickerUrl(rep.sticker?.url);
+        const repStickerHtml = repStickerUrl
+          ? `<img class="mod-reply-sticker-img" src="${escapeHtml(repStickerUrl)}" alt="${escapeHtml(rep.sticker?.name || 'Nhãn dán')}" loading="lazy" />`
+          : '';
+
         repRow.innerHTML = `
-          <span><strong>${escapeHtml(rep.authorName)}:</strong> ${escapeHtml(rep.text)}${rep.editedAt ? ' <em style="color:var(--text-muted);font-size:0.7rem;">(đã sửa)</em>' : ''}</span>
+          <div>
+            <span><strong>${escapeHtml(rep.authorName)}:</strong> ${escapeHtml(rep.text)}${rep.editedAt ? ' <em style="color:var(--text-muted);font-size:0.7rem;">(đã sửa)</em>' : ''}</span>
+            ${repMediaHtml}
+            ${repStickerHtml}
+          </div>
           <div style="display:flex;gap:4px;flex-shrink:0;">
             <button type="button" class="btn-sm-action accent" data-rep-act="edit" style="height: 26px; padding: 0 8px;">Sửa</button>
             <button type="button" class="btn-sm-action danger" data-rep-act="delete" style="height: 26px; padding: 0 8px;">Xóa</button>
@@ -695,6 +729,106 @@ function renderAdminThreadsList(): void {
         repliesBox.appendChild(repRow);
       });
     }
+
+    listEl.appendChild(card);
+  });
+}
+
+// ============================================================================
+// STICKERS MANAGEMENT & MODERATION
+// ============================================================================
+function renderAdminStickerPreview(): void {
+  const prev = getEl('admin-sticker-preview');
+  const name = getEl<HTMLInputElement>('admin-sticker-name')?.value.trim() || 'Xem trước';
+  if (!prev) return;
+  if (!state.adminStickerImageUrl) {
+    prev.innerHTML = '<span>Chưa chọn ảnh</span>';
+    return;
+  }
+  prev.innerHTML = `
+    <img src="${escapeHtml(state.adminStickerImageUrl)}" alt="Preview" style="width:22px;height:22px;object-fit:contain;border-radius:4px;" />
+    <span>${escapeHtml(name)}</span>
+  `;
+}
+
+function renderAdminStickersList(): void {
+  const listEl = getEl('admin-stickers-list');
+  const tabBadge = getEl('admin-pending-stickers-badge');
+  const filterCountBadge = getEl('admin-pending-stickers-count');
+  const totalPill = getEl('admin-stickers-total-pill');
+
+  const pendingCount = state.stickers.filter(s => s.status === 'pending').length;
+  if (tabBadge) tabBadge.textContent = String(pendingCount);
+  if (filterCountBadge) filterCountBadge.textContent = String(pendingCount);
+  if (totalPill) totalPill.textContent = `${state.stickers.length} nhãn dán`;
+  if (!listEl) return;
+
+  const q = (getEl<HTMLInputElement>('admin-sticker-search')?.value || '').trim().toLowerCase();
+  const filtered = state.stickers.filter(s => {
+    const matchStatus = state.stickerStatusFilter === 'all' || s.status === state.stickerStatusFilter;
+    const matchQ = !q || s.name.toLowerCase().includes(q) || s.creatorName.toLowerCase().includes(q);
+    return matchStatus && matchQ;
+  });
+
+  listEl.innerHTML = '';
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<p class="empty-notice" style="grid-column:1/-1;">Không có nhãn dán nào trong mục này.</p>';
+    return;
+  }
+
+  filtered.forEach(s => {
+    const statusLabel = s.status === 'pending' ? 'Chờ duyệt' : s.status === 'rejected' ? 'Từ chối' : 'Đã duyệt';
+    const statusClass = s.status === 'pending' ? 'is-pending' : s.status === 'rejected' ? 'is-rejected' : 'is-approved';
+
+    const card = document.createElement('div');
+    card.className = 'admin-sticker-card';
+    card.innerHTML = `
+      <img class="admin-sticker-thumb" src="${escapeHtml(s.imageUrl)}" alt="${escapeHtml(s.name)}" loading="lazy" />
+      <div class="admin-sticker-meta">
+        <span class="admin-sticker-name">${escapeHtml(s.name)}</span>
+        <span class="admin-sticker-sub">Bộ: ${escapeHtml(s.category || 'community')} · Gửi bởi: ${escapeHtml(s.creatorName)}</span>
+        <div><span class="word-status-pill ${statusClass}">${statusLabel}</span></div>
+        ${s.status === 'rejected' && s.rejectReason ? `<span class="admin-sticker-sub" style="color:var(--danger);">${escapeHtml(s.rejectReason)}</span>` : ''}
+      </div>
+      <div class="admin-sticker-actions">
+        ${s.status !== 'approved' ? '<button type="button" class="btn-sm-action success" data-stk-act="approve">Duyệt</button>' : ''}
+        ${s.status !== 'rejected' ? '<button type="button" class="btn-sm-action danger" data-stk-act="reject">Từ chối</button>' : ''}
+        <button type="button" class="btn-sm-action danger" data-stk-act="delete">Xóa</button>
+      </div>
+    `;
+
+    card.querySelector('[data-stk-act="approve"]')?.addEventListener('click', async () => {
+      try {
+        await approveStickerInCloud(s.id, state.currentAdminUid || 'admin');
+        showToast(`Đã duyệt nhãn dán "${s.name}"!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể duyệt nhãn dán.', true);
+      }
+    });
+
+    card.querySelector('[data-stk-act="reject"]')?.addEventListener('click', async () => {
+      const reason = prompt(`Nhập lý do từ chối nhãn dán "${s.name}":`, 'Nội dung chưa phù hợp cộng đồng');
+      if (reason === null) return;
+      try {
+        await rejectStickerInCloud(s.id, state.currentAdminUid || 'admin', reason.trim() || 'Chưa phù hợp cộng đồng');
+        showToast(`Đã từ chối nhãn dán "${s.name}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể từ chối nhãn dán.', true);
+      }
+    });
+
+    card.querySelector('[data-stk-act="delete"]')?.addEventListener('click', async () => {
+      if (!confirm(`Xóa vĩnh viễn nhãn dán "${s.name}"?`)) return;
+      try {
+        await deleteStickerInCloud(s.id);
+        showToast(`Đã xóa nhãn dán "${s.name}".`);
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể xóa nhãn dán.', true);
+      }
+    });
 
     listEl.appendChild(card);
   });
@@ -1452,6 +1586,10 @@ function startAdminSubscriptions(): void {
       state.threads = threads;
       renderKpis();
       renderAdminThreadsList();
+    }),
+    subscribeStickers(stickers => {
+      state.stickers = stickers;
+      renderAdminStickersList();
     })
   );
 }
@@ -1755,6 +1893,67 @@ function bindEvents(): void {
       document.querySelectorAll('#admin-thread-status-filter [data-thread-status]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       renderAdminThreadsList();
+    });
+  });
+
+  // Stickers Tab Events
+  renderAdminStickerPreview();
+  getEl('admin-sticker-name')?.addEventListener('input', renderAdminStickerPreview);
+  getEl<HTMLInputElement>('admin-sticker-file')?.addEventListener('change', async e => {
+    const inp = e.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    if (!file) return;
+    try {
+      state.adminStickerImageUrl = await compressStickerFileToDataUrl(file);
+      renderAdminStickerPreview();
+      showToast('Đã tải ảnh nhãn dán!');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không thể xử lý file nhãn dán.', true);
+    } finally {
+      inp.value = '';
+    }
+  });
+  getEl<HTMLFormElement>('form-admin-sticker')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = getEl<HTMLInputElement>('admin-sticker-name')?.value.trim() || '';
+    const category = getEl<HTMLSelectElement>('admin-sticker-category')?.value || 'noel';
+    if (!name) {
+      showToast('Vui lòng nhập tên nhãn dán.', true);
+      return;
+    }
+    if (!state.adminStickerImageUrl) {
+      showToast('Vui lòng chọn ảnh hoặc GIF cho nhãn dán.', true);
+      return;
+    }
+    const adminUser = state.users.find(u => u.uid === state.currentAdminUid) || {
+      uid: state.currentAdminUid || 'admin',
+      name: state.currentAdminEmail || 'Admin',
+      role: 'admin'
+    } as AppUser;
+    try {
+      await submitStickerInCloud(adminUser, {
+        name,
+        category,
+        imageUrl: state.adminStickerImageUrl
+      });
+      state.adminStickerImageUrl = '';
+      getEl<HTMLFormElement>('form-admin-sticker')?.reset();
+      renderAdminStickerPreview();
+      showToast(`Đã tạo & xuất bản nhãn dán "${name}"!`);
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : 'Không thể tạo nhãn dán.', true);
+    }
+  });
+  getEl('admin-sticker-search')?.addEventListener('input', renderAdminStickersList);
+  document.querySelectorAll<HTMLButtonElement>('#admin-stickers-filter-bar [data-sticker-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextStatus = btn.getAttribute('data-sticker-status') as AdminState['stickerStatusFilter'] | null;
+      if (!nextStatus) return;
+      state.stickerStatusFilter = nextStatus;
+      document.querySelectorAll('#admin-stickers-filter-bar [data-sticker-status]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderAdminStickersList();
     });
   });
 

@@ -173,6 +173,44 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidStickerUrl(val) {
+      return val is string &&
+        val.size() >= 6 &&
+        val.size() <= 450000 &&
+        (
+          val.matches('^/stickers/[a-zA-Z0-9_.\\-]+\\.(gif|png|webp|jpg)$') ||
+          val.matches('^https://firebasestorage\\.googleapis\\.com/.*') ||
+          val.matches('^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isValidStickerRef(st) {
+      return st is map &&
+        st.keys().hasAll(['id', 'name', 'url']) &&
+        st.keys().hasOnly(['id', 'name', 'url']) &&
+        isValidId(st.id) &&
+        st.name is string && st.name.size() >= 1 && st.name.size() <= 40 &&
+        isValidStickerUrl(st.url);
+    }
+
+    function isValidStickerDoc(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'imageUrl', 'status', 'creatorUid', 'creatorName', 'creatorRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'category', 'imageUrl', 'status', 'rejectReason', 'creatorUid', 'creatorName', 'creatorRole', 'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 && hasNoSpamLink(data.name) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 30 &&
+        isValidStickerUrl(data.imageUrl) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isOptionalString(data, 'rejectReason', 200) &&
+        isValidId(data.creatorUid) &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+        data.creatorRole in ['user', 'admin'] &&
+        (!('reviewedBy' in data) || isValidId(data.reviewedBy)) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidThreadMediaItem(item) {
       return item is map &&
         item.keys().hasAll(['type', 'url']) &&
@@ -180,7 +218,7 @@ service cloud.firestore {
         item.type in ['image', 'video'] &&
         item.url is string &&
         item.url.size() >= 10 &&
-        item.url.size() <= 620000 &&
+        item.url.size() <= 720000 &&
         (
           item.url.matches('^https://firebasestorage\\.googleapis\\.com/.*') ||
           (item.type == 'image' && item.url.matches('^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$')) ||
@@ -199,7 +237,7 @@ service cloud.firestore {
 
     function isValidThread(data) {
       return data.keys().hasAll(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'isPinned', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'media', 'isPinned', 'moderationStatus', 'moderationReason', 'moderatedBy', 'moderatedAt', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'tag', 'content', 'media', 'sticker', 'isPinned', 'moderationStatus', 'moderationReason', 'moderatedBy', 'moderatedAt', 'likesCount', 'repliesCount', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.authorUid) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
@@ -207,7 +245,8 @@ service cloud.firestore {
         data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 40 &&
         data.content is string && data.content.size() <= 500 &&
         (!('media' in data) || isValidThreadMediaList(data.media)) &&
-        (data.content.size() >= 1 || (('media' in data) && data.media.size() >= 1)) &&
+        (!('sticker' in data) || isValidStickerRef(data.sticker)) &&
+        (data.content.size() >= 1 || (('media' in data) && data.media.size() >= 1) || ('sticker' in data)) &&
         data.isPinned is bool &&
         (!('moderationStatus' in data) || (data.moderationStatus in ['approved', 'pending_review', 'rejected'])) &&
         isOptionalString(data, 'moderationReason', 200) &&
@@ -228,12 +267,15 @@ service cloud.firestore {
 
     function isValidThreadReply(data) {
       return data.keys().hasAll(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'createdAt', 'editedAt']) &&
+        data.keys().hasOnly(['id', 'authorUid', 'authorName', 'authorRole', 'text', 'media', 'sticker', 'createdAt', 'editedAt']) &&
         isValidId(data.id) &&
         isValidId(data.authorUid) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
         data.authorRole in ['user', 'admin'] &&
-        data.text is string && data.text.size() >= 1 && data.text.size() <= 400 &&
+        data.text is string && data.text.size() <= 400 &&
+        (!('media' in data) || (isValidThreadMediaList(data.media) && data.media.size() <= 1)) &&
+        (!('sticker' in data) || isValidStickerRef(data.sticker)) &&
+        (data.text.size() >= 1 || (('media' in data) && data.media.size() >= 1) || ('sticker' in data)) &&
         data.createdAt is timestamp &&
         (!('editedAt' in data) || data.editedAt is timestamp);
     }
@@ -380,6 +422,17 @@ service cloud.firestore {
       );
       allow update: if isAdmin() && isValidId(wordId) && isValidCustomWord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isValidId(wordId) && isSignedIn() && (existing().contributedByUserId == request.auth.uid || isAdmin());
+    }
+
+    match /stickers/{stickerId} {
+      allow get: if isValidId(stickerId);
+      allow list: if true;
+      allow create: if isValidId(stickerId) && isValidStickerDoc(incoming()) && incoming().id == stickerId && incoming().createdAt == request.time && incoming().updatedAt == request.time && (
+        (isAdmin() && incoming().creatorUid == request.auth.uid && incoming().creatorRole == 'admin' && incoming().status == 'approved') ||
+        (isSignedIn() && incoming().creatorUid == request.auth.uid && incoming().creatorRole == 'user' && incoming().status == 'pending' && !('reviewedBy' in incoming()) && !('reviewedAt' in incoming()))
+      );
+      allow update: if isAdmin() && isValidId(stickerId) && isValidStickerDoc(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(stickerId) && isSignedIn() && (existing().creatorUid == request.auth.uid || isAdmin());
     }
 
     match /threads/{threadId} {

@@ -324,6 +324,31 @@ export interface ThreadMediaItem {
   url: string;
 }
 
+export type StickerCategory = 'noel' | 'bun' | 'capoo' | 'tonton' | 'pusheen' | 'community' | 'custom';
+export type StickerStatus = 'pending' | 'approved' | 'rejected';
+
+export interface StickerRef {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface StickerDef {
+  id: string;
+  name: string;
+  category: string;
+  imageUrl: string;
+  status: StickerStatus;
+  rejectReason?: string;
+  creatorUid: string;
+  creatorName: string;
+  creatorRole: 'user' | 'admin';
+  reviewedBy?: string;
+  reviewedAt?: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
 export interface ThreadReply {
   id: string;
   authorId: string;
@@ -331,6 +356,8 @@ export interface ThreadReply {
   authorName: string;
   authorRole: 'user' | 'admin';
   text: string;
+  media?: ThreadMediaItem[];
+  sticker?: StickerRef;
   createdAt: number;
   editedAt?: number;
 }
@@ -346,6 +373,7 @@ export interface ThreadPost {
   tag: string;
   content: string;
   media?: ThreadMediaItem[];
+  sticker?: StickerRef;
   isPinned: boolean;
   moderationStatus?: ThreadModerationStatus;
   moderationReason?: string;
@@ -533,10 +561,163 @@ export async function compressImageFileToDataUrl(
   }
 }
 
+export type SystemStickerPackKey = 'bun' | 'capoo' | 'tonton' | 'pusheen' | 'noel';
+
+export const SYSTEM_STICKER_PACKS: Array<{ key: SystemStickerPackKey; label: string; iconUrl: string }> = [
+  { key: 'bun', label: 'Thỏ Bun', iconUrl: '/stickers/bun-cheer.gif' },
+  { key: 'capoo', label: 'BugCat Capoo', iconUrl: '/stickers/capoo-heart.gif' },
+  { key: 'tonton', label: 'Tonton Friends', iconUrl: '/stickers/tonton-dance.gif' },
+  { key: 'pusheen', label: 'Mèo Cute', iconUrl: '/stickers/cat-peach-happy.gif' },
+  { key: 'noel', label: 'Giáng Sinh', iconUrl: '/stickers/noel-santa.gif' }
+];
+
+export const SYSTEM_BUILTIN_STICKERS: Array<{
+  id: string;
+  name: string;
+  category: SystemStickerPackKey;
+  url: string;
+}> = [
+  // Thỏ Bun & Molang (9)
+  { id: 'sys_bun_cheer', name: 'Thỏ Bun Cổ Vũ', category: 'bun', url: '/stickers/bun-cheer.gif' },
+  { id: 'sys_bun_happy', name: 'Thỏ Bun Hớn Hở', category: 'bun', url: '/stickers/bun-happy.gif' },
+  { id: 'sys_bun_dance', name: 'Thỏ Bun Nhảy Múa', category: 'bun', url: '/stickers/bun-dance.gif' },
+  { id: 'sys_bun_hug', name: 'Thỏ Bun Dễ Thương', category: 'bun', url: '/stickers/bun-hug.gif' },
+  { id: 'sys_bun_love', name: 'Thỏ Xám Thả Tim', category: 'bun', url: '/stickers/bun-love.gif' },
+  { id: 'sys_bun_party', name: 'Thỏ Bun Tiệc Tùng', category: 'bun', url: '/stickers/bun-party.gif' },
+  { id: 'sys_bun_coffee', name: 'Thỏ Xám Làm Việc', category: 'bun', url: '/stickers/bun-coffee.gif' },
+  { id: 'sys_bun_tea', name: 'Thỏ Dâu Đáng Yêu', category: 'bun', url: '/stickers/bun-tea.gif' },
+  { id: 'sys_bun_cry', name: 'Thỏ Xám Ngơ Ngác', category: 'bun', url: '/stickers/bun-cry.gif' },
+
+  // BugCat Capoo (15)
+  { id: 'sys_capoo_xmas', name: 'Capoo Giáng Sinh', category: 'capoo', url: '/stickers/capoo-xmas.gif' },
+  { id: 'sys_capoo_heart', name: 'Capoo Thả Tim', category: 'capoo', url: '/stickers/capoo-heart.gif' },
+  { id: 'sys_capoo_cheer', name: 'Capoo Cổ Vũ', category: 'capoo', url: '/stickers/capoo-cheer.gif' },
+  { id: 'sys_capoo_laugh', name: 'Capoo Cười Tít', category: 'capoo', url: '/stickers/capoo-laugh.gif' },
+  { id: 'sys_capoo_happy', name: 'Capoo Vui Vẻ', category: 'capoo', url: '/stickers/capoo-happy.gif' },
+  { id: 'sys_capoo_smile', name: 'Capoo Dễ Thương', category: 'capoo', url: '/stickers/capoo-smile.gif' },
+  { id: 'sys_capoo_shy', name: 'Capoo Ngượng Ngùng', category: 'capoo', url: '/stickers/capoo-shy.gif' },
+  { id: 'sys_capoo_coffee', name: 'Capoo Uống Cà Phê', category: 'capoo', url: '/stickers/capoo-coffee.gif' },
+  { id: 'sys_capoo_eat', name: 'Capoo Măm Măm', category: 'capoo', url: '/stickers/capoo-eat.gif' },
+  { id: 'sys_capoo_eat2', name: 'Capoo Ngồi Ngoan', category: 'capoo', url: '/stickers/capoo-eat2.gif' },
+  { id: 'sys_capoo_wow', name: 'Capoo Bối Rối', category: 'capoo', url: '/stickers/capoo-wow.gif' },
+  { id: 'sys_capoo_shock', name: 'Capoo Hết Hồn', category: 'capoo', url: '/stickers/capoo-shock.gif' },
+  { id: 'sys_capoo_angry', name: 'Capoo Giận Dỗi', category: 'capoo', url: '/stickers/capoo-angry.gif' },
+  { id: 'sys_capoo_cry', name: 'Capoo Mít Ướt', category: 'capoo', url: '/stickers/capoo-cry.gif' },
+  { id: 'sys_capoo_sleep', name: 'Capoo Ngủ Ngon', category: 'capoo', url: '/stickers/capoo-sleep.gif' },
+
+  // Tonton Friends (9)
+  { id: 'sys_tonton_dance', name: 'Tonton Nhảy Vui', category: 'tonton', url: '/stickers/tonton-dance.gif' },
+  { id: 'sys_tonton_love', name: 'Tonton Ôm Yêu', category: 'tonton', url: '/stickers/tonton-love.gif' },
+  { id: 'sys_tonton_chubby', name: 'Tonton Lấp Ló', category: 'tonton', url: '/stickers/tonton-chubby.gif' },
+  { id: 'sys_tonton_bella', name: 'Mèo Bella Tỏa Nắng', category: 'tonton', url: '/stickers/tonton-bella.gif' },
+  { id: 'sys_tonton_cat', name: 'Tonton Đàn Hát', category: 'tonton', url: '/stickers/tonton-cat.gif' },
+  { id: 'sys_tonton_duck', name: 'Vịt Tonton Uống Trà', category: 'tonton', url: '/stickers/tonton-duck.gif' },
+  { id: 'sys_tonton_nari', name: 'Gà Nari Dễ Thương', category: 'tonton', url: '/stickers/tonton-nari.gif' },
+  { id: 'sys_tonton_cute', name: 'Romy Cười Tủm Tỉm', category: 'tonton', url: '/stickers/tonton-cute.gif' },
+  { id: 'sys_tonton_tobi', name: 'Tonton Tobi Chờ Đợi', category: 'tonton', url: '/stickers/tonton-tobi.gif' },
+
+  // Mèo Cute (12)
+  { id: 'sys_cat_peach_happy', name: 'Mèo Đào Hớn Hở', category: 'pusheen', url: '/stickers/cat-peach-happy.gif' },
+  { id: 'sys_cat_peach_dance', name: 'Mèo Goma Hôn Gió', category: 'pusheen', url: '/stickers/cat-peach-dance.gif' },
+  { id: 'sys_cat_peach_hug', name: 'Mèo Đôi Ôm Ấp', category: 'pusheen', url: '/stickers/cat-peach-hug.gif' },
+  { id: 'sys_cat_peach_love', name: 'Mèo Đào Tung Tăng', category: 'pusheen', url: '/stickers/cat-peach-love.gif' },
+  { id: 'sys_cat_peach_sad', name: 'Mèo Đào Tan Vỡ', category: 'pusheen', url: '/stickers/cat-peach-kiss.gif' },
+  { id: 'sys_cat_pusheen_xmas', name: 'Mèo Mũm Mĩm Noel', category: 'pusheen', url: '/stickers/cat-pusheen-xmas.gif' },
+  { id: 'sys_pusheen_dance', name: 'Mèo Nhảy Múa', category: 'pusheen', url: '/stickers/pusheen-dance.gif' },
+  { id: 'sys_pusheen_dj', name: 'Mèo DJ', category: 'pusheen', url: '/stickers/pusheen-dj.gif' },
+  { id: 'sys_pusheen_cool', name: 'Mèo Ngầu', category: 'pusheen', url: '/stickers/pusheen-cool.gif' },
+  { id: 'sys_pusheen_cookie', name: 'Mèo Ăn Bánh', category: 'pusheen', url: '/stickers/pusheen-cookie.gif' },
+  { id: 'sys_pusheen_cupcake', name: 'Mèo Bánh Kem', category: 'pusheen', url: '/stickers/pusheen-cupcake.gif' },
+  { id: 'sys_pusheen_pizza', name: 'Mèo Ăn Pizza', category: 'pusheen', url: '/stickers/pusheen-pizza.gif' },
+
+  // Giáng Sinh (6)
+  { id: 'sys_noel_santa', name: 'Người Tuyết Noel', category: 'noel', url: '/stickers/noel-santa.gif' },
+  { id: 'sys_noel_angel', name: 'Chúc Mừng Giáng Sinh', category: 'noel', url: '/stickers/noel-angel.gif' },
+  { id: 'sys_noel_deer', name: 'Tuần Lộc Mũi Đỏ', category: 'noel', url: '/stickers/noel-deer.gif' },
+  { id: 'sys_noel_cookie', name: 'Bánh Gừng Noel', category: 'noel', url: '/stickers/noel-koala.gif' },
+  { id: 'sys_noel_tree', name: 'Tất Quà Giáng Sinh', category: 'noel', url: '/stickers/noel-tree.gif' },
+  { id: 'sys_noel_pudding', name: 'Bánh Pudding Noel', category: 'noel', url: '/stickers/noel-pudding.gif' }
+];
+
+export function sanitizeStickerUrl(url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (trimmed.length < 6 || trimmed.length > 450000) return '';
+  if (/^\/stickers\/[a-zA-Z0-9_.-]+\.(gif|png|webp|jpg)$/.test(trimmed)) return trimmed;
+  if (/^https:\/\/firebasestorage\.googleapis\.com\/.+/.test(trimmed)) return trimmed;
+  if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return trimmed;
+  return '';
+}
+
+export function sanitizeStickerRef(raw: unknown): StickerRef | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const id = sanitizeId(String(obj.id || ''), 'stk');
+  const name = String(obj.name || '').trim().slice(0, 40);
+  const url = sanitizeStickerUrl(obj.url);
+  if (!id || !name || !url) return undefined;
+  return { id, name, url };
+}
+
+export async function compressStickerFileToDataUrl(file: File): Promise<string> {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Vui lòng chọn tệp ảnh nhãn dán (PNG, JPG, WEBP hoặc GIF).');
+  }
+  if (file.type === 'image/gif') {
+    if (file.size <= 325 * 1024) {
+      const rawUrl = await readFileAsDataUrl(file);
+      const safeGif = sanitizeStickerUrl(rawUrl);
+      if (safeGif) return safeGif;
+    }
+    throw new Error('Nhãn dán GIF động cần dung lượng dưới 320KB.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không thể đọc ảnh nhãn dán.'));
+      el.src = objectUrl;
+    });
+
+    for (const dim of [240, 192, 160]) {
+      const ratio = Math.min(1, dim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round((img.width || 1) * ratio));
+      const h = Math.max(1, Math.round((img.height || 1) * ratio));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+      ctx.clearRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+
+      for (const q of [0.9, 0.82, 0.72]) {
+        const webp = canvas.toDataURL('image/webp', q);
+        if (webp.startsWith('data:image/webp') && webp.length <= 420000) {
+          const safe = sanitizeStickerUrl(webp);
+          if (safe) return safe;
+        }
+      }
+      const png = canvas.toDataURL('image/png');
+      if (png.length <= 420000) {
+        const safe = sanitizeStickerUrl(png);
+        if (safe) return safe;
+      }
+    }
+    throw new Error('Ảnh nhãn dán quá nặng sau khi nén, vui lòng chọn ảnh nhẹ hơn.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export function sanitizeThreadMediaUrl(type: 'image' | 'video', url: unknown): string {
   if (typeof url !== 'string') return '';
   const trimmed = url.trim();
-  if (trimmed.length < 10 || trimmed.length > 620000) return '';
+  if (trimmed.length < 10 || trimmed.length > 720000) return '';
   if (/^https:\/\/firebasestorage\.googleapis\.com\/.+/.test(trimmed)) {
     return trimmed;
   }
@@ -567,11 +748,18 @@ export function sanitizeThreadMediaList(raw: unknown): ThreadMediaItem[] {
 
 export async function compressThreadImageToDataUrl(
   file: File,
-  maxEdge = 1080,
-  maxChars = 165000
+  maxEdge = 1600,
+  maxChars = 460000
 ): Promise<string> {
   if (!file || !file.type.startsWith('image/')) {
-    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF).');
+  }
+  if (file.type === 'image/gif' && file.size <= 510 * 1024) {
+    const rawGif = await readFileAsDataUrl(file);
+    if (rawGif.length <= maxChars) {
+      const safeGif = sanitizeThreadMediaUrl('image', rawGif);
+      if (safeGif) return safeGif;
+    }
   }
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -582,8 +770,8 @@ export async function compressThreadImageToDataUrl(
       el.src = objectUrl;
     });
 
-    const scaleSteps = [maxEdge, 900, 720, 560];
-    const qualitySteps = [0.8, 0.7, 0.6, 0.5];
+    const scaleSteps = [maxEdge, 1280, 960, 720, 540];
+    const qualitySteps = [0.92, 0.85, 0.76, 0.65, 0.52];
 
     for (const edgeLimit of scaleSteps) {
       const ratio = Math.min(1, edgeLimit / Math.max(img.width || 1, img.height || 1));
@@ -595,15 +783,14 @@ export async function compressThreadImageToDataUrl(
       canvas.height = targetH;
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, targetW, targetH);
 
       for (const q of qualitySteps) {
-        let out = canvas.toDataURL('image/webp', q);
-        if (!out.startsWith('data:image/webp')) {
-          out = canvas.toDataURL('image/jpeg', q);
-        }
-        if (out.length <= maxChars) {
-          const safe = sanitizeThreadMediaUrl('image', out);
+        const webpOut = canvas.toDataURL('image/webp', q);
+        if (webpOut.startsWith('data:image/webp') && webpOut.length <= maxChars) {
+          const safe = sanitizeThreadMediaUrl('image', webpOut);
           if (safe) return safe;
         }
         const jpgOut = canvas.toDataURL('image/jpeg', q);
@@ -635,7 +822,7 @@ async function tryUploadBlobToFirebaseStorage(
   }
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -644,15 +831,248 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function normalizeVideoDataUrl(rawUrl: string, fallbackMime: 'video/mp4' | 'video/webm' | 'video/quicktime' = 'video/webm'): string {
+  const commaIdx = rawUrl.indexOf(',');
+  if (commaIdx < 0) return '';
+  const header = rawUrl.slice(0, commaIdx).toLowerCase();
+  const payload = rawUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  let baseMime = fallbackMime;
+  if (header.includes('video/mp4')) baseMime = 'video/mp4';
+  else if (header.includes('video/quicktime')) baseMime = 'video/quicktime';
+  else if (header.includes('video/webm')) baseMime = 'video/webm';
+  return `data:${baseMime};base64,${payload}`;
+}
+
+export async function getVideoMetadata(
+  file: File
+): Promise<{ duration: number; width: number; height: number }> {
+  if (!file || !file.type.startsWith('video/')) {
+    throw new Error('Vui lòng chọn tệp video hợp lệ (MP4, WebM, MOV).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Không thể đọc thông tin video.')), 7000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Không thể đọc định dạng video này.'));
+      };
+    });
+    return {
+      duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0,
+      width: video.videoWidth || 640,
+      height: video.videoHeight || 360
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function runSingleVideoTranscodePass(
+  objectUrl: string,
+  durationSec: number,
+  videoWidth: number,
+  videoHeight: number,
+  maxEdge: number,
+  fps: number,
+  videoBitsPerSecond: number
+): Promise<string> {
+  const ratio = Math.min(1, maxEdge / Math.max(videoWidth || 1, videoHeight || 1));
+  const w = Math.max(2, Math.round(((videoWidth || 640) * ratio) / 2) * 2);
+  const h = Math.max(2, Math.round(((videoHeight || 360) * ratio) / 2) * 2);
+
+  const video = document.createElement('video');
+  video.src = objectUrl;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.muted = true;
+  video.volume = 0;
+
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Video tải quá lâu.')), 10000);
+    video.onloadeddata = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    video.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('Trình duyệt không giải mã được video này.'));
+    };
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+    throw new Error('Trình duyệt không hỗ trợ nén video trực tiếp.');
+  }
+
+  const canvasStream = canvas.captureStream(fps);
+  const mimeCandidates = [
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4'
+  ];
+  const chosenMime = mimeCandidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const recorder = new MediaRecorder(
+    canvasStream,
+    chosenMime ? { mimeType: chosenMime, videoBitsPerSecond } : { videoBitsPerSecond }
+  );
+
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = ev => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  let rafId = 0;
+  let stopped = false;
+
+  const drawFrame = () => {
+    if (stopped) return;
+    ctx.drawImage(video, 0, 0, w, h);
+    if (!video.paused && !video.ended) {
+      rafId = requestAnimationFrame(drawFrame);
+    }
+  };
+
+  const recordedBlob = await new Promise<Blob>((resolve, reject) => {
+    const maxWaitMs = Math.min(75000, Math.round(durationSec * 1000) + 6000);
+    const hardTimer = setTimeout(() => {
+      stopped = true;
+      cancelAnimationFrame(rafId);
+      try {
+        if (recorder.state !== 'inactive') recorder.stop();
+      } catch { /* ignore */ }
+    }, maxWaitMs);
+
+    recorder.onerror = () => {
+      clearTimeout(hardTimer);
+      stopped = true;
+      cancelAnimationFrame(rafId);
+      reject(new Error('Lỗi khi nén video.'));
+    };
+
+    recorder.onstop = () => {
+      clearTimeout(hardTimer);
+      stopped = true;
+      cancelAnimationFrame(rafId);
+      const baseType = chosenMime.includes('mp4') ? 'video/mp4' : 'video/webm';
+      resolve(new Blob(chunks, { type: baseType }));
+    };
+
+    video.onended = () => {
+      ctx.drawImage(video, 0, 0, w, h);
+      setTimeout(() => {
+        try {
+          if (recorder.state !== 'inactive') recorder.stop();
+        } catch { /* ignore */ }
+      }, 120);
+    };
+
+    recorder.start(250);
+    video.currentTime = 0;
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          drawFrame();
+        })
+        .catch(() => {
+          clearTimeout(hardTimer);
+          stopped = true;
+          try {
+            if (recorder.state !== 'inactive') recorder.stop();
+          } catch { /* ignore */ }
+          reject(new Error('Không thể phát video để nén tự động.'));
+        });
+    } else {
+      drawFrame();
+    }
+  });
+
+  const rawDataUrl = await readFileAsDataUrl(recordedBlob);
+  return normalizeVideoDataUrl(rawDataUrl, chosenMime.includes('mp4') ? 'video/mp4' : 'video/webm');
+}
+
+export async function transcodeVideoFileToDataUrl(
+  file: File,
+  options?: { maxEdge?: number; maxDurationSec?: number; targetMaxDataChars?: number }
+): Promise<string> {
+  const maxDurationSec = options?.maxDurationSec ?? 45;
+  const targetMaxDataChars = options?.targetMaxDataChars ?? 700000;
+  const meta = await getVideoMetadata(file);
+  if (meta.duration <= 0) {
+    throw new Error('Không xác định được thời lượng video.');
+  }
+  if (meta.duration > maxDurationSec) {
+    throw new Error(`Video dài ${Math.ceil(meta.duration)}s vượt giới hạn ${maxDurationSec}s. Vui lòng chọn video ngắn hơn.`);
+  }
+
+  const dur = meta.duration;
+  const defaultEdge =
+    options?.maxEdge ||
+    (dur <= 6 ? 640 : dur <= 12 ? 480 : dur <= 24 ? 384 : dur <= 36 ? 320 : 288);
+  const defaultFps = dur <= 12 ? 24 : dur <= 26 ? 18 : 14;
+  // Target ~480KB raw binary (= ~640k base64 chars) safely under 720k Firestore rule cap
+  const baseBps = Math.max(60000, Math.min(900000, Math.floor((475000 * 8) / Math.max(1.2, dur))));
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const pass1 = await runSingleVideoTranscodePass(
+      objectUrl,
+      dur,
+      meta.width,
+      meta.height,
+      defaultEdge,
+      defaultFps,
+      baseBps
+    );
+    if (pass1.length <= targetMaxDataChars) {
+      const safe1 = sanitizeThreadMediaUrl('video', pass1);
+      if (safe1) return safe1;
+    }
+
+    const pass2Edge = Math.max(240, Math.round(defaultEdge * 0.72));
+    const pass2Fps = Math.max(10, Math.round(defaultFps * 0.75));
+    const pass2Bps = Math.max(48000, Math.round(baseBps * 0.58));
+    const pass2 = await runSingleVideoTranscodePass(
+      objectUrl,
+      dur,
+      meta.width,
+      meta.height,
+      pass2Edge,
+      pass2Fps,
+      pass2Bps
+    );
+    const safe2 = sanitizeThreadMediaUrl('video', pass2);
+    if (safe2 && safe2.length <= targetMaxDataChars) return safe2;
+
+    throw new Error('Video sau khi tối ưu vẫn vượt dung lượng cho phép. Vui lòng chọn video ngắn hơn.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function compressThreadImageToBlob(
   file: File,
-  maxEdge = 1600,
-  quality = 0.9
+  maxEdge = 2048,
+  quality = 0.92
 ): Promise<Blob> {
   if (!file || !file.type.startsWith('image/')) {
-    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
+    throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF).');
   }
-  if (file.type === 'image/gif' && file.size <= 4 * 1024 * 1024) {
+  if (file.type === 'image/gif' && file.size <= 5 * 1024 * 1024) {
     return file;
   }
   const objectUrl = URL.createObjectURL(file);
@@ -798,46 +1218,103 @@ export async function uploadThreadMediaFiles(
   const results: ThreadMediaItem[] = [];
   const cleanUid = sanitizeId(userUid, 'usr');
 
+  const fallbackEdge = limited.length === 1 ? 1920 : limited.length === 2 ? 1600 : 1280;
+  const fallbackBudget = limited.length === 1 ? 540000 : limited.length === 2 ? 310000 : 165000;
+
   for (let i = 0; i < limited.length; i += 1) {
     const entry = limited[i];
     if (entry.type === 'image') {
-      const highResBlob = await compressThreadImageToBlob(entry.file, 1600, 0.9);
-      const storagePath = `threads/${cleanUid}/${Date.now()}_${i}.webp`;
-      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, highResBlob, 6000);
+      const highResBlob = await compressThreadImageToBlob(entry.file, 2048, 0.92);
+      const ext = entry.file.type === 'image/gif' ? 'gif' : 'webp';
+      const storagePath = `threads/${cleanUid}/${Date.now()}_${i}.${ext}`;
+      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, highResBlob, 10000);
       if (cloudUrl) {
         results.push({ type: 'image', url: cloudUrl });
       } else {
         const compressedDataUrl = await compressThreadImageToDataUrl(
           entry.file,
-          1280,
-          limited.length > 2 ? 150000 : 210000
+          fallbackEdge,
+          fallbackBudget
         );
         results.push({ type: 'image', url: compressedDataUrl });
       }
     } else if (entry.type === 'video') {
-      if (entry.file.size > 25 * 1024 * 1024) {
-        throw new Error('Video tối đa 25MB. Vui lòng chọn video ngắn hoặc nhẹ hơn.');
+      if (entry.file.size > 60 * 1024 * 1024) {
+        throw new Error('Video tối đa 60MB. Vui lòng chọn video nhẹ hơn.');
       }
       const ext = entry.file.type === 'video/webm' ? 'webm' : entry.file.type === 'video/quicktime' ? 'mov' : 'mp4';
       const storagePath = `threads/${cleanUid}/${Date.now()}_${i}.${ext}`;
-      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, entry.file, 15000);
+      const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, entry.file, 25000);
       if (cloudUrl) {
         results.push({ type: 'video', url: cloudUrl });
       } else {
-        if (entry.file.size > 430 * 1024) {
-          throw new Error('Video lớn hơn 430KB cần bật Firebase Storage. Vui lòng chọn video ngắn dưới 430KB hoặc đăng ảnh.');
+        if (entry.file.size <= 510 * 1024) {
+          const rawDataUrl = await readFileAsDataUrl(entry.file);
+          const normUrl = normalizeVideoDataUrl(
+            rawDataUrl,
+            ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'video/mp4'
+          );
+          const safeDirect = sanitizeThreadMediaUrl('video', normUrl);
+          if (safeDirect) {
+            results.push({ type: 'video', url: safeDirect });
+            continue;
+          }
         }
-        const rawDataUrl = await readFileAsDataUrl(entry.file);
-        const safeVideoUrl = sanitizeThreadMediaUrl('video', rawDataUrl);
-        if (!safeVideoUrl) {
-          throw new Error('Định dạng video chưa được hỗ trợ (hãy dùng MP4 hoặc WebM dưới 430KB).');
-        }
-        results.push({ type: 'video', url: safeVideoUrl });
+        const optimizedVideoUrl = await transcodeVideoFileToDataUrl(entry.file, {
+          maxDurationSec: 45,
+          targetMaxDataChars: limited.length === 1 ? 700000 : 340000
+        });
+        results.push({ type: 'video', url: optimizedVideoUrl });
       }
     }
   }
 
   return results;
+}
+
+export async function uploadReplyMediaFile(
+  userUid: string,
+  entry: { type: 'image' | 'video'; file: File }
+): Promise<ThreadMediaItem> {
+  const cleanUid = sanitizeId(userUid, 'usr');
+  if (entry.type === 'image') {
+    const highResBlob = await compressThreadImageToBlob(entry.file, 1600, 0.9);
+    const ext = entry.file.type === 'image/gif' ? 'gif' : 'webp';
+    const storagePath = `replies/${cleanUid}/${Date.now()}.${ext}`;
+    const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, highResBlob, 8000);
+    if (cloudUrl) return { type: 'image', url: cloudUrl };
+    const compressedUrl = await compressThreadImageToDataUrl(entry.file, 1600, 480000);
+    return { type: 'image', url: compressedUrl };
+  }
+
+  const meta = await getVideoMetadata(entry.file);
+  if (meta.duration <= 0 || meta.duration >= 10) {
+    throw new Error('Video bình luận phải ngắn hơn 10 giây.');
+  }
+  if (entry.file.size > 30 * 1024 * 1024) {
+    throw new Error('Video bình luận tối đa 30MB.');
+  }
+  const ext = entry.file.type === 'video/webm' ? 'webm' : entry.file.type === 'video/quicktime' ? 'mov' : 'mp4';
+  const storagePath = `replies/${cleanUid}/${Date.now()}.${ext}`;
+  const cloudUrl = await tryUploadBlobToFirebaseStorage(storagePath, entry.file, 18000);
+  if (cloudUrl) return { type: 'video', url: cloudUrl };
+
+  if (entry.file.size <= 510 * 1024) {
+    const rawDataUrl = await readFileAsDataUrl(entry.file);
+    const normUrl = normalizeVideoDataUrl(
+      rawDataUrl,
+      ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'video/mp4'
+    );
+    const safeDirect = sanitizeThreadMediaUrl('video', normUrl);
+    if (safeDirect) return { type: 'video', url: safeDirect };
+  }
+
+  const transcoded = await transcodeVideoFileToDataUrl(entry.file, {
+    maxEdge: 560,
+    maxDurationSec: 10,
+    targetMaxDataChars: 680000
+  });
+  return { type: 'video', url: transcoded };
 }
 
 export function getFacebookAvatarSvg(size = 38): string {
@@ -2034,6 +2511,13 @@ export async function updateMyPrivateContactInCloud(
   }
 }
 
+const SPAM_LINK_REGEX =
+  /(https?:\/\/|www\.|t\.me\/|discord\.gg|bit\.ly|tinyurl|zalo\.me|\.(com|net|org|vn|xyz|io|app|info|me|ly)(\/|\?|$)|@[a-z0-9_]{3,})/i;
+
+function hasSpamLink(text: string): boolean {
+  return Boolean(text && SPAM_LINK_REGEX.test(text));
+}
+
 export function validateWordContribution(input: {
   tiengViet: string;
   tiengJrai: string;
@@ -2056,10 +2540,8 @@ export function validateWordContribution(input: {
     return { valid: false, error: 'Từ đóng góp phải chứa chữ cái hợp lệ, không nhập toàn số hoặc ký hiệu.' };
   }
 
-  const spamLinkRegex =
-    /(https?:\/\/|www\.|t\.me\/|discord\.gg|bit\.ly|tinyurl|zalo\.me|\.(com|net|org|vn|xyz|io|app|info|me|ly)(\/|\?|$)|@[a-z0-9_]{3,})/i;
   for (const field of [vi, jrai, exVi, exJrai]) {
-    if (field && spamLinkRegex.test(field)) {
+    if (hasSpamLink(field)) {
       return { valid: false, error: 'Từ chối tự động: Nội dung chứa đường dẫn (link/URL) hoặc quảng cáo spam.' };
     }
   }
@@ -2630,6 +3112,8 @@ export function subscribeThreads(
             const likes = likesSnap.docs.map(l => l.id);
             const replies: ThreadReply[] = repliesSnap.docs.map(r => {
               const rd = r.data();
+              const rMedia = sanitizeThreadMediaList(rd.media).slice(0, 1);
+              const rSticker = sanitizeStickerRef(rd.sticker);
               return {
                 id: r.id,
                 authorId: String(rd.authorUid || ''),
@@ -2637,11 +3121,14 @@ export function subscribeThreads(
                 authorName: String(rd.authorName || 'Thành viên'),
                 authorRole: rd.authorRole === 'admin' ? 'admin' : 'user',
                 text: String(rd.text || ''),
+                ...(rMedia.length > 0 ? { media: rMedia } : {}),
+                ...(rSticker ? { sticker: rSticker } : {}),
                 createdAt: timestampToMillis(rd.createdAt),
                 ...(rd.editedAt ? { editedAt: timestampToMillis(rd.editedAt) } : {})
               };
             });
             const media = sanitizeThreadMediaList(data.media);
+            const sticker = sanitizeStickerRef(data.sticker);
             const rawModStatus = data.moderationStatus;
             const moderationStatus: ThreadModerationStatus =
               rawModStatus === 'pending_review' || rawModStatus === 'rejected' ? rawModStatus : 'approved';
@@ -2654,6 +3141,7 @@ export function subscribeThreads(
               tag: String(data.tag || 'hỏi-đáp'),
               content: String(data.content || ''),
               ...(media.length > 0 ? { media } : {}),
+              ...(sticker ? { sticker } : {}),
               isPinned: Boolean(data.isPinned),
               moderationStatus,
               moderationReason: typeof data.moderationReason === 'string' ? data.moderationReason : '',
@@ -2675,6 +3163,48 @@ export function subscribeThreads(
     },
     error => {
       console.warn('subscribeThreads listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeStickers(
+  onUpdate: (stickers: StickerDef[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = 'stickers';
+  return onSnapshot(
+    query(collection(db, path), orderBy('createdAt', 'desc')),
+    snap => {
+      const list: StickerDef[] = snap.docs
+        .map(d => {
+          const data = d.data();
+          const imageUrl = sanitizeStickerUrl(data.imageUrl);
+          if (!imageUrl) return null;
+          const rawStatus = data.status;
+          const status: StickerStatus =
+            rawStatus === 'pending' || rawStatus === 'rejected' ? rawStatus : 'approved';
+          return {
+            id: d.id,
+            name: String(data.name || 'Nhãn dán').slice(0, 40),
+            category: String(data.category || 'community').slice(0, 30),
+            imageUrl,
+            status,
+            rejectReason: typeof data.rejectReason === 'string' ? data.rejectReason : '',
+            creatorUid: String(data.creatorUid || ''),
+            creatorName: String(data.creatorName || 'Thành viên'),
+            creatorRole: data.creatorRole === 'admin' ? 'admin' : 'user',
+            reviewedBy: typeof data.reviewedBy === 'string' ? data.reviewedBy : undefined,
+            reviewedAt: data.reviewedAt ? timestampToMillis(data.reviewedAt) : undefined,
+            createdAt: timestampToMillis(data.createdAt),
+            updatedAt: timestampToMillis(data.updatedAt)
+          } as StickerDef;
+        })
+        .filter((s): s is StickerDef => Boolean(s));
+      onUpdate(list);
+    },
+    error => {
+      console.warn('subscribeStickers error:', error);
       if (onError) onError(error);
     }
   );
@@ -2797,12 +3327,14 @@ export async function createThreadInCloud(
   tag: string,
   content: string,
   media: ThreadMediaItem[] = [],
-  moderation?: { status?: ThreadModerationStatus; reason?: string }
+  moderation?: { status?: ThreadModerationStatus; reason?: string },
+  sticker?: StickerRef | null
 ): Promise<string> {
   const cleanMedia = sanitizeThreadMediaList(media);
+  const cleanSticker = sanitizeStickerRef(sticker);
   const cleanContent = String(content || '').trim().slice(0, 500);
-  if (!cleanContent && cleanMedia.length === 0) {
-    throw new Error('Vui lòng nhập nội dung hoặc đính kèm ảnh/video.');
+  if (!cleanContent && cleanMedia.length === 0 && !cleanSticker) {
+    throw new Error('Vui lòng nhập nội dung, chọn nhãn dán hoặc đính kèm ảnh/video.');
   }
   const totalMediaChars = cleanMedia.reduce((sum, item) => sum + item.url.length, 0);
   if (totalMediaChars > 720000) {
@@ -2825,6 +3357,7 @@ export async function createThreadInCloud(
       tag: (tag || 'hỏi-đáp').slice(0, 40),
       content: cleanContent,
       ...(cleanMedia.length > 0 ? { media: cleanMedia } : {}),
+      ...(cleanSticker ? { sticker: cleanSticker } : {}),
       isPinned: false,
       moderationStatus: modStatus,
       ...(modReason ? { moderationReason: modReason } : {}),
@@ -2874,8 +3407,16 @@ export async function toggleLikeInCloud(
 export async function addReplyInCloud(
   thread: ThreadPost,
   user: AppUser,
-  text: string
+  text: string,
+  options?: { media?: ThreadMediaItem[]; sticker?: StickerRef | null }
 ): Promise<void> {
+  const cleanText = String(text || '').trim().slice(0, 400);
+  const cleanMedia = sanitizeThreadMediaList(options?.media).slice(0, 1);
+  const cleanSticker = sanitizeStickerRef(options?.sticker);
+  if (!cleanText && cleanMedia.length === 0 && !cleanSticker) {
+    throw new Error('Vui lòng nhập bình luận, chọn nhãn dán hoặc đính kèm ảnh/video.');
+  }
+
   const replyId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const path = `threads/${thread.id}/replies/${replyId}`;
   try {
@@ -2885,7 +3426,9 @@ export async function addReplyInCloud(
       authorUid: user.uid,
       authorName: user.name.slice(0, 80),
       authorRole: user.role === 'admin' ? 'admin' : 'user',
-      text: text.slice(0, 400),
+      text: cleanText,
+      ...(cleanMedia.length > 0 ? { media: cleanMedia } : {}),
+      ...(cleanSticker ? { sticker: cleanSticker } : {}),
       createdAt: serverTimestamp()
     });
     batch.update(doc(db, 'threads', thread.id), {
@@ -2895,6 +3438,95 @@ export async function addReplyInCloud(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function submitStickerInCloud(
+  user: AppUser,
+  input: { name: string; category?: string; imageUrl: string }
+): Promise<{ stickerId: string; status: StickerStatus }> {
+  const cleanName = String(input.name || '').trim().slice(0, 40);
+  if (!cleanName || hasSpamLink(cleanName)) {
+    throw new Error('Tên nhãn dán không hợp lệ hoặc chứa liên kết.');
+  }
+  const safeUrl = sanitizeStickerUrl(input.imageUrl);
+  if (!safeUrl) {
+    throw new Error('Ảnh nhãn dán không hợp lệ hoặc vượt quá dung lượng cho phép.');
+  }
+  const stickerId = `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const path = `stickers/${stickerId}`;
+  const isAdmin = user.role === 'admin';
+  const status: StickerStatus = isAdmin ? 'approved' : 'pending';
+  const cleanCategory = String(input.category || (isAdmin ? 'noel' : 'community')).trim().slice(0, 30) || 'community';
+
+  try {
+    await setDoc(doc(db, 'stickers', stickerId), {
+      id: stickerId,
+      name: cleanName,
+      category: cleanCategory,
+      imageUrl: safeUrl,
+      status,
+      creatorUid: user.uid,
+      creatorName: user.name.slice(0, 80),
+      creatorRole: isAdmin ? 'admin' : 'user',
+      ...(isAdmin
+        ? {
+            reviewedBy: sanitizeId(user.uid, 'adm'),
+            reviewedAt: serverTimestamp()
+          }
+        : {}),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return { stickerId, status };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function approveStickerInCloud(
+  stickerId: string,
+  adminUid: string
+): Promise<void> {
+  const path = `stickers/${stickerId}`;
+  try {
+    await updateDoc(doc(db, 'stickers', stickerId), {
+      status: 'approved',
+      rejectReason: '',
+      reviewedBy: sanitizeId(adminUid, 'adm'),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function rejectStickerInCloud(
+  stickerId: string,
+  adminUid: string,
+  reason = 'Chưa phù hợp với tiêu chuẩn cộng đồng'
+): Promise<void> {
+  const path = `stickers/${stickerId}`;
+  try {
+    await updateDoc(doc(db, 'stickers', stickerId), {
+      status: 'rejected',
+      rejectReason: String(reason || 'Từ chối bởi Quản trị viên').trim().slice(0, 200),
+      reviewedBy: sanitizeId(adminUid, 'adm'),
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteStickerInCloud(stickerId: string): Promise<void> {
+  const path = `stickers/${stickerId}`;
+  try {
+    await deleteDoc(doc(db, 'stickers', stickerId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

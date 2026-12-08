@@ -137,7 +137,7 @@
     },
     "ThreadPost": {
       "title": "ThreadPost",
-      "description": "Community discussion post with optional photo or video attachments.",
+      "description": "Community discussion post with optional photo, video, or sticker attachments.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -147,6 +147,7 @@
         "tag": { "type": "string", "maxLength": 40 },
         "content": { "type": "string", "minLength": 0, "maxLength": 500 },
         "media": { "type": "array", "description": "Up to 4 attached photo or video items." },
+        "sticker": { "type": "object", "description": "Optional attached sticker object (id, name, url)." },
         "isPinned": { "type": "boolean" },
         "moderationStatus": { "type": "string", "enum": ["approved", "pending_review", "rejected"] },
         "moderationReason": { "type": "string", "maxLength": 200 },
@@ -182,18 +183,41 @@
     },
     "ThreadReply": {
       "title": "ThreadReply",
-      "description": "Reply to a community discussion post.",
+      "description": "Reply to a community discussion post, supporting optional photo/short video (<10s) and sticker.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "authorRole": { "type": "string", "enum": ["user", "admin"] },
-        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "text": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "media": { "type": "array", "description": "Optional single image or <10s video item." },
+        "sticker": { "type": "object", "description": "Optional attached sticker object (id, name, url)." },
         "createdAt": { "type": "string", "format": "date-time" },
         "editedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "authorUid", "authorName", "authorRole", "text", "createdAt"]
+    },
+    "Sticker": {
+      "title": "Sticker",
+      "description": "Community-uploaded (pending approval) or Admin-created animated/static sticker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 30 },
+        "imageUrl": { "type": "string", "maxLength": 450000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectReason": { "type": "string", "maxLength": 200 },
+        "creatorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "maxLength": 80 },
+        "creatorRole": { "type": "string", "enum": ["user", "admin"] },
+        "reviewedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "imageUrl", "status", "creatorUid", "creatorName", "creatorRole", "createdAt", "updatedAt"]
     },
     "FavoriteWord": {
       "title": "FavoriteWord",
@@ -266,6 +290,10 @@
     "/custom_words/{wordId}": {
       "schema": { "$ref": "#/entities/CustomWord" },
       "description": "Contributed bilingual dictionary entries."
+    },
+    "/stickers/{stickerId}": {
+      "schema": { "$ref": "#/entities/Sticker" },
+      "description": "User-submitted (pending approval) and admin-created stickers."
     },
     "/threads/{threadId}": {
       "schema": { "$ref": "#/entities/ThreadPost" },

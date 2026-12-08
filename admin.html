@@ -199,6 +199,15 @@
         </svg>
         <span>Cộng đồng</span>
       </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-stickers">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+          <line x1="9" y1="9" x2="9.01" y2="9"/>
+          <line x1="15" y1="9" x2="15.01" y2="9"/>
+        </svg>
+        <span>Nhãn dán <span id="admin-pending-stickers-badge" class="pending-count-pill">0</span></span>
+      </button>
     </nav>
 
     <!-- TAB 1: CHUYỂN DỮ LIỆU & SAO LƯU -->
@@ -447,6 +456,61 @@
           <button type="button" class="btn-word-filter active" data-thread-status="all">Tất cả</button>
         </div>
         <div id="admin-threads-list" class="admin-items-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: QUẢN LÝ & DUYỆT NHÃN DÁN -->
+    <section id="tab-stickers" class="admin-tab-panel">
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h2 class="admin-card-title">Tạo Nhãn Dán Hệ Thống / Cộng Đồng</h2>
+          <span id="admin-sticker-preview" class="badge-preview-pill"></span>
+        </div>
+        <p class="admin-card-desc">
+          Admin tạo nhãn dán trực tiếp sẽ được duyệt ngay và hiển thị trong kho nhãn dán cho toàn bộ thành viên.
+        </p>
+        <form id="form-admin-sticker" class="form-stack">
+          <div class="score-grid-3">
+            <div class="field-group">
+              <label for="admin-sticker-name" class="field-label">Tên nhãn dán</label>
+              <input type="text" id="admin-sticker-name" class="field-input" maxlength="40" placeholder="VD: Ông già Noel vui vẻ..." required />
+            </div>
+            <div class="field-group">
+              <label for="admin-sticker-category" class="field-label">Bộ sưu tập</label>
+              <select id="admin-sticker-category" class="field-input">
+                <option value="noel">Giáng Sinh</option>
+                <option value="bun">Thỏ Bun</option>
+                <option value="capoo">BugCat Capoo</option>
+                <option value="tonton">Tonton Friends</option>
+                <option value="pusheen">Mèo Cute</option>
+                <option value="community">Cộng đồng</option>
+              </select>
+            </div>
+          </div>
+          <div class="stepper-row" style="gap: 10px; flex-wrap: wrap;">
+            <label for="admin-sticker-file" class="btn-outline-sm" style="height: 36px; cursor: pointer;">
+              <span>Chọn ảnh / GIF nhãn dán</span>
+              <input type="file" id="admin-sticker-file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+            </label>
+            <button type="submit" id="btn-admin-create-sticker" class="btn-primary-admin" style="width: auto; padding: 0 18px; height: 36px;">+ Tạo nhãn dán ngay</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-card">
+        <div class="toolbar-row" style="flex-wrap: wrap;">
+          <input type="text" id="admin-sticker-search" class="search-box-input" placeholder="Tìm tên nhãn dán hoặc người gửi..." />
+          <span id="admin-stickers-total-pill" class="role-pill">0 nhãn dán</span>
+        </div>
+        <div id="admin-stickers-filter-bar" class="admin-word-filter-pills" style="margin-bottom: 8px;">
+          <button type="button" class="btn-word-filter active" data-sticker-status="pending">
+            Chờ duyệt <span id="admin-pending-stickers-count" class="pending-count-pill">0</span>
+          </button>
+          <button type="button" class="btn-word-filter" data-sticker-status="approved">Đã duyệt</button>
+          <button type="button" class="btn-word-filter" data-sticker-status="rejected">Từ chối</button>
+          <button type="button" class="btn-word-filter" data-sticker-status="all">Tất cả</button>
+        </div>
+        <div id="admin-stickers-list" class="admin-stickers-grid"></div>
       </div>
     </section>
   </main>

@@ -332,6 +332,8 @@ html, body {
 
 /* AUTH GATE */
 .auth-gate-wrap {
+  position: relative;
+  z-index: 2;
   max-width: 480px;
   margin: 48px auto;
   padding: 0 16px;
@@ -417,6 +419,8 @@ html, body {
 
 /* MAIN DASHBOARD */
 .admin-main {
+  position: relative;
+  z-index: 2;
   max-width: 960px;
   margin: 0 auto;
   padding: 16px 14px 42px;
@@ -1648,7 +1652,105 @@ html, body {
   inset: 0;
   pointer-events: none;
   overflow: hidden;
-  z-index: 35;
+  z-index: 0;
+}
+
+/* STICKERS TAB & MODERATION MEDIA PREVIEWS */
+.admin-stickers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.admin-sticker-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+}
+
+.admin-sticker-thumb {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  padding: 4px;
+  align-self: center;
+}
+
+.admin-sticker-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: center;
+}
+
+.admin-sticker-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.admin-sticker-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.admin-sticker-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: auto;
+}
+
+.mod-thread-sticker-img {
+  width: 82px;
+  height: 82px;
+  object-fit: contain;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  padding: 4px;
+  display: block;
+}
+
+.mod-reply-media-img {
+  margin-top: 6px;
+  max-width: 140px;
+  max-height: 110px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  display: block;
+}
+
+.mod-reply-media-video {
+  margin-top: 6px;
+  max-width: 180px;
+  max-height: 120px;
+  border-radius: 8px;
+  background: #000000;
+  display: block;
+}
+
+.mod-reply-sticker-img {
+  margin-top: 6px;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 2px;
+  display: block;
 }
 
 .snowflake {
