@@ -256,20 +256,13 @@ import {
     saveAnimTimer: null,
     activeTab: 'tab-translate',
     actionHistory: [],
-    lastBackPressAt: 0,
-    isExitingApp: false,
+    ignorePopCount: 0,
+    pendingHistoryPop: 0,
+    welcomePopupOpen: false,
     isPublishingThread: false,
     activeLikesModalThreadId: null,
     editingReplyId: null,
     editingThreadId: null,
-    noelAudio: {
-      muted: localStorage.getItem('jraifast_noel_muted') === '1',
-      volume: (() => {
-        const raw = localStorage.getItem('jraifast_noel_volume');
-        const n = raw === null ? 35 : parseInt(raw, 10);
-        return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 35;
-      })()
-    },
 
     // Leaderboard
     activeLbPeriod: 'month', // 'month' hoặc 'all'
@@ -511,9 +504,6 @@ import {
     drawerWordsCount: document.getElementById('drawer-words-count'),
     btnDrawerFollowingAccounts: document.getElementById('btn-drawer-following-accounts'),
     drawerFollowingCount: document.getElementById('drawer-following-count'),
-    btnNoelMusicToggle: document.getElementById('btn-noel-music-toggle'),
-    inputNoelMusicVolume: document.getElementById('input-noel-music-volume'),
-    noelMusicVolLabel: document.getElementById('noel-music-vol-label'),
     noelBgmAudio: document.getElementById('noel-bgm-audio'),
 
     stickerPickerModal: document.getElementById('sticker-picker-modal'),
@@ -1632,8 +1622,9 @@ import {
     return Boolean(node && !node.classList.contains('hidden') && !node.classList.contains('is-closing'));
   }
 
-  function showOverlay(node) {
+  function showOverlay(node, options = {}) {
     if (!node) return;
+    const wasVisible = isOverlayVisible(node);
     const prevTimer = overlayCloseTimers.get(node);
     if (prevTimer) {
       clearTimeout(prevTimer);
@@ -1641,12 +1632,20 @@ import {
     }
     node.classList.remove('is-closing');
     node.classList.remove('hidden');
+    const shouldRecord = options.recordHistory !== false && node.id && node.id !== 'welcome-noel-modal';
+    if (shouldRecord && !wasVisible) {
+      pushNavHistory({ type: 'overlay', id: node.id });
+    }
   }
 
-  function animateHideOverlay(node, onDone, durationMs = 175) {
+  function animateHideOverlay(node, onDone, durationMs = 155, options = {}) {
     if (!node) {
       if (onDone) onDone();
       return;
+    }
+    const isManualClose = !options.fromPopState;
+    if (isManualClose && node.id && node.id !== 'welcome-noel-modal') {
+      popOverlayFromHistoryIfTop(node.id);
     }
     if (node.classList.contains('hidden')) {
       node.classList.remove('is-closing');
@@ -1890,68 +1889,87 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_14_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_14_1_snooze_until';
+  let welcomeAudioUnlockCleanup = null;
+
+  function stopWelcomeAudio() {
+    if (welcomeAudioUnlockCleanup) {
+      welcomeAudioUnlockCleanup();
+      welcomeAudioUnlockCleanup = null;
+    }
+    const audio = el.noelBgmAudio;
+    if (!audio) return;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {}
+  }
+
+  function startWelcomeAudio() {
+    const audio = el.noelBgmAudio;
+    if (!audio || !state.welcomePopupOpen) return;
+    audio.volume = 0.48;
+    audio.muted = false;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (!state.welcomePopupOpen || welcomeAudioUnlockCleanup) return;
+        const onUnlock = (e) => {
+          if (!state.welcomePopupOpen) {
+            stopWelcomeAudio();
+            return;
+          }
+          const target = e.target;
+          if (target && typeof target.closest === 'function') {
+            if (
+              target === el.welcomeNoelModal ||
+              target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h')
+            ) {
+              return;
+            }
+          }
+          audio.volume = 0.48;
+          audio.muted = false;
+          audio.play().catch(() => {});
+          if (welcomeAudioUnlockCleanup) {
+            welcomeAudioUnlockCleanup();
+            welcomeAudioUnlockCleanup = null;
+          }
+        };
+        document.addEventListener('pointerdown', onUnlock, { passive: true, capture: true });
+        document.addEventListener('keydown', onUnlock, { passive: true, capture: true });
+        welcomeAudioUnlockCleanup = () => {
+          document.removeEventListener('pointerdown', onUnlock, { capture: true });
+          document.removeEventListener('keydown', onUnlock, { capture: true });
+        };
+      });
+    }
+  }
 
   function initWelcomePopup() {
     if (!el.welcomeNoelModal) return;
     try {
       const snoozeUntil = Number(localStorage.getItem(WELCOME_SNOOZE_KEY) || 0);
       if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) {
+        state.welcomePopupOpen = false;
+        stopWelcomeAudio();
         return;
       }
     } catch {}
-    showOverlay(el.welcomeNoelModal);
+    state.welcomePopupOpen = true;
+    showOverlay(el.welcomeNoelModal, { recordHistory: false });
+    startWelcomeAudio();
   }
 
   function closeWelcomePopup(snooze24h = false) {
+    state.welcomePopupOpen = false;
+    stopWelcomeAudio();
     if (snooze24h) {
       try {
         localStorage.setItem(WELCOME_SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
       } catch {}
     }
-    animateHideOverlay(el.welcomeNoelModal, null, 165);
-    tryStartNoelAudioOnGesture();
-  }
-
-  function syncNoelAudioUI() {
-    const audio = el.noelBgmAudio;
-    const vol = Math.max(0, Math.min(100, Number(state.noelAudio.volume) || 0));
-    const isMuted = Boolean(state.noelAudio.muted || vol === 0);
-
-    if (audio) {
-      audio.volume = vol / 100;
-      audio.muted = isMuted;
-    }
-    if (el.inputNoelMusicVolume) {
-      el.inputNoelMusicVolume.value = String(vol);
-    }
-    if (el.noelMusicVolLabel) {
-      el.noelMusicVolLabel.textContent = isMuted ? 'Tắt' : `${vol}%`;
-    }
-    if (el.btnNoelMusicToggle) {
-      el.btnNoelMusicToggle.classList.toggle('is-playing', !isMuted);
-      el.btnNoelMusicToggle.innerHTML = `<span>${isMuted ? 'Đang tắt' : 'Đang bật'}</span>`;
-    }
-  }
-
-  function tryStartNoelAudioOnGesture() {
-    const audio = el.noelBgmAudio;
-    if (!audio) return;
-    if (state.noelAudio.muted || state.noelAudio.volume <= 0) return;
-    audio.volume = state.noelAudio.volume / 100;
-    audio.muted = false;
-    if (audio.paused) {
-      audio.play().catch(() => {});
-    }
-  }
-
-  function initNoelMusic() {
-    syncNoelAudioUI();
-    const onFirstGesture = () => {
-      tryStartNoelAudioOnGesture();
-    };
-    document.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-    document.addEventListener('keydown', onFirstGesture, { once: true, passive: true });
+    animateHideOverlay(el.welcomeNoelModal, null, 150, { fromPopState: true });
   }
 
   function renderPendingThreadMedia() {
@@ -5727,182 +5745,231 @@ import {
   // ==========================================================================
   // NAVIGATION (5 TABS: Translate, Community, Leaderboard, Learn, Account)
   // ==========================================================================
+  const MAX_NAV_HISTORY = 5;
+  let historyPopFlushScheduled = false;
+
+  function scheduleHistoryPopFlush() {
+    if (historyPopFlushScheduled) return;
+    historyPopFlushScheduled = true;
+    queueMicrotask(() => {
+      historyPopFlushScheduled = false;
+      const toPop = state.pendingHistoryPop;
+      state.pendingHistoryPop = 0;
+      if (toPop <= 0) return;
+      try {
+        if (window.history && typeof window.history.go === 'function') {
+          state.ignorePopCount += 1;
+          window.history.go(-toPop);
+        }
+      } catch {}
+    });
+  }
+
+  function popOverlayFromHistoryIfTop(overlayId) {
+    if (!overlayId || state.actionHistory.length === 0) return;
+    const top = state.actionHistory[state.actionHistory.length - 1];
+    if (top && top.type === 'overlay' && top.id === overlayId) {
+      state.actionHistory.pop();
+      state.pendingHistoryPop += 1;
+      scheduleHistoryPopFlush();
+    }
+  }
+
   function pushNavHistory(entry) {
     if (!entry) return;
     const last = state.actionHistory[state.actionHistory.length - 1];
     if (
       last &&
       last.type === entry.type &&
+      last.id === entry.id &&
       last.prevTab === entry.prevTab &&
       last.prevView === entry.prevView &&
       last.prevSub === entry.prevSub
     ) {
       return;
     }
-    state.actionHistory.push(entry);
-    if (state.actionHistory.length > 40) {
-      state.actionHistory.shift();
-    }
-    armHistoryGuard();
-  }
 
-  function armHistoryGuard() {
     try {
-      if (!window.history || typeof window.history.pushState !== 'function') return;
-      if (window.history.state?.jf !== 'active') {
-        if (window.history.state?.jf !== 'root') {
-          window.history.replaceState({ jf: 'root' }, '');
+      const canUseHistory = Boolean(window.history && typeof window.history.pushState === 'function');
+      if (state.pendingHistoryPop > 0) {
+        state.pendingHistoryPop -= 1;
+        state.actionHistory.push(entry);
+        if (state.actionHistory.length > MAX_NAV_HISTORY) {
+          state.actionHistory.shift();
         }
-        window.history.pushState({ jf: 'active' }, '');
+        if (canUseHistory) {
+          window.history.replaceState({ jf: 'step', depth: state.actionHistory.length }, '');
+        }
+        return;
+      }
+
+      if (state.actionHistory.length < MAX_NAV_HISTORY) {
+        state.actionHistory.push(entry);
+        if (canUseHistory) {
+          window.history.pushState({ jf: 'step', depth: state.actionHistory.length }, '');
+        }
+      } else {
+        state.actionHistory.shift();
+        state.actionHistory.push(entry);
+        if (canUseHistory) {
+          window.history.replaceState({ jf: 'step', depth: MAX_NAV_HISTORY }, '');
+        }
       }
     } catch {}
   }
 
-  function closeTopmostOverlay() {
-    if (isOverlayVisible(el.mediaLightboxModal)) {
-      closeMediaLightbox();
-      return true;
+  function closeOverlayById(id, fromPopState = false) {
+    const opts = { fromPopState };
+    switch (id) {
+      case 'media-lightbox-modal':
+        animateHideOverlay(el.mediaLightboxModal, () => {
+          if (el.mediaLightboxImg && el.mediaLightboxModal?.classList.contains('hidden')) {
+            el.mediaLightboxImg.src = '';
+          }
+        }, 145, opts);
+        return true;
+      case 'sticker-picker-modal':
+        animateHideOverlay(el.stickerPickerModal, null, 155, opts);
+        return true;
+      case 'welcome-noel-modal':
+        closeWelcomePopup(false);
+        return true;
+      case 'admin-user-edit-modal':
+        animateHideOverlay(el.adminUserEditModal, null, 150, opts);
+        state.activeEditingUserId = null;
+        state.tempEditBadges = [];
+        state.tempSuppressedAuto = [];
+        resetMainBadgeChipEditor();
+        return true;
+      case 'profile-customize-modal':
+        animateHideOverlay(el.profileCustomizeModal, null, 150, opts);
+        return true;
+      case 'admin-user-modal':
+        animateHideOverlay(el.adminUserModal, null, 150, opts);
+        return true;
+      case 'user-profile-modal':
+        animateHideOverlay(el.userProfileModal, null, 150, opts);
+        state.activeViewingUserId = null;
+        return true;
+      case 'thread-likes-modal':
+        state.activeLikesModalThreadId = null;
+        animateHideOverlay(el.threadLikesModal, null, 155, opts);
+        return true;
+      case 'saved-words-modal':
+        animateHideOverlay(el.savedWordsModal, null, 155, opts);
+        return true;
+      case 'following-accounts-modal':
+        animateHideOverlay(el.followingAccountsModal, null, 155, opts);
+        return true;
+      case 'feed-drawer-modal':
+        animateHideOverlay(el.feedDrawerModal, null, 150, opts);
+        return true;
+      case 'thread-detail-page':
+        state.activeDetailThreadId = null;
+        state.editingReplyId = null;
+        state.editingThreadId = null;
+        clearPendingReplyAttachments();
+        animateHideOverlay(el.threadDetailPage, () => {
+          document.body.classList.remove('detail-page-open');
+        }, 165, opts);
+        return true;
+      default:
+        return false;
     }
-    if (isOverlayVisible(el.stickerPickerModal)) {
-      closeStickerPicker();
-      return true;
-    }
-    if (isOverlayVisible(el.welcomeNoelModal)) {
-      closeWelcomePopup(false);
-      return true;
-    }
-    if (isOverlayVisible(el.adminUserEditModal)) {
-      closeAdminEditUserModal();
-      return true;
-    }
-    if (isOverlayVisible(el.profileCustomizeModal)) {
-      closeProfileCustomizeModal();
-      return true;
-    }
-    if (isOverlayVisible(el.adminUserModal)) {
-      animateHideOverlay(el.adminUserModal, null, 165);
-      return true;
-    }
-    if (isOverlayVisible(el.userProfileModal)) {
-      closeUserProfileModal();
-      return true;
-    }
-    if (isOverlayVisible(el.threadLikesModal)) {
-      closeThreadLikesModal();
-      return true;
-    }
-    if (isOverlayVisible(el.savedWordsModal)) {
-      closeSavedWordsModal();
-      return true;
-    }
-    if (isOverlayVisible(el.followingAccountsModal)) {
-      closeFollowingAccountsModal();
-      return true;
-    }
-    if (isOverlayVisible(el.feedDrawerModal)) {
-      closeFeedDrawer();
-      return true;
-    }
-    if (isOverlayVisible(el.threadDetailPage)) {
-      closeThreadDetailPage();
-      return true;
+  }
+
+  function closeTopmostOverlay(fromPopState = false) {
+    const order = [
+      el.mediaLightboxModal,
+      el.stickerPickerModal,
+      el.welcomeNoelModal,
+      el.adminUserEditModal,
+      el.profileCustomizeModal,
+      el.adminUserModal,
+      el.userProfileModal,
+      el.threadLikesModal,
+      el.savedWordsModal,
+      el.followingAccountsModal,
+      el.feedDrawerModal,
+      el.threadDetailPage
+    ];
+    for (const node of order) {
+      if (isOverlayVisible(node) && node.id) {
+        return closeOverlayById(node.id, fromPopState);
+      }
     }
     return false;
   }
 
-  function handleInAppBack(fromPopState = false) {
-    if (closeTopmostOverlay()) {
-      if (fromPopState) armHistoryGuard();
-      return true;
+  function applyHistoryBackEntry(entry) {
+    if (!entry) return false;
+    if (entry.type === 'overlay' && entry.id) {
+      const node = document.getElementById(entry.id);
+      if (isOverlayVisible(node)) {
+        return closeOverlayById(entry.id, true);
+      }
+      return closeTopmostOverlay(true);
     }
-
-    while (state.actionHistory.length > 0) {
-      const entry = state.actionHistory.pop();
-      if (entry.type === 'feedView' && entry.prevView && entry.prevView !== state.activeFeedView) {
-        state.activeFeedView = entry.prevView;
-        updateFeedDrawerCounts();
-        if (state.activeTab !== 'tab-community') {
-          switchTab('tab-community', { recordHistory: false });
-        } else {
-          renderThreadsFeed();
-        }
-        if (fromPopState) armHistoryGuard();
-        return true;
-      }
-      if (entry.type === 'learnSub' && entry.prevSub && entry.prevSub !== state.activeLearnSub) {
-        switchLearnSub(entry.prevSub, { recordHistory: false });
-        if (state.activeTab !== 'tab-learn') {
-          switchTab('tab-learn', { recordHistory: false });
-        }
-        if (fromPopState) armHistoryGuard();
-        return true;
-      }
-      if (entry.type === 'tab' && entry.prevTab && entry.prevTab !== state.activeTab) {
-        switchTab(entry.prevTab, { recordHistory: false });
-        if (fromPopState) armHistoryGuard();
-        return true;
-      }
-    }
-
-    if (state.activeTab === 'tab-community' && state.activeFeedView !== 'all') {
-      state.activeFeedView = 'all';
+    if (entry.type === 'feedView' && entry.prevView) {
+      state.activeFeedView = entry.prevView;
       updateFeedDrawerCounts();
-      renderThreadsFeed();
-      if (fromPopState) armHistoryGuard();
+      if (state.activeTab !== 'tab-community') {
+        switchTab('tab-community', { recordHistory: false });
+      } else {
+        renderThreadsFeed();
+      }
       return true;
     }
-
-    if (state.activeTab === 'tab-learn' && state.activeLearnSub !== 'browse') {
-      switchLearnSub('browse', { recordHistory: false });
-      if (fromPopState) armHistoryGuard();
+    if (entry.type === 'learnSub' && entry.prevSub) {
+      switchLearnSub(entry.prevSub, { recordHistory: false });
+      if (state.activeTab !== 'tab-learn') {
+        switchTab('tab-learn', { recordHistory: false });
+      }
       return true;
     }
-
-    if (state.activeTab !== 'tab-translate') {
-      switchTab('tab-translate', { recordHistory: false });
-      if (fromPopState) armHistoryGuard();
+    if (entry.type === 'tab' && entry.prevTab) {
+      switchTab(entry.prevTab, { recordHistory: false });
       return true;
     }
-
     return false;
   }
 
   function initBackNavigation() {
-    armHistoryGuard();
-    const ensureArmed = () => armHistoryGuard();
-    document.addEventListener('pointerdown', ensureArmed, { passive: true });
+    try {
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState({ jf: 'root', depth: 0 }, '');
+      }
+    } catch {}
+
     document.addEventListener('keydown', (e) => {
-      ensureArmed();
       if (e.key === 'Escape') {
-        if (closeTopmostOverlay()) {
+        if (closeTopmostOverlay(false)) {
           e.preventDefault();
         }
       }
     });
 
     window.addEventListener('popstate', () => {
-      if (state.isExitingApp) return;
-      const handled = handleInAppBack(true);
-      if (handled) {
-        state.lastBackPressAt = 0;
+      if (state.ignorePopCount > 0) {
+        state.ignorePopCount -= 1;
         return;
       }
 
-      const now = Date.now();
-      if (now - state.lastBackPressAt < 2000) {
-        state.isExitingApp = true;
-        window.history.back();
-        return;
+      if (state.actionHistory.length > 0) {
+        const entry = state.actionHistory.pop();
+        if (applyHistoryBackEntry(entry)) return;
       }
-      state.lastBackPressAt = now;
-      armHistoryGuard();
-      showToast('Nhấn quay lại lần nữa để thoát');
+
+      if (closeTopmostOverlay(true)) return;
     });
   }
 
+  let pendingTabRenderRaf = 0;
+
   function switchTab(targetTabId, options = {}) {
     const recordHistory = options.recordHistory !== false;
-    if (recordHistory && state.activeTab && state.activeTab !== targetTabId) {
+    const changed = state.activeTab !== targetTabId;
+    if (recordHistory && state.activeTab && changed) {
       pushNavHistory({ type: 'tab', prevTab: state.activeTab });
     }
     state.activeTab = targetTabId;
@@ -5923,15 +5990,21 @@ import {
       bottomNavEl.style.setProperty('--nav-idx', String(activeIndex));
     }
 
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    if (targetTabId === 'tab-community') {
-      renderThreadsFeed();
-    } else if (targetTabId === 'tab-leaderboard') {
-      renderLeaderboard();
-    } else if (targetTabId === 'tab-learn') {
-      renderBrowseList();
+    if (window.scrollY > 0) {
+      window.scrollTo(0, 0);
     }
+
+    if (pendingTabRenderRaf) cancelAnimationFrame(pendingTabRenderRaf);
+    pendingTabRenderRaf = requestAnimationFrame(() => {
+      pendingTabRenderRaf = 0;
+      if (targetTabId === 'tab-community') {
+        renderThreadsFeed();
+      } else if (targetTabId === 'tab-leaderboard') {
+        renderLeaderboard();
+      } else if (targetTabId === 'tab-learn') {
+        renderBrowseList();
+      }
+    });
   }
 
   // ==========================================================================
@@ -6160,38 +6233,7 @@ import {
     });
     el.btnSubmitUserSticker?.addEventListener('click', throttle(handleSubmitUserSticker, 400));
 
-    // Christmas Music Controls & Welcome Popup
-    el.btnNoelMusicToggle?.addEventListener('click', () => {
-      const isCurrentlyMuted = Boolean(state.noelAudio.muted || state.noelAudio.volume === 0);
-      if (isCurrentlyMuted) {
-        state.noelAudio.muted = false;
-        if (state.noelAudio.volume <= 0) state.noelAudio.volume = 35;
-        localStorage.setItem('jraifast_noel_muted', '0');
-        localStorage.setItem('jraifast_noel_volume', String(state.noelAudio.volume));
-        syncNoelAudioUI();
-        el.noelBgmAudio?.play().catch(() => {});
-      } else {
-        state.noelAudio.muted = true;
-        localStorage.setItem('jraifast_noel_muted', '1');
-        syncNoelAudioUI();
-        el.noelBgmAudio?.pause();
-      }
-    });
-
-    el.inputNoelMusicVolume?.addEventListener('input', (e) => {
-      const nextVol = Math.max(0, Math.min(100, parseInt(e.target.value || '0', 10) || 0));
-      state.noelAudio.volume = nextVol;
-      state.noelAudio.muted = nextVol === 0;
-      localStorage.setItem('jraifast_noel_volume', String(nextVol));
-      localStorage.setItem('jraifast_noel_muted', nextVol === 0 ? '1' : '0');
-      syncNoelAudioUI();
-      if (nextVol === 0) {
-        el.noelBgmAudio?.pause();
-      } else {
-        el.noelBgmAudio?.play().catch(() => {});
-      }
-    });
-
+    // Welcome Popup
     el.btnWelcomeClose?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeCloseX?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeSnooze24h?.addEventListener('click', () => closeWelcomePopup(true));
@@ -6291,7 +6333,6 @@ import {
   function bootstrap() {
     initTheme();
     initWelcomePopup();
-    initNoelMusic();
     initUsersAndAuth();
     initThreadsCommunity();
     initLeaderboard();

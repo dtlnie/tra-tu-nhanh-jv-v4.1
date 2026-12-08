@@ -126,14 +126,12 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  background-color: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-hairline);
 }
 
 [data-theme="dark"] .app-header {
-  background-color: rgba(17, 23, 38, 0.88);
+  background-color: var(--bg-surface);
 }
 
 .header-content {
@@ -362,14 +360,13 @@ body {
 
 .tab-panel.active {
   display: block;
-  animation: tabFadeIn 0.28s var(--ease-out-expo) both;
-  will-change: transform, opacity;
+  animation: tabFadeIn 0.2s var(--ease-out-expo) both;
 }
 
 @keyframes tabFadeIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 4px, 0);
   }
   to {
     opacity: 1;
@@ -1725,22 +1722,21 @@ body {
   max-width: 520px;
   height: var(--nav-height);
   padding: 5px 6px;
-  background-color: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(226, 232, 240, 0.92);
+  background-color: rgba(255, 255, 255, 0.98);
+  border: 1px solid var(--border-hairline);
   border-radius: 9999px;
-  box-shadow: 0 10px 30px -6px rgba(15, 23, 42, 0.15), 0 2px 10px -2px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 8px 22px -6px rgba(15, 23, 42, 0.14);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   z-index: 50;
+  contain: layout style;
 }
 
 [data-theme="dark"] .bottom-nav {
-  background-color: rgba(17, 23, 38, 0.94);
-  border-color: rgba(51, 65, 85, 0.72);
-  box-shadow: 0 12px 32px -6px rgba(0, 0, 0, 0.55);
+  background-color: rgba(17, 23, 38, 0.98);
+  border-color: rgba(51, 65, 85, 0.78);
+  box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.45);
 }
 
 .nav-active-slider {
@@ -1752,7 +1748,7 @@ body {
   border-radius: 9999px;
   background-color: rgba(24, 119, 242, 0.12);
   transform: translate3d(calc(var(--nav-idx, 0) * 100%), 0, 0);
-  transition: transform 0.36s var(--ease-smooth), background-color 0.22s ease;
+  transition: transform 0.28s var(--ease-smooth);
   pointer-events: none;
   will-change: transform;
   z-index: 0;
@@ -5341,40 +5337,39 @@ body {
   pointer-events: none;
   overflow: hidden;
   z-index: 0;
+  contain: strict;
 }
 
 .snowflake {
   position: absolute;
   top: -18px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #dbeafe 72%, rgba(147, 197, 253, 0.35) 100%);
-  box-shadow: 0 0 6px rgba(147, 197, 253, 0.55);
+  background: rgba(191, 219, 254, 0.9);
   opacity: 0;
-  will-change: transform, opacity;
+  will-change: transform;
   animation: noelSnowFall linear infinite;
 }
 
 [data-theme="dark"] .snowflake {
-  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #e0f2fe 75%, rgba(186, 230, 253, 0.3) 100%);
-  box-shadow: 0 0 7px rgba(255, 255, 255, 0.7);
+  background: rgba(224, 242, 254, 0.85);
 }
 
 @keyframes noelSnowFall {
   0% {
-    transform: translate3d(0, -24px, 0) rotate(0deg);
+    transform: translate3d(0, -20px, 0);
     opacity: 0;
   }
   10% {
-    opacity: var(--sf-alpha, 0.72);
+    opacity: var(--sf-alpha, 0.65);
   }
   50% {
-    transform: translate3d(var(--sf-drift, 22px), 52vh, 0) rotate(180deg);
+    transform: translate3d(var(--sf-drift, 18px), 52vh, 0);
   }
   90% {
-    opacity: var(--sf-alpha, 0.72);
+    opacity: var(--sf-alpha, 0.65);
   }
   100% {
-    transform: translate3d(calc(var(--sf-drift, 22px) * -0.45), 104vh, 0) rotate(360deg);
+    transform: translate3d(calc(var(--sf-drift, 18px) * -0.4), 104vh, 0);
     opacity: 0;
   }
 }
@@ -5427,12 +5422,10 @@ body {
 
 @keyframes noelBulbGlow {
   0%, 100% {
-    opacity: 0.68;
-    filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.3));
+    opacity: 0.52;
   }
   50% {
     opacity: 1;
-    filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.85));
   }
 }
 
@@ -7061,89 +7054,17 @@ body.detail-page-open {
   border-radius: 6px;
 }
 
-/* CHRISTMAS MUSIC CONTROL IN DRAWER */
-.noel-music-drawer-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(220, 38, 38, 0.24);
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.06), rgba(22, 163, 74, 0.06));
-}
-
-.noel-music-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.noel-music-label-group {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.82rem;
-  font-weight: 800;
-  color: var(--text-primary);
-}
-
-.noel-music-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 9999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.noel-music-toggle-btn.is-playing {
-  background: #16a34a;
-  border-color: #16a34a;
-  color: #ffffff;
-}
-
-.noel-music-slider-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.noel-volume-slider {
-  flex: 1;
-  accent-color: #dc2626;
-  cursor: pointer;
-  height: 5px;
-}
-
-.noel-music-vol-pct {
-  min-width: 34px;
-  text-align: right;
-  font-size: 0.74rem;
-  font-weight: 800;
-  color: var(--text-secondary);
-}
-
 /* WELCOME / RELEASE NOTES POPUP (NATIVE MINIMALIST) */
 .welcome-noel-backdrop {
   position: fixed;
   inset: 0;
   z-index: 1250;
-  background: rgba(9, 13, 22, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(9, 13, 22, 0.58);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  animation: backdropFadeIn 0.2s var(--ease-out-expo) both;
+  animation: backdropFadeIn 0.18s var(--ease-out-expo) both;
 }
 
 .welcome-noel-card {

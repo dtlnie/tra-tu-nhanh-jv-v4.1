@@ -1053,7 +1053,7 @@
             </div>
 
             <div class="info-meta-row">
-              <span>Phiên bản: 3.14</span>
+              <span>Phiên bản: 3.14.1</span>
               <span class="dot-sep">·</span>
               <span>Tác giả: TungLam</span>
               <span class="dot-sep">·</span>
@@ -1267,30 +1267,6 @@
             </svg>
           </span>
         </button>
-      </div>
-
-      <div class="noel-music-drawer-card">
-        <div class="noel-music-top">
-          <span class="noel-music-label-group">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 18V5l12-2v13"/>
-              <circle cx="6" cy="18" r="3"/>
-              <circle cx="18" cy="16" r="3"/>
-            </svg>
-            <span>Nhạc Giáng Sinh</span>
-          </span>
-          <button type="button" id="btn-noel-music-toggle" class="noel-music-toggle-btn is-playing">
-            <span>Đang bật</span>
-          </button>
-        </div>
-        <div class="noel-music-slider-row">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-          </svg>
-          <input type="range" id="input-noel-music-volume" class="noel-volume-slider" min="0" max="100" step="1" value="35" aria-label="Âm lượng nhạc Giáng Sinh" />
-          <span id="noel-music-vol-label" class="noel-music-vol-pct">35%</span>
-        </div>
       </div>
     </div>
   </div>
@@ -1807,7 +1783,7 @@
     </div>
   </div>
 
-  <!-- WELCOME NOEL V3.14 POPUP -->
+  <!-- WELCOME NOEL V3.14.1 POPUP -->
   <div id="welcome-noel-modal" class="welcome-noel-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-noel-heading">
     <div class="welcome-noel-card">
       <div class="welcome-noel-header">
@@ -1818,7 +1794,7 @@
           </svg>
           <span>JraiFast</span>
           <span aria-hidden="true">·</span>
-          <span>Phiên bản 3.14</span>
+          <span>Phiên bản 3.14.1</span>
         </div>
         <button type="button" id="btn-welcome-close-x" class="sheet-close-btn" aria-label="Đóng thông báo">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -1836,12 +1812,12 @@
         <div class="welcome-noel-divider"></div>
 
         <div class="welcome-noel-section">
-          <p class="welcome-noel-section-label">Có gì mới trong 3.14 · Giáng Sinh</p>
+          <p class="welcome-noel-section-label">Có gì mới trong 3.14.1 · Giáng Sinh</p>
           <ul class="welcome-noel-release-list">
-            <li>Đổi nhạc nền Giáng Sinh sang giai điệu Jingle Bells mới.</li>
-            <li>Hỗ trợ nút quay lại trên thanh điều hướng để lùi thao tác thay vì thoát trang.</li>
-            <li>Tinh chỉnh hiệu ứng chuyển tab, đóng/mở cửa sổ mượt mà hơn.</li>
-            <li>Làm mới bảng thông báo gọn gàng, đồng bộ với giao diện chính.</li>
+            <li>Lưu tối đa 5 thao tác gần nhất khi bấm quay lại, lần thứ 6 mới thoát trang.</li>
+            <li>Phát nhạc Giáng Sinh khi mở bảng chào mừng và tự tắt khi đóng.</li>
+            <li>Loại bỏ thanh chỉnh âm lượng cho Mục lục gọn gàng hơn.</li>
+            <li>Tối ưu đồ họa nền giúp chuyển tab, cuộn trang và hiệu ứng mượt mà hơn.</li>
           </ul>
         </div>
 
@@ -1857,8 +1833,8 @@
     </div>
   </div>
 
-  <!-- CHRISTMAS BACKGROUND AUDIO -->
-  <audio id="noel-bgm-audio" src="/assets/noel-bgm.mp3?v=314" loop preload="metadata"></audio>
+  <!-- CHRISTMAS BACKGROUND AUDIO (PLAYS WHILE WELCOME POPUP IS OPEN) -->
+  <audio id="noel-bgm-audio" src="/assets/noel-bgm.mp3?v=3141" loop preload="auto" playsinline></audio>
 
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>
