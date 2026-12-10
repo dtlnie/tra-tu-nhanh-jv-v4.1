@@ -43,6 +43,7 @@
             </svg>
           </button>
           <div class="brand-title-wrap">
+            <span id="header-brand-logo" class="header-brand-logo" aria-hidden="true"></span>
             <span class="brand-title">JraiFast</span>
             <span class="author-tag">by TungLam</span>
           </div>
@@ -694,26 +695,11 @@
             <div class="auth-google-box">
               <div class="auth-google-head">
                 <h2 class="panel-title">Đăng Nhập / Đăng Ký JraiFast</h2>
-                <p class="panel-desc">Chọn đăng nhập nhanh bằng Google hoặc tạo tài khoản riêng bằng Tên đăng nhập &amp; Mật khẩu để lưu điểm Bảng Vàng, tùy biến hồ sơ và tham gia cộng đồng.</p>
-              </div>
-
-              <div class="auth-tabs-toggle" role="tablist">
-                <button type="button" id="btn-auth-tab-google" class="auth-toggle-btn active" role="tab" aria-selected="true">Tài khoản Google</button>
-                <button type="button" id="btn-auth-tab-username" class="auth-toggle-btn" role="tab" aria-selected="false">Tên đăng nhập</button>
-              </div>
-
-              <!-- AUTH MODE: GOOGLE -->
-              <div id="auth-panel-google" class="auth-panel-box">
-                <button type="button" id="btn-google-signin" class="btn-primary-full btn-google-signin">
-                  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                    <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81z"/>
-                  </svg>
-                  <span>Đăng nhập bằng Google</span>
-                </button>
+                <p class="panel-desc">Đăng nhập hoặc tạo tài khoản để lưu điểm Bảng Vàng, tùy biến hồ sơ và tham gia cộng đồng.</p>
               </div>
 
               <!-- AUTH MODE: USERNAME + PASSWORD -->
-              <div id="auth-panel-username" class="auth-panel-box hidden">
+              <div id="auth-panel-username" class="auth-panel-box">
                 <div class="auth-submode-row">
                   <button type="button" id="btn-user-mode-login" class="auth-submode-btn active">Đăng nhập</button>
                   <button type="button" id="btn-user-mode-register" class="auth-submode-btn">Đăng ký mới</button>
@@ -762,6 +748,18 @@
                   <button type="submit" id="btn-submit-username-register" class="btn-primary-full">Tạo tài khoản mới</button>
                 </form>
               </div>
+
+              <div class="auth-or-divider" aria-hidden="true"><span>hoặc</span></div>
+
+              <button type="button" id="btn-google-signin" class="btn-google-alt btn-google-signin">
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 5.04c1.66 0 3.15.57 4.32 1.69l3.24-3.24C17.6 1.66 15.05.6 12 .6 7.46.6 3.54 3.2 1.63 7l3.77 2.93C6.3 7.12 8.92 5.04 12 5.04z"/>
+                  <path fill="#4285F4" d="M23.49 12.27c0-.85-.08-1.67-.22-2.47H12v4.68h6.44a5.51 5.51 0 0 1-2.39 3.61l3.7 2.87c2.16-1.99 3.74-4.93 3.74-8.69z"/>
+                  <path fill="#FBBC05" d="M5.4 14.07A7.2 7.2 0 0 1 5.02 12c0-.72.13-1.42.38-2.07L1.63 7A11.38 11.38 0 0 0 .4 12c0 1.84.44 3.58 1.23 5l3.77-2.93z"/>
+                  <path fill="#34A853" d="M12 23.4c3.24 0 5.96-1.07 7.95-2.9l-3.7-2.87c-1.07.72-2.45 1.15-4.25 1.15-3.08 0-5.7-2.08-6.6-4.88L1.63 17c1.91 3.8 5.83 6.4 10.37 6.4z"/>
+                </svg>
+                <span>Đăng nhập / Đăng ký bằng Google</span>
+              </button>
 
               <button type="button" id="btn-export-local-legacy" class="btn-secondary-full hidden">
                 Xuất dữ liệu cũ trên trình duyệt (.JSON)
@@ -1052,8 +1050,28 @@
               </a>
             </div>
 
+            <!-- BRAND LOGO SHOWCASE & SELECTOR -->
+            <div class="brand-logo-showcase">
+              <div class="brand-logo-showcase-head">
+                <span class="brand-logo-showcase-title">Logo JraiFast (chọn để dùng)</span>
+                <span id="brand-logo-active-label" class="brand-logo-active-badge">Chữ J Sấm Sét</span>
+              </div>
+              <div class="brand-logo-options-grid">
+                <button type="button" class="brand-logo-option active" data-logo-choice="j-lightning">
+                  <span class="brand-logo-preview-box" data-logo-preview="j-lightning"></span>
+                  <span class="brand-logo-option-name">Chữ J Sấm Sét</span>
+                  <span class="brand-logo-option-sub">Ý tưởng của bạn · Đuôi tia sét Fast</span>
+                </button>
+                <button type="button" class="brand-logo-option" data-logo-choice="jraifast-crest">
+                  <span class="brand-logo-preview-box" data-logo-preview="jraifast-crest"></span>
+                  <span class="brand-logo-option-name">Cánh Én Nhà Rông</span>
+                  <span class="brand-logo-option-sub">Đề xuất · Mái nhà rông &amp; chữ JF</span>
+                </button>
+              </div>
+            </div>
+
             <div class="info-meta-row">
-              <span>Phiên bản: 3.14.1</span>
+              <span>Phiên bản: 3.15</span>
               <span class="dot-sep">·</span>
               <span>Tác giả: TungLam</span>
               <span class="dot-sep">·</span>
@@ -1783,7 +1801,7 @@
     </div>
   </div>
 
-  <!-- WELCOME NOEL V3.14.1 POPUP -->
+  <!-- WELCOME NOEL V3.15 POPUP -->
   <div id="welcome-noel-modal" class="welcome-noel-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-noel-heading">
     <div class="welcome-noel-card">
       <div class="welcome-noel-header">
@@ -1794,7 +1812,7 @@
           </svg>
           <span>JraiFast</span>
           <span aria-hidden="true">·</span>
-          <span>Phiên bản 3.14.1</span>
+          <span>Phiên bản 3.15</span>
         </div>
         <button type="button" id="btn-welcome-close-x" class="sheet-close-btn" aria-label="Đóng thông báo">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
@@ -1812,12 +1830,12 @@
         <div class="welcome-noel-divider"></div>
 
         <div class="welcome-noel-section">
-          <p class="welcome-noel-section-label">Có gì mới trong 3.14.1 · Giáng Sinh</p>
+          <p class="welcome-noel-section-label">Có gì mới trong 3.15 · Giáng Sinh</p>
           <ul class="welcome-noel-release-list">
-            <li>Lưu tối đa 5 thao tác gần nhất khi bấm quay lại, lần thứ 6 mới thoát trang.</li>
-            <li>Phát nhạc Giáng Sinh khi mở bảng chào mừng và tự tắt khi đóng.</li>
-            <li>Loại bỏ thanh chỉnh âm lượng cho Mục lục gọn gàng hơn.</li>
-            <li>Tối ưu đồ họa nền giúp chuyển tab, cuộn trang và hiệu ứng mượt mà hơn.</li>
+            <li>Ra mắt 2 mẫu logo mới (chữ J đuôi sấm sét &amp; huy hiệu JraiFast) có thể đổi trực tiếp.</li>
+            <li>Tự động phát nhạc Giáng Sinh khi mở web và tắt ngay khi đóng thông báo.</li>
+            <li>Gọn lại giao diện đăng nhập: hiện thẳng ô đăng nhập/đăng ký và nút Google bên dưới.</li>
+            <li>Căn chuẩn thẻ chủ đề trong chi tiết bài viết, ẩn thông báo khi theo dõi và thêm hiệu ứng tim, lưu, theo dõi mượt hơn.</li>
           </ul>
         </div>
 
@@ -1834,7 +1852,7 @@
   </div>
 
   <!-- CHRISTMAS BACKGROUND AUDIO (PLAYS WHILE WELCOME POPUP IS OPEN) -->
-  <audio id="noel-bgm-audio" src="/assets/noel-bgm.mp3?v=3141" loop preload="auto" playsinline></audio>
+  <audio id="noel-bgm-audio" src="/assets/noel-bgm.mp3?v=315" loop preload="auto" playsinline></audio>
 
   <!-- TOAST NOTIFICATION CONTAINER -->
   <div id="toast-container" class="toast-container"></div>

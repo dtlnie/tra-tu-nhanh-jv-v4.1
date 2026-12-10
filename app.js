@@ -202,6 +202,103 @@ import {
     `;
   }
 
+  // Helper tạo 2 mẫu Logo JraiFast (1: Chữ J đuôi sấm sét, 2: Cánh Én Nhà Rông)
+  const BRAND_LOGO_KEY = 'jraifast_brand_logo';
+  const BRAND_LOGO_LABELS = {
+    'j-lightning': 'Chữ J Sấm Sét',
+    'jraifast-crest': 'Cánh Én Nhà Rông'
+  };
+
+  function getBrandLogoSvg(variant = 'j-lightning', suffix = 'main') {
+    const bgId = `jfBg_${variant}_${suffix}`;
+    const boltId = `jfBolt_${variant}_${suffix}`;
+    if (variant === 'jraifast-crest') {
+      return `
+        <svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="${bgId}" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0d9488"/>
+              <stop offset="55%" stop-color="#0284c7"/>
+              <stop offset="100%" stop-color="#2563eb"/>
+            </linearGradient>
+          </defs>
+          <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" fill="url(#${bgId})"/>
+          <path d="M18 6.4L28.6 18.2H24.3L18 11.1L11.7 18.2H7.4L18 6.4Z" fill="#ffffff"/>
+          <path d="M18 13.6L20.4 16.4L18 19.2L15.6 16.4L18 13.6Z" fill="#fde047"/>
+          <path d="M10.4 21.4H25.6L22.9 24.5H15.6L14.2 26.2H21.2L18.8 29.2H10.6L13.6 25.4L10.4 21.4Z" fill="#ffffff" opacity="0.96"/>
+        </svg>
+      `;
+    }
+    return `
+      <svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="${bgId}" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#1d4ed8"/>
+            <stop offset="60%" stop-color="#0284c7"/>
+            <stop offset="100%" stop-color="#0ea5e9"/>
+          </linearGradient>
+          <linearGradient id="${boltId}" x1="8" y1="18" x2="20" y2="30" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#facc15"/>
+            <stop offset="100%" stop-color="#f59e0b"/>
+          </linearGradient>
+        </defs>
+        <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" fill="url(#${bgId})"/>
+        <path d="M13 7.4H25.2C26.2 7.4 27 8.2 27 9.2C27 10.2 26.2 11 25.2 11H22.2V20.2C22.2 24.2 19.6 26.8 15.8 27.1L17.4 23.4C18.2 22.9 18.6 21.8 18.6 20.2V11H13C12 11 11.2 10.2 11.2 9.2C11.2 8.2 12 7.4 13 7.4Z" fill="#ffffff"/>
+        <path d="M18.8 21.5L13.5 22.1L15.1 18.2L8.2 25.1L13.7 24.7L11.7 29.6L18.8 21.5Z" fill="url(#${boltId})"/>
+      </svg>
+    `;
+  }
+
+  function applyBrandLogoFavicon(variant) {
+    try {
+      const svg = getBrandLogoSvg(variant, 'fav').trim();
+      const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      let link = document.querySelector('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/svg+xml';
+        document.head.appendChild(link);
+      }
+      link.href = encoded;
+    } catch {}
+  }
+
+  function renderBrandLogoSystem(animateHeader = false) {
+    const variant = state.brandLogo === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+    if (el.headerBrandLogo) {
+      el.headerBrandLogo.innerHTML = getBrandLogoSvg(variant, 'hdr');
+      if (animateHeader) {
+        el.headerBrandLogo.classList.remove('is-logo-switching');
+        void el.headerBrandLogo.offsetWidth;
+        el.headerBrandLogo.classList.add('is-logo-switching');
+      }
+    }
+    if (el.brandLogoActiveLabel) {
+      el.brandLogoActiveLabel.textContent = BRAND_LOGO_LABELS[variant] || 'Chữ J Sấm Sét';
+    }
+    document.querySelectorAll('[data-logo-preview]').forEach(box => {
+      const key = box.getAttribute('data-logo-preview');
+      if (key && !box.innerHTML.trim()) {
+        box.innerHTML = getBrandLogoSvg(key, `prev_${key}`);
+      }
+    });
+    document.querySelectorAll('[data-logo-choice]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-logo-choice') === variant);
+    });
+    applyBrandLogoFavicon(variant);
+  }
+
+  function setBrandLogoVariant(variant) {
+    const next = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+    state.brandLogo = next;
+    try {
+      localStorage.setItem(BRAND_LOGO_KEY, next);
+    } catch {}
+    renderBrandLogoSystem(true);
+  }
+
   // ==========================================================================
   // STATE MANAGEMENT
   // ==========================================================================
@@ -212,6 +309,7 @@ import {
     direction: 'vi-jrai', // 'vi-jrai' hoặc 'jrai-vi'
     currentMatchedWord: null,
     theme: localStorage.getItem('app_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+    brandLogo: localStorage.getItem('jraifast_brand_logo') || 'j-lightning',
 
     // 2-Phase 10-word recall practice
     quiz: {
@@ -252,8 +350,12 @@ import {
     pendingUploadStickerUrl: '',
     recentlyAnimatedLikeThreadId: null,
     recentlyAnimatedSaveThreadId: null,
+    recentlyAnimatedFollowUid: null,
+    recentlyAnimatedFavWordId: null,
     likeAnimTimer: null,
     saveAnimTimer: null,
+    followAnimTimer: null,
+    favAnimTimer: null,
     activeTab: 'tab-translate',
     actionHistory: [],
     ignorePopCount: 0,
@@ -307,6 +409,8 @@ import {
   // ==========================================================================
   const el = {
     html: document.documentElement,
+    headerBrandLogo: document.getElementById('header-brand-logo'),
+    brandLogoActiveLabel: document.getElementById('brand-logo-active-label'),
     statBadge: document.getElementById('dictionary-stat-badge'),
     btnFeedDrawerOpen: document.getElementById('btn-feed-drawer-open'),
     btnTheme: document.getElementById('btn-theme-toggle'),
@@ -408,9 +512,6 @@ import {
     // Tab 5: Account & Admin
     accountGuestView: document.getElementById('account-guest-view'),
     accountLoggedView: document.getElementById('account-logged-view'),
-    btnAuthTabGoogle: document.getElementById('btn-auth-tab-google'),
-    btnAuthTabUsername: document.getElementById('btn-auth-tab-username'),
-    authPanelGoogle: document.getElementById('auth-panel-google'),
     authPanelUsername: document.getElementById('auth-panel-username'),
     btnUserModeLogin: document.getElementById('btn-user-mode-login'),
     btnUserModeRegister: document.getElementById('btn-user-mode-register'),
@@ -779,6 +880,7 @@ import {
           state.favoriteWords = Array.isArray(favWords) ? favWords : [];
           state.favoritesLoadedForUid = finalProfile.id;
           updateFavButtonState();
+          syncBrowseFavButtons();
           updateAuthUI();
           updateFeedDrawerCounts();
           if (!el.savedWordsModal?.classList.contains('hidden')) {
@@ -1616,6 +1718,47 @@ import {
     }, 560);
   }
 
+  function triggerFollowAnimation(targetUid) {
+    if (!targetUid) return;
+    state.recentlyAnimatedFollowUid = targetUid;
+    if (state.followAnimTimer) clearTimeout(state.followAnimTimer);
+    const selectors = [
+      `[data-detail-follow-uid="${targetUid}"]`,
+      `[data-row-follow-uid="${targetUid}"]`,
+      `[data-unfollow-uid="${targetUid}"]`
+    ];
+    if (state.activeViewingUserId === targetUid && el.btnToggleFollowUser) {
+      selectors.push('#btn-toggle-follow-user');
+    }
+    applyPulseToButtons(selectors.join(', '), 'is-animating-follow');
+    state.followAnimTimer = setTimeout(() => {
+      if (state.recentlyAnimatedFollowUid === targetUid) {
+        state.recentlyAnimatedFollowUid = null;
+      }
+      document.querySelectorAll('.is-animating-follow').forEach(b => b.classList.remove('is-animating-follow'));
+    }, 540);
+  }
+
+  function triggerFavWordAnimation(wordId) {
+    state.recentlyAnimatedFavWordId = wordId || null;
+    if (state.favAnimTimer) clearTimeout(state.favAnimTimer);
+    if (el.btnFavTarget) {
+      el.btnFavTarget.classList.remove('is-animating-save');
+      void el.btnFavTarget.offsetWidth;
+      el.btnFavTarget.classList.add('is-animating-save');
+    }
+    if (wordId) {
+      applyPulseToButtons(`[data-browse-fav-id="${wordId}"]`, 'is-animating-save');
+    }
+    state.favAnimTimer = setTimeout(() => {
+      if (state.recentlyAnimatedFavWordId === wordId) {
+        state.recentlyAnimatedFavWordId = null;
+      }
+      el.btnFavTarget?.classList.remove('is-animating-save');
+      document.querySelectorAll('.btn-browse-fav.is-animating-save').forEach(b => b.classList.remove('is-animating-save'));
+    }, 560);
+  }
+
   const overlayCloseTimers = new WeakMap();
 
   function isOverlayVisible(node) {
@@ -1889,7 +2032,7 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_14_1_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_15_snooze_until';
   let welcomeAudioUnlockCleanup = null;
 
   function stopWelcomeAudio() {
@@ -1910,38 +2053,64 @@ import {
     if (!audio || !state.welcomePopupOpen) return;
     audio.volume = 0.48;
     audio.muted = false;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        if (!state.welcomePopupOpen || welcomeAudioUnlockCleanup) return;
-        const onUnlock = (e) => {
-          if (!state.welcomePopupOpen) {
-            stopWelcomeAudio();
+    const attachUnlock = () => {
+      if (!state.welcomePopupOpen || welcomeAudioUnlockCleanup) return;
+      const onUnlock = (e) => {
+        if (!state.welcomePopupOpen) {
+          stopWelcomeAudio();
+          return;
+        }
+        const target = e.target;
+        if (target && typeof target.closest === 'function') {
+          if (target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h')) {
             return;
           }
-          const target = e.target;
-          if (target && typeof target.closest === 'function') {
-            if (
-              target === el.welcomeNoelModal ||
-              target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h')
-            ) {
-              return;
-            }
-          }
-          audio.volume = 0.48;
-          audio.muted = false;
-          audio.play().catch(() => {});
+        }
+        if (target === el.welcomeNoelModal) {
+          return;
+        }
+        audio.volume = 0.48;
+        audio.muted = false;
+        audio.play().then(() => {
           if (welcomeAudioUnlockCleanup) {
             welcomeAudioUnlockCleanup();
             welcomeAudioUnlockCleanup = null;
           }
-        };
-        document.addEventListener('pointerdown', onUnlock, { passive: true, capture: true });
-        document.addEventListener('keydown', onUnlock, { passive: true, capture: true });
-        welcomeAudioUnlockCleanup = () => {
-          document.removeEventListener('pointerdown', onUnlock, { capture: true });
-          document.removeEventListener('keydown', onUnlock, { capture: true });
-        };
+        }).catch(() => {});
+      };
+      const onReadyPlay = () => {
+        if (!state.welcomePopupOpen || !audio.paused) return;
+        audio.volume = 0.48;
+        audio.muted = false;
+        audio.play().then(() => {
+          if (welcomeAudioUnlockCleanup) {
+            welcomeAudioUnlockCleanup();
+            welcomeAudioUnlockCleanup = null;
+          }
+        }).catch(() => {});
+      };
+      document.addEventListener('pointerdown', onUnlock, { passive: true, capture: true });
+      document.addEventListener('touchstart', onUnlock, { passive: true, capture: true });
+      document.addEventListener('click', onUnlock, { passive: true, capture: true });
+      document.addEventListener('keydown', onUnlock, { passive: true, capture: true });
+      audio.addEventListener('canplaythrough', onReadyPlay, { once: true });
+      welcomeAudioUnlockCleanup = () => {
+        document.removeEventListener('pointerdown', onUnlock, { capture: true });
+        document.removeEventListener('touchstart', onUnlock, { capture: true });
+        document.removeEventListener('click', onUnlock, { capture: true });
+        document.removeEventListener('keydown', onUnlock, { capture: true });
+        audio.removeEventListener('canplaythrough', onReadyPlay);
+      };
+    };
+
+    try {
+      if (audio.readyState === 0) audio.load();
+    } catch {}
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        attachUnlock();
       });
     }
   }
@@ -2210,14 +2379,12 @@ import {
       return;
     }
     if (!targetUid || targetUid === state.currentUser.id) return;
-    const target = state.users.find(u => u.id === targetUid);
-    const targetName = target ? target.name : 'thành viên này';
     const isFollowing = state.followEdges.some(
       e => e.followerUid === state.currentUser.id && e.targetUid === targetUid
     );
+    triggerFollowAnimation(targetUid);
     try {
       await toggleFollowInCloud(state.currentUser.id, targetUid, isFollowing);
-      showToast(isFollowing ? `Đã hủy theo dõi ${targetName}.` : `Đã theo dõi ${targetName}!`);
     } catch (err) {
       console.error(err);
       showToast('Không thể cập nhật theo dõi.', true);
@@ -2382,7 +2549,7 @@ import {
             <div class="thread-top-right">
               ${pinTagHtml}
               ${!isAuthor && parentAuthorId ? `
-                <button type="button" class="detail-follow-pill ${isFollowingAuthor ? 'is-following' : ''}" data-detail-follow-uid="${escapeHTML(parentAuthorId)}">
+                <button type="button" class="detail-follow-pill ${isFollowingAuthor ? 'is-following' : ''} ${state.recentlyAnimatedFollowUid === parentAuthorId ? 'is-animating-follow' : ''}" data-detail-follow-uid="${escapeHTML(parentAuthorId)}">
                   ${isFollowingAuthor ? 'Đang theo dõi' : '+ Theo dõi'}
                 </button>
               ` : ''}
@@ -2812,7 +2979,7 @@ import {
           </div>
         </div>
         ${!isSelf ? `
-          <button type="button" class="detail-follow-pill ${isFollowing ? 'is-following' : ''}" data-row-follow-uid="${escapeHTML(uid)}">
+          <button type="button" class="detail-follow-pill ${isFollowing ? 'is-following' : ''} ${state.recentlyAnimatedFollowUid === uid ? 'is-animating-follow' : ''}" data-row-follow-uid="${escapeHTML(uid)}">
             ${isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
           </button>
         ` : '<span class="activity-self-label">Bạn</span>'}
@@ -2979,7 +3146,7 @@ import {
             <span class="activity-account-sub">${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} pts` : 'Thành viên'}</span>
           </div>
         </div>
-        <button type="button" class="detail-follow-pill is-following" data-unfollow-uid="${escapeHTML(uid)}">
+        <button type="button" class="detail-follow-pill is-following ${state.recentlyAnimatedFollowUid === uid ? 'is-animating-follow' : ''}" data-unfollow-uid="${escapeHTML(uid)}">
           Đang theo dõi
         </button>
       `;
@@ -3601,11 +3768,13 @@ import {
       if (isSelf) {
         el.btnToggleFollowUser.textContent = 'Hồ sơ của bạn';
         el.btnToggleFollowUser.classList.add('following');
+        el.btnToggleFollowUser.classList.remove('is-animating-follow');
         el.btnToggleFollowUser.disabled = true;
       } else {
         el.btnToggleFollowUser.disabled = false;
         const isFollowing = Boolean(state.currentUser && followerUids.includes(state.currentUser.id));
         el.btnToggleFollowUser.classList.toggle('following', isFollowing);
+        el.btnToggleFollowUser.classList.toggle('is-animating-follow', state.recentlyAnimatedFollowUid === user.id);
         el.btnToggleFollowUser.textContent = isFollowing ? 'Đang theo dõi' : '+ Theo dõi';
       }
     }
@@ -3706,9 +3875,9 @@ import {
       e => e.followerUid === state.currentUser.id && e.targetUid === target.id
     );
 
+    triggerFollowAnimation(target.id);
     try {
       await toggleFollowInCloud(state.currentUser.id, target.id, isFollowing);
-      showToast(isFollowing ? `Đã hủy theo dõi ${target.name}.` : `Đã theo dõi ${target.name}!`);
     } catch (err) {
       console.error(err);
       showToast('Không thể cập nhật theo dõi.', true);
@@ -5254,6 +5423,17 @@ import {
     if (isBrowse) renderBrowseList();
   }
 
+  function syncBrowseFavButtons() {
+    if (!el.browseDictionaryList) return;
+    el.browseDictionaryList.querySelectorAll('[data-browse-fav-id]').forEach(btn => {
+      const cid = btn.getAttribute('data-browse-fav-id') || '';
+      const isFav = Boolean(state.currentUser && cid && state.favoriteWordIds.includes(cid));
+      btn.classList.toggle('fav-active', isFav);
+      btn.classList.toggle('is-animating-save', state.recentlyAnimatedFavWordId === cid);
+      btn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+    });
+  }
+
   function renderBrowseList() {
     if (!el.browseDictionaryList) return;
 
@@ -5284,6 +5464,8 @@ import {
     }
 
     filtered.forEach(item => {
+      const cleanId = sanitizeId(String(item.id || item.tiengViet), 'fav');
+      const isFav = Boolean(state.currentUser && state.favoriteWordIds.includes(cleanId));
       const row = document.createElement('div');
       row.className = 'word-row';
       row.innerHTML = `
@@ -5293,6 +5475,9 @@ import {
         </div>
         <div class="word-meta">
           <span class="word-type-text">${escapeHTML(item.loaiTu || 'Từ')}</span>
+          <button type="button" class="btn-browse-fav ${isFav ? 'fav-active' : ''}" data-browse-fav-id="${escapeHTML(cleanId)}" aria-label="${isFav ? 'Bỏ lưu từ' : 'Lưu từ'}" aria-pressed="${isFav ? 'true' : 'false'}" title="${isFav ? 'Bỏ lưu từ' : 'Lưu từ'}">
+            ${getBookmarkSvg(isFav, 14)}
+          </button>
           <button class="inline-audio-btn btn-browse-speak" aria-label="Phát âm" title="Phát âm">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
@@ -5303,7 +5488,7 @@ import {
       `;
 
       row.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-browse-speak')) return;
+        if (e.target.closest('.btn-browse-speak') || e.target.closest('.btn-browse-fav')) return;
         switchTab('tab-translate');
         if (el.searchInput) {
           state.direction = 'vi-jrai';
@@ -5311,6 +5496,25 @@ import {
           if (el.targetLangLabel) el.targetLangLabel.textContent = 'Tiếng Jrai';
           el.searchInput.value = item.tiengViet;
           performSearch(item.tiengViet);
+        }
+      });
+
+      const favBtn = row.querySelector('.btn-browse-fav');
+      favBtn?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!state.currentUser) {
+          showToast('Vui lòng đăng nhập tài khoản để lưu từ yêu thích!');
+          switchTab('tab-account');
+          return;
+        }
+        const currentlyFav = state.favoriteWordIds.includes(cleanId);
+        triggerFavWordAnimation(cleanId);
+        try {
+          const added = await toggleFavoriteInCloud(state.currentUser.id, item, currentlyFav);
+          showToast(added ? 'Đã lưu từ vào mục yêu thích trên tài khoản.' : 'Đã bỏ lưu khỏi mục yêu thích.');
+        } catch (err) {
+          console.error(err);
+          showToast('Không thể cập nhật mục yêu thích.', true);
         }
       });
 
@@ -6071,13 +6275,9 @@ import {
         switchTab('tab-account');
         return;
       }
-      el.btnFavTarget.classList.remove('is-animating-save');
-      void el.btnFavTarget.offsetWidth;
-      el.btnFavTarget.classList.add('is-animating-save');
-      setTimeout(() => el.btnFavTarget?.classList.remove('is-animating-save'), 560);
-
       const cleanId = sanitizeId(String(state.currentMatchedWord.id || state.currentMatchedWord.tiengViet), 'fav');
       const isFav = state.favoriteWordIds.includes(cleanId);
+      triggerFavWordAnimation(cleanId);
       try {
         const added = await toggleFavoriteInCloud(state.currentUser.id, state.currentMatchedWord, isFav);
         showToast(added ? 'Đã lưu từ vào mục yêu thích trên tài khoản.' : 'Đã bỏ lưu khỏi mục yêu thích.');
@@ -6275,18 +6475,13 @@ import {
     el.btnQuizRestart?.addEventListener('click', startStudyQuiz);
 
     // 5. Account, Username Auth, Google Link & Contact Info
-    el.btnAuthTabGoogle?.addEventListener('click', () => {
-      el.btnAuthTabGoogle?.classList.add('active');
-      el.btnAuthTabUsername?.classList.remove('active');
-      el.authPanelGoogle?.classList.remove('hidden');
-      el.authPanelUsername?.classList.add('hidden');
+    document.querySelectorAll('[data-logo-choice]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const choice = btn.getAttribute('data-logo-choice');
+        if (choice) setBrandLogoVariant(choice);
+      });
     });
-    el.btnAuthTabUsername?.addEventListener('click', () => {
-      el.btnAuthTabUsername?.classList.add('active');
-      el.btnAuthTabGoogle?.classList.remove('active');
-      el.authPanelUsername?.classList.remove('hidden');
-      el.authPanelGoogle?.classList.add('hidden');
-    });
+
     el.btnUserModeLogin?.addEventListener('click', () => {
       el.btnUserModeLogin?.classList.add('active');
       el.btnUserModeRegister?.classList.remove('active');
@@ -6332,6 +6527,7 @@ import {
   // ==========================================================================
   function bootstrap() {
     initTheme();
+    renderBrandLogoSystem(false);
     initWelcomePopup();
     initUsersAndAuth();
     initThreadsCommunity();
