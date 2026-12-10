@@ -309,6 +309,38 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'participantA', 'participantB', 'participantIds', 'lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'readAtB', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'participantA', 'participantB', 'participantIds', 'lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'readAtB', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.participantA) &&
+        isValidId(data.participantB) &&
+        data.participantA < data.participantB &&
+        data.id == (data.participantA + '_' + data.participantB) &&
+        data.participantIds is list &&
+        data.participantIds.size() == 2 &&
+        data.participantIds[0] == data.participantA &&
+        data.participantIds[1] == data.participantB &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
+        data.lastSenderUid is string && data.lastSenderUid.size() <= 128 &&
+        data.lastMessageAt is timestamp &&
+        data.readAtA is int && data.readAtA >= 0 &&
+        data.readAtB is int && data.readAtB >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'senderUid', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'senderUid', 'text', 'sticker', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.senderUid) &&
+        data.text is string && data.text.size() <= 1000 &&
+        (!('sticker' in data) || isValidStickerRef(data.sticker)) &&
+        (data.text.size() >= 1 || ('sticker' in data)) &&
+        data.createdAt is timestamp;
+    }
+
     // 4. Collection Rules
     match /test/connection {
       allow get: if true;
@@ -488,6 +520,75 @@ service cloud.firestore {
           existing().authorUid == request.auth.uid ||
           isAdmin() ||
           (exists(/databases/$(database)/documents/threads/$(threadId)) && get(/databases/$(database)/documents/threads/$(threadId)).data.authorUid == request.auth.uid)
+        );
+      }
+    }
+
+    match /conversations/{convId} {
+      allow get: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+
+      allow create: if isSignedIn() &&
+        isValidId(convId) &&
+        isValidConversation(incoming()) &&
+        incoming().id == convId &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastMessageAt == request.time &&
+        (incoming().lastSenderUid == '' || incoming().lastSenderUid == request.auth.uid) &&
+        exists(/databases/$(database)/documents/follows/$(incoming().participantA + '_' + incoming().participantB)) &&
+        exists(/databases/$(database)/documents/follows/$(incoming().participantB + '_' + incoming().participantA));
+
+      allow update: if isSignedIn() &&
+        isValidId(convId) &&
+        isValidConversation(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().participantA == existing().participantA &&
+        incoming().participantB == existing().participantB &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        request.auth.uid in existing().participantIds && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['readAtA', 'updatedAt']) &&
+            request.auth.uid == existing().participantA &&
+            incoming().readAtA >= existing().readAtA) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['readAtB', 'updatedAt']) &&
+            request.auth.uid == existing().participantB &&
+            incoming().readAtB >= existing().readAtB) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'updatedAt']) &&
+            request.auth.uid == existing().participantA &&
+            incoming().lastSenderUid == request.auth.uid &&
+            incoming().lastMessageAt == request.time) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtB', 'updatedAt']) &&
+            request.auth.uid == existing().participantB &&
+            incoming().lastSenderUid == request.auth.uid &&
+            incoming().lastMessageAt == request.time)
+        );
+
+      allow delete: if isAdmin() && isValidId(convId);
+
+      match /messages/{msgId} {
+        allow get: if isSignedIn() && isValidId(convId) && isValidId(msgId) &&
+          exists(/databases/$(database)/documents/conversations/$(convId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+        allow list: if isSignedIn() && isValidId(convId) &&
+          exists(/databases/$(database)/documents/conversations/$(convId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+
+        allow create: if isSignedIn() &&
+          isValidId(convId) &&
+          isValidId(msgId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().id == msgId &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/conversations/$(convId)) &&
+          request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(convId) && isValidId(msgId) && (
+          existing().senderUid == request.auth.uid || isAdmin()
         );
       }
     }

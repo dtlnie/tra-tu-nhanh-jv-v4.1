@@ -23,7 +23,9 @@ import {
   deleteDoc,
   collection,
   query,
+  where,
   orderBy,
+  limit,
   onSnapshot,
   serverTimestamp,
   writeBatch,
@@ -38,6 +40,13 @@ import {
   getDownloadURL
 } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
+import logoJLightningUrl from './assets/images/logo_j_lightning_1796906847959.jpg';
+import logoJraiFastCrestUrl from './assets/images/logo_jraifast_crest_1796906846912.jpg';
+
+export const BRAND_LOGO_URLS = {
+  'j-lightning': logoJLightningUrl,
+  'jraifast-crest': logoJraiFastCrestUrl
+} as const;
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -4340,3 +4349,240 @@ export async function tryAutoMigrateLegacyOnAdminLogin(): Promise<{
   localStorage.setItem('jraifast_legacy_migrated_v1', '1');
   return { migrated: true, ...res };
 }
+
+// ============================================================================
+// MUTUAL FRIENDS & REAL-TIME DIRECT MESSAGING
+// ============================================================================
+export interface ConversationItem {
+  id: string;
+  participantA: string;
+  participantB: string;
+  participantIds: string[];
+  lastMessageText: string;
+  lastSenderUid: string;
+  lastMessageAt: number;
+  readAtA: number;
+  readAtB: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  senderUid: string;
+  text: string;
+  sticker?: StickerRef;
+  createdAt: number;
+}
+
+export function getConversationId(uidA: string, uidB: string): string {
+  const a = sanitizeId(uidA, 'usr');
+  const b = sanitizeId(uidB, 'usr');
+  return a < b ? `${a}_${b}` : `${b}_${a}`;
+}
+
+export function getSortedParticipants(uidA: string, uidB: string): [string, string] {
+  const a = sanitizeId(uidA, 'usr');
+  const b = sanitizeId(uidB, 'usr');
+  return a < b ? [a, b] : [b, a];
+}
+
+export function subscribeUserConversations(
+  uid: string,
+  onUpdate: (convs: ConversationItem[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const cleanUid = sanitizeId(uid, 'usr');
+  const q = query(
+    collection(db, 'conversations'),
+    where('participantIds', 'array-contains', cleanUid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    snap => {
+      const list: ConversationItem[] = snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id: d.id,
+          participantA: String(data.participantA || ''),
+          participantB: String(data.participantB || ''),
+          participantIds: Array.isArray(data.participantIds) ? data.participantIds.map(String) : [],
+          lastMessageText: String(data.lastMessageText || ''),
+          lastSenderUid: String(data.lastSenderUid || ''),
+          lastMessageAt: timestampToMillis(data.lastMessageAt),
+          readAtA: typeof data.readAtA === 'number' ? data.readAtA : 0,
+          readAtB: typeof data.readAtB === 'number' ? data.readAtB : 0,
+          createdAt: timestampToMillis(data.createdAt),
+          updatedAt: timestampToMillis(data.updatedAt)
+        };
+      });
+      list.sort((a, b) => (b.lastMessageAt || b.updatedAt) - (a.lastMessageAt || a.updatedAt));
+      onUpdate(list);
+    },
+    error => {
+      console.warn('subscribeUserConversations listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeConversationMessages(
+  convId: string,
+  onUpdate: (messages: ChatMessageItem[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const cleanConvId = sanitizeId(convId, 'conv');
+  const q = query(
+    collection(db, 'conversations', cleanConvId, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    snap => {
+      const list: ChatMessageItem[] = snap.docs.map(d => {
+        const data = d.data();
+        const stk = sanitizeStickerRef(data.sticker);
+        return {
+          id: d.id,
+          senderUid: String(data.senderUid || ''),
+          text: String(data.text || ''),
+          ...(stk ? { sticker: stk } : {}),
+          createdAt: timestampToMillis(data.createdAt)
+        };
+      });
+      onUpdate(list);
+    },
+    error => {
+      console.warn('subscribeConversationMessages listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function ensureMutualConversationInCloud(
+  myUid: string,
+  friendUid: string
+): Promise<string> {
+  const [participantA, participantB] = getSortedParticipants(myUid, friendUid);
+  const convId = `${participantA}_${participantB}`;
+  const convRef = doc(db, 'conversations', convId);
+  try {
+    const snap = await getDoc(convRef);
+    if (!snap.exists()) {
+      const nowMs = Date.now();
+      await setDoc(convRef, {
+        id: convId,
+        participantA,
+        participantB,
+        participantIds: [participantA, participantB],
+        lastMessageText: '',
+        lastSenderUid: '',
+        lastMessageAt: serverTimestamp(),
+        readAtA: myUid === participantA ? nowMs : 0,
+        readAtB: myUid === participantB ? nowMs : 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+    return convId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `conversations/${convId}`);
+  }
+}
+
+export async function sendChatMessageInCloud(
+  myUid: string,
+  friendUid: string,
+  payload: { text?: string; sticker?: StickerRef | null }
+): Promise<string> {
+  const cleanMyUid = sanitizeId(myUid, 'usr');
+  const cleanFriendUid = sanitizeId(friendUid, 'usr');
+  const [participantA, participantB] = getSortedParticipants(cleanMyUid, cleanFriendUid);
+  const convId = `${participantA}_${participantB}`;
+  const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanText = String(payload.text || '').trim().slice(0, 1000);
+  const cleanSticker = sanitizeStickerRef(payload.sticker);
+  if (!cleanText && !cleanSticker) {
+    throw new Error('Vui lòng nhập tin nhắn hoặc chọn nhãn dán.');
+  }
+
+  const previewText = cleanText
+    ? cleanText.slice(0, 200)
+    : `[Nhãn dán: ${(cleanSticker?.name || 'Sticker').slice(0, 40)}]`;
+
+  const convRef = doc(db, 'conversations', convId);
+  const msgRef = doc(db, 'conversations', convId, 'messages', msgId);
+  const readKey = cleanMyUid === participantA ? 'readAtA' : 'readAtB';
+  const nowMs = Date.now();
+
+  try {
+    const convSnap = await getDoc(convRef);
+    const batch = writeBatch(db);
+    if (!convSnap.exists()) {
+      batch.set(convRef, {
+        id: convId,
+        participantA,
+        participantB,
+        participantIds: [participantA, participantB],
+        lastMessageText: previewText,
+        lastSenderUid: cleanMyUid,
+        lastMessageAt: serverTimestamp(),
+        readAtA: cleanMyUid === participantA ? nowMs : 0,
+        readAtB: cleanMyUid === participantB ? nowMs : 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      const existingData = convSnap.data();
+      const prevRead = Number(existingData?.[readKey]) || 0;
+      batch.update(convRef, {
+        lastMessageText: previewText,
+        lastSenderUid: cleanMyUid,
+        lastMessageAt: serverTimestamp(),
+        [readKey]: Math.max(nowMs, prevRead + 1),
+        updatedAt: serverTimestamp()
+      });
+    }
+    batch.set(msgRef, {
+      id: msgId,
+      senderUid: cleanMyUid,
+      text: cleanText,
+      ...(cleanSticker ? { sticker: cleanSticker } : {}),
+      createdAt: serverTimestamp()
+    });
+    await batch.commit();
+    return msgId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `conversations/${convId}/messages/${msgId}`);
+  }
+}
+
+export async function markConversationReadInCloud(
+  conv: ConversationItem,
+  myUid: string
+): Promise<void> {
+  if (!conv || !conv.id || !myUid) return;
+  const cleanMyUid = sanitizeId(myUid, 'usr');
+  const isA = cleanMyUid === conv.participantA;
+  const isB = cleanMyUid === conv.participantB;
+  if (!isA && !isB) return;
+
+  const currentReadAt = isA ? conv.readAtA : conv.readAtB;
+  const lastActivity = conv.lastMessageAt || 0;
+  if (lastActivity > 0 && currentReadAt >= lastActivity) return;
+  if (!lastActivity && currentReadAt > 0) return;
+
+  const readField = isA ? 'readAtA' : 'readAtB';
+  const nextMs = Math.max(Date.now(), lastActivity, currentReadAt + 1);
+  try {
+    await updateDoc(doc(db, 'conversations', conv.id), {
+      [readField]: nextMs,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    console.warn('markConversationReadInCloud warning:', error);
+  }
+}
+

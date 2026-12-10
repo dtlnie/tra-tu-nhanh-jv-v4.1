@@ -95,7 +95,14 @@ import {
   uploadReplyMediaFile,
   subscribeStickers,
   submitStickerInCloud,
-  sanitizeStickerUrl
+  sanitizeStickerUrl,
+  BRAND_LOGO_URLS,
+  getConversationId,
+  subscribeUserConversations,
+  subscribeConversationMessages,
+  ensureMutualConversationInCloud,
+  sendChatMessageInCloud,
+  markConversationReadInCloud
 } from './src/firebase-client.ts';
 
 (() => {
@@ -209,66 +216,32 @@ import {
     'jraifast-crest': 'Cánh Én Nhà Rông'
   };
 
-  function getBrandLogoSvg(variant = 'j-lightning', suffix = 'main') {
-    const bgId = `jfBg_${variant}_${suffix}`;
-    const boltId = `jfBolt_${variant}_${suffix}`;
-    if (variant === 'jraifast-crest') {
-      return `
-        <svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <defs>
-            <linearGradient id="${bgId}" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#0d9488"/>
-              <stop offset="55%" stop-color="#0284c7"/>
-              <stop offset="100%" stop-color="#2563eb"/>
-            </linearGradient>
-          </defs>
-          <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" fill="url(#${bgId})"/>
-          <path d="M18 6.4L28.6 18.2H24.3L18 11.1L11.7 18.2H7.4L18 6.4Z" fill="#ffffff"/>
-          <path d="M18 13.6L20.4 16.4L18 19.2L15.6 16.4L18 13.6Z" fill="#fde047"/>
-          <path d="M10.4 21.4H25.6L22.9 24.5H15.6L14.2 26.2H21.2L18.8 29.2H10.6L13.6 25.4L10.4 21.4Z" fill="#ffffff" opacity="0.96"/>
-        </svg>
-      `;
-    }
-    return `
-      <svg viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="${bgId}" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#1d4ed8"/>
-            <stop offset="60%" stop-color="#0284c7"/>
-            <stop offset="100%" stop-color="#0ea5e9"/>
-          </linearGradient>
-          <linearGradient id="${boltId}" x1="8" y1="18" x2="20" y2="30" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#fef08a"/>
-            <stop offset="50%" stop-color="#facc15"/>
-            <stop offset="100%" stop-color="#f59e0b"/>
-          </linearGradient>
-        </defs>
-        <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" fill="url(#${bgId})"/>
-        <path d="M13 7.4H25.2C26.2 7.4 27 8.2 27 9.2C27 10.2 26.2 11 25.2 11H22.2V20.2C22.2 24.2 19.6 26.8 15.8 27.1L17.4 23.4C18.2 22.9 18.6 21.8 18.6 20.2V11H13C12 11 11.2 10.2 11.2 9.2C11.2 8.2 12 7.4 13 7.4Z" fill="#ffffff"/>
-        <path d="M18.8 21.5L13.5 22.1L15.1 18.2L8.2 25.1L13.7 24.7L11.7 29.6L18.8 21.5Z" fill="url(#${boltId})"/>
-      </svg>
-    `;
+  function getBrandLogoImgHtml(variant = 'j-lightning') {
+    const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+    const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
+    const alt = BRAND_LOGO_LABELS[key] || 'JraiFast Logo';
+    return `<img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" referrerpolicy="no-referrer" />`;
   }
 
   function applyBrandLogoFavicon(variant) {
     try {
-      const svg = getBrandLogoSvg(variant, 'fav').trim();
-      const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+      const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
       let link = document.querySelector('link[rel="icon"]');
       if (!link) {
         link = document.createElement('link');
         link.rel = 'icon';
-        link.type = 'image/svg+xml';
+        link.type = 'image/jpeg';
         document.head.appendChild(link);
       }
-      link.href = encoded;
+      link.href = src;
     } catch {}
   }
 
   function renderBrandLogoSystem(animateHeader = false) {
     const variant = state.brandLogo === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
     if (el.headerBrandLogo) {
-      el.headerBrandLogo.innerHTML = getBrandLogoSvg(variant, 'hdr');
+      el.headerBrandLogo.innerHTML = getBrandLogoImgHtml(variant);
       if (animateHeader) {
         el.headerBrandLogo.classList.remove('is-logo-switching');
         void el.headerBrandLogo.offsetWidth;
@@ -281,7 +254,7 @@ import {
     document.querySelectorAll('[data-logo-preview]').forEach(box => {
       const key = box.getAttribute('data-logo-preview');
       if (key && !box.innerHTML.trim()) {
-        box.innerHTML = getBrandLogoSvg(key, `prev_${key}`);
+        box.innerHTML = getBrandLogoImgHtml(key);
       }
     });
     document.querySelectorAll('[data-logo-choice]').forEach(btn => {
@@ -332,6 +305,14 @@ import {
     favoritesUnsub: null,
     savedThreadIds: [],
     savedThreadsUnsub: null,
+    conversations: [],
+    conversationsUnsub: null,
+    activeChatFriendUid: null,
+    activeChatConvId: null,
+    activeChatMessages: [],
+    activeChatMessagesUnsub: null,
+    pendingChatSticker: null,
+    isSendingChatMessage: false,
 
     // Community / Mục lục bài viết
     threads: [],
@@ -344,7 +325,7 @@ import {
     pendingThreadSticker: null,
     pendingReplyMedia: null, // { type, file, previewUrl } | null
     pendingReplySticker: null,
-    stickerPickerTarget: 'thread', // 'thread' | 'reply'
+    stickerPickerTarget: 'thread', // 'thread' | 'reply' | 'chat'
     stickerPickerTab: 'bun', // 'bun' | 'capoo' | 'tonton' | 'pusheen' | 'noel' | 'community' | 'upload'
     stickerSearchQuery: '',
     pendingUploadStickerUrl: '',
@@ -414,6 +395,8 @@ import {
     statBadge: document.getElementById('dictionary-stat-badge'),
     btnFeedDrawerOpen: document.getElementById('btn-feed-drawer-open'),
     btnTheme: document.getElementById('btn-theme-toggle'),
+    btnHeaderMessages: document.getElementById('btn-header-messages'),
+    headerUnreadDot: document.getElementById('header-unread-dot'),
     btnHeaderAuth: document.getElementById('btn-header-auth'),
     headerAuthLabel: document.getElementById('header-auth-label'),
     headerCrownBadge: document.getElementById('header-crown-badge'),
@@ -605,6 +588,10 @@ import {
     drawerWordsCount: document.getElementById('drawer-words-count'),
     btnDrawerFollowingAccounts: document.getElementById('btn-drawer-following-accounts'),
     drawerFollowingCount: document.getElementById('drawer-following-count'),
+    btnDrawerFriends: document.getElementById('btn-drawer-friends'),
+    drawerFriendsCount: document.getElementById('drawer-friends-count'),
+    btnDrawerMessages: document.getElementById('btn-drawer-messages'),
+    drawerUnreadCount: document.getElementById('drawer-unread-count'),
     noelBgmAudio: document.getElementById('noel-bgm-audio'),
 
     stickerPickerModal: document.getElementById('sticker-picker-modal'),
@@ -622,6 +609,8 @@ import {
     stickerMyStatusList: document.getElementById('sticker-my-status-list'),
 
     welcomeNoelModal: document.getElementById('welcome-noel-modal'),
+    btnWelcomeAudioToggle: document.getElementById('btn-welcome-audio-toggle'),
+    welcomeAudioLabel: document.getElementById('welcome-audio-label'),
     btnWelcomeSnooze24h: document.getElementById('btn-welcome-snooze-24h'),
     btnWelcomeClose: document.getElementById('btn-welcome-close'),
     btnWelcomeCloseX: document.getElementById('btn-welcome-close-x'),
@@ -640,6 +629,34 @@ import {
     btnCloseFollowingModal: document.getElementById('btn-close-following-modal'),
     followingAccountsModalCount: document.getElementById('following-accounts-modal-count'),
     followingAccountsList: document.getElementById('following-accounts-list'),
+
+    friendsModal: document.getElementById('friends-modal'),
+    btnCloseFriendsModal: document.getElementById('btn-close-friends-modal'),
+    friendsModalCount: document.getElementById('friends-modal-count'),
+    friendsModalList: document.getElementById('friends-modal-list'),
+
+    messagesPage: document.getElementById('messages-page'),
+    messagesInboxView: document.getElementById('messages-inbox-view'),
+    messagesChatView: document.getElementById('messages-chat-view'),
+    btnCloseMessagesPage: document.getElementById('btn-close-messages-page'),
+    messagesFriendsSummary: document.getElementById('messages-friends-summary'),
+    btnOpenFriendsFromInbox: document.getElementById('btn-open-friends-from-inbox'),
+    messagesFriendsStrip: document.getElementById('messages-friends-strip'),
+    messagesConversationsList: document.getElementById('messages-conversations-list'),
+    btnChatBackInbox: document.getElementById('btn-chat-back-inbox'),
+    chatPeerHeader: document.getElementById('chat-peer-header'),
+    chatPeerAvatar: document.getElementById('chat-peer-avatar'),
+    chatPeerName: document.getElementById('chat-peer-name'),
+    chatMessagesScroll: document.getElementById('chat-messages-scroll'),
+    chatMessagesList: document.getElementById('chat-messages-list'),
+    chatStickerPreview: document.getElementById('chat-sticker-preview'),
+    formSendChatMessage: document.getElementById('form-send-chat-message'),
+    btnAttachChatSticker: document.getElementById('btn-attach-chat-sticker'),
+    chatMessageInput: document.getElementById('chat-message-input'),
+    btnSendChatMessage: document.getElementById('btn-send-chat-message'),
+
+    upFriendBadge: document.getElementById('up-friend-badge'),
+    btnMessageUser: document.getElementById('btn-message-user'),
 
     mediaLightboxModal: document.getElementById('media-lightbox-modal'),
     btnCloseMediaLightbox: document.getElementById('btn-close-media-lightbox'),
@@ -830,6 +847,14 @@ import {
         state.savedThreadsUnsub();
         state.savedThreadsUnsub = null;
       }
+      if (typeof state.conversationsUnsub === 'function') {
+        state.conversationsUnsub();
+        state.conversationsUnsub = null;
+      }
+      if (typeof state.activeChatMessagesUnsub === 'function') {
+        state.activeChatMessagesUnsub();
+        state.activeChatMessagesUnsub = null;
+      }
 
       if (!fbUser) {
         state.currentUser = null;
@@ -839,17 +864,24 @@ import {
         state.favoriteWordIds = [];
         state.favoriteWords = [];
         state.savedThreadIds = [];
+        state.conversations = [];
+        state.activeChatFriendUid = null;
+        state.activeChatConvId = null;
+        state.activeChatMessages = [];
         state.favoritesLoadedForUid = null;
         state.badgeBaselineReadyForUid = null;
         state.knownBadgeKeys = new Set();
         updateFavButtonState();
         updateAuthUI();
         updateFeedDrawerCounts();
+        updateHeaderUnreadIndicators();
         renderThreadsFeed();
         renderLeaderboard();
         if (state.activeDetailThreadId) renderThreadDetailPage();
         if (!el.savedWordsModal?.classList.contains('hidden')) renderSavedWordsModal();
         if (!el.followingAccountsModal?.classList.contains('hidden')) renderFollowingAccountsModal();
+        if (!el.friendsModal?.classList.contains('hidden')) renderFriendsModal();
+        if (!el.messagesPage?.classList.contains('hidden')) closeMessagesPage();
         return;
       }
 
@@ -903,6 +935,26 @@ import {
             renderThreadDetailPage();
           }
         });
+
+        state.conversationsUnsub = subscribeUserConversations(
+          finalProfile.id,
+          convs => {
+            state.conversations = Array.isArray(convs) ? convs : [];
+            updateFeedDrawerCounts();
+            updateHeaderUnreadIndicators();
+            if (el.messagesPage && !el.messagesPage.classList.contains('hidden')) {
+              if (!el.messagesInboxView?.classList.contains('hidden')) {
+                renderMessagesInbox();
+              } else if (state.activeChatConvId) {
+                const activeConv = state.conversations.find(c => c.id === state.activeChatConvId);
+                if (activeConv) {
+                  markConversationReadInCloud(activeConv, finalProfile.id).catch(() => {});
+                }
+              }
+            }
+          },
+          () => {}
+        );
 
         if (finalProfile.role === 'admin') {
           try {
@@ -1032,6 +1084,12 @@ import {
       }
       if (!el.followingAccountsModal?.classList.contains('hidden')) {
         renderFollowingAccountsModal();
+      }
+      if (!el.friendsModal?.classList.contains('hidden')) {
+        renderFriendsModal();
+      }
+      if (el.messagesPage && !el.messagesPage.classList.contains('hidden') && !el.messagesInboxView?.classList.contains('hidden')) {
+        renderMessagesInbox();
       }
       if (state.activeViewingUserId && !el.userProfileModal?.classList.contains('hidden')) {
         openUserProfileModal(state.activeViewingUserId);
@@ -1239,8 +1297,13 @@ import {
       state.favoriteWordIds = [];
       state.favoriteWords = [];
       state.savedThreadIds = [];
+      state.conversations = [];
+      state.activeChatFriendUid = null;
+      state.activeChatConvId = null;
+      state.activeChatMessages = [];
       updateAuthUI();
       updateFeedDrawerCounts();
+      updateHeaderUnreadIndicators();
       renderThreadsFeed();
       renderLeaderboard();
       showToast('Đã đăng xuất tài khoản.');
@@ -1815,7 +1878,7 @@ import {
   }
 
   function openStickerPicker(target = 'thread') {
-    state.stickerPickerTarget = target === 'reply' ? 'reply' : 'thread';
+    state.stickerPickerTarget = target === 'reply' ? 'reply' : target === 'chat' ? 'chat' : 'thread';
     if (!state.stickerPickerTab) state.stickerPickerTab = 'bun';
     state.stickerSearchQuery = '';
     if (el.inputStickerSearch) el.inputStickerSearch.value = '';
@@ -1840,6 +1903,9 @@ import {
     if (state.stickerPickerTarget === 'reply') {
       state.pendingReplySticker = ref;
       renderPendingReplyAttachments();
+    } else if (state.stickerPickerTarget === 'chat') {
+      state.pendingChatSticker = ref;
+      renderPendingChatSticker();
     } else {
       state.pendingThreadSticker = ref;
       renderPendingThreadSticker();
@@ -2032,8 +2098,55 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_15_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_16_snooze_until';
   let welcomeAudioUnlockCleanup = null;
+  let welcomeAudioStateBound = false;
+
+  function syncWelcomeAudioButton() {
+    const audio = el.noelBgmAudio;
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    if (el.btnWelcomeAudioToggle) {
+      el.btnWelcomeAudioToggle.classList.toggle('is-playing', isPlaying);
+    }
+    if (el.welcomeAudioLabel) {
+      el.welcomeAudioLabel.textContent = isPlaying ? 'Đang phát nhạc Noel' : 'Bật nhạc Noel';
+    }
+  }
+
+  function bindWelcomeAudioEvents() {
+    const audio = el.noelBgmAudio;
+    if (!audio || welcomeAudioStateBound) return;
+    welcomeAudioStateBound = true;
+    audio.addEventListener('play', syncWelcomeAudioButton);
+    audio.addEventListener('pause', syncWelcomeAudioButton);
+    audio.addEventListener('ended', syncWelcomeAudioButton);
+  }
+
+  function toggleWelcomeAudioExplicit() {
+    const audio = el.noelBgmAudio;
+    if (!audio) return;
+    bindWelcomeAudioEvents();
+    audio.volume = 0.85;
+    audio.muted = false;
+    if (audio.paused) {
+      try {
+        if (audio.readyState === 0) audio.load();
+      } catch {}
+      audio.play().then(() => {
+        if (welcomeAudioUnlockCleanup) {
+          welcomeAudioUnlockCleanup();
+          welcomeAudioUnlockCleanup = null;
+        }
+        syncWelcomeAudioButton();
+      }).catch(() => {
+        syncWelcomeAudioButton();
+        showToast('Trình duyệt chưa cho phép phát âm thanh lúc này, hãy chạm lại nút nhạc.', true);
+      });
+    } else {
+      audio.pause();
+      syncWelcomeAudioButton();
+    }
+  }
 
   function stopWelcomeAudio() {
     if (welcomeAudioUnlockCleanup) {
@@ -2046,12 +2159,14 @@ import {
       audio.pause();
       audio.currentTime = 0;
     } catch {}
+    syncWelcomeAudioButton();
   }
 
   function startWelcomeAudio() {
     const audio = el.noelBgmAudio;
     if (!audio || !state.welcomePopupOpen) return;
-    audio.volume = 0.48;
+    bindWelcomeAudioEvents();
+    audio.volume = 0.85;
     audio.muted = false;
     const attachUnlock = () => {
       if (!state.welcomePopupOpen || welcomeAudioUnlockCleanup) return;
@@ -2062,32 +2177,38 @@ import {
         }
         const target = e.target;
         if (target && typeof target.closest === 'function') {
-          if (target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h')) {
+          if (target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h, #btn-welcome-audio-toggle')) {
             return;
           }
         }
         if (target === el.welcomeNoelModal) {
           return;
         }
-        audio.volume = 0.48;
+        audio.volume = 0.85;
         audio.muted = false;
         audio.play().then(() => {
           if (welcomeAudioUnlockCleanup) {
             welcomeAudioUnlockCleanup();
             welcomeAudioUnlockCleanup = null;
           }
-        }).catch(() => {});
+          syncWelcomeAudioButton();
+        }).catch(() => {
+          syncWelcomeAudioButton();
+        });
       };
       const onReadyPlay = () => {
         if (!state.welcomePopupOpen || !audio.paused) return;
-        audio.volume = 0.48;
+        audio.volume = 0.85;
         audio.muted = false;
         audio.play().then(() => {
           if (welcomeAudioUnlockCleanup) {
             welcomeAudioUnlockCleanup();
             welcomeAudioUnlockCleanup = null;
           }
-        }).catch(() => {});
+          syncWelcomeAudioButton();
+        }).catch(() => {
+          syncWelcomeAudioButton();
+        });
       };
       document.addEventListener('pointerdown', onUnlock, { passive: true, capture: true });
       document.addEventListener('touchstart', onUnlock, { passive: true, capture: true });
@@ -2108,15 +2229,21 @@ import {
     } catch {}
 
     const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(() => {
+        syncWelcomeAudioButton();
+      }).catch(() => {
+        syncWelcomeAudioButton();
         attachUnlock();
       });
+    } else {
+      syncWelcomeAudioButton();
     }
   }
 
   function initWelcomePopup() {
     if (!el.welcomeNoelModal) return;
+    bindWelcomeAudioEvents();
     try {
       const snoozeUntil = Number(localStorage.getItem(WELCOME_SNOOZE_KEY) || 0);
       if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) {
@@ -2330,6 +2457,62 @@ import {
     }
   }
 
+  function patchThreadLikeSaveUI(threadId) {
+    const thread = state.threads.find(t => t.id === threadId);
+    if (!thread) return;
+    const uid = state.currentUser?.id || '';
+    const isLiked = Boolean(uid && Array.isArray(thread.likes) && thread.likes.includes(uid));
+    const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+    const isSaved = state.savedThreadIds.includes(threadId);
+    const repliesCount = Array.isArray(thread.replies) ? thread.replies.length : 0;
+
+    const patchScope = (container, isDetail) => {
+      if (!container) return;
+      const likeBtn = container.querySelector('.btn-like-action');
+      if (likeBtn) {
+        likeBtn.classList.toggle('liked', isLiked);
+        const svg = likeBtn.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('fill', isLiked ? '#ef4444' : 'none');
+          svg.setAttribute('stroke', isLiked ? '#ef4444' : 'currentColor');
+        }
+        const cnt = likeBtn.querySelector('.action-count');
+        if (cnt) cnt.textContent = String(likesCount);
+      }
+
+      const saveBtn = container.querySelector('.btn-save-action');
+      if (saveBtn) {
+        saveBtn.classList.toggle('saved', isSaved);
+        saveBtn.setAttribute('aria-label', isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết');
+        saveBtn.setAttribute('title', isSaved ? 'Bỏ lưu' : 'Lưu bài viết');
+        const svg = saveBtn.querySelector('svg');
+        if (svg) {
+          svg.setAttribute('fill', isSaved ? 'currentColor' : 'none');
+        }
+        if (isDetail) {
+          const lbl = saveBtn.querySelector('.action-count');
+          if (lbl) lbl.textContent = isSaved ? 'Đã lưu' : 'Lưu';
+        }
+      }
+
+      const replyBtn = container.querySelector('.btn-reply-action .action-count, .btn-focus-reply .action-count');
+      if (replyBtn) {
+        replyBtn.textContent = String(repliesCount);
+      }
+      if (isDetail) {
+        const sumEl = container.querySelector('.thread-activity-summary');
+        if (sumEl) {
+          sumEl.textContent = `${likesCount} lượt thích · ${repliesCount} bình luận`;
+        }
+      }
+    };
+
+    patchScope(document.getElementById(`thread-card-${threadId}`), false);
+    if (state.activeDetailThreadId === threadId && el.threadDetailParent) {
+      patchScope(el.threadDetailParent, true);
+    }
+  }
+
   async function toggleLikeThread(threadId) {
     if (!state.currentUser) {
       showToast('Vui lòng đăng nhập tài khoản để thả tim bài viết!');
@@ -2341,10 +2524,23 @@ import {
     const thread = state.threads.find(t => t.id === threadId);
     if (!thread) return;
 
+    const uid = state.currentUser.id;
+    const prevLikes = Array.isArray(thread.likes) ? [...thread.likes] : [];
+    const wasLiked = prevLikes.includes(uid);
+    thread.likes = wasLiked ? prevLikes.filter(id => id !== uid) : [...prevLikes, uid];
+    thread.likesCount = thread.likes.length;
+
+    patchThreadLikeSaveUI(threadId);
     triggerLikeAnimation(threadId);
+    updateFeedDrawerCounts();
+
     try {
-      await toggleLikeInCloud(thread, state.currentUser.id);
+      await toggleLikeInCloud({ ...thread, likes: prevLikes }, uid);
     } catch (err) {
+      thread.likes = prevLikes;
+      thread.likesCount = prevLikes.length;
+      patchThreadLikeSaveUI(threadId);
+      updateFeedDrawerCounts();
       console.error(err);
       showToast('Không thể cập nhật lượt thích.', true);
     }
@@ -2357,12 +2553,23 @@ import {
       switchTab('tab-account');
       return;
     }
-    const isSaved = state.savedThreadIds.includes(threadId);
+    const prevSaved = [...state.savedThreadIds];
+    const isSaved = prevSaved.includes(threadId);
+    state.savedThreadIds = isSaved
+      ? prevSaved.filter(id => id !== threadId)
+      : [threadId, ...prevSaved];
+
+    patchThreadLikeSaveUI(threadId);
     triggerSaveAnimation(threadId);
+    updateFeedDrawerCounts();
+
     try {
       const added = await toggleSavedThreadInCloud(state.currentUser.id, threadId, isSaved);
       showToast(added ? 'Đã lưu bài viết vào danh sách đã lưu.' : 'Đã bỏ lưu bài viết.');
     } catch (err) {
+      state.savedThreadIds = prevSaved;
+      patchThreadLikeSaveUI(threadId);
+      updateFeedDrawerCounts();
       console.error(err);
       showToast('Không thể cập nhật bài viết đã lưu.', true);
     }
@@ -2529,147 +2736,182 @@ import {
     el.btnSortRepliesNewest?.classList.toggle('active', state.detailReplySort === 'newest');
 
     if (el.threadDetailParent) {
-      const pinTagHtml = thread.isPinned
-        ? `<span class="pinned-tag">${getPinSvg(11)}<span>Đã ghim</span></span>`
-        : '';
+      const detailStructSig = JSON.stringify([
+        thread.id,
+        thread.content || '',
+        thread.tag || '',
+        Boolean(thread.isPinned),
+        modStatus,
+        thread.moderationReason || '',
+        isEditingPost,
+        parentDisplayName,
+        parentAuthor?.avatarUrl || '',
+        parentAuthor?.nameFont || '',
+        parentAuthor?.nameColor || '',
+        parentAuthor?.nameGradientFrom || '',
+        parentAuthor?.nameGradientTo || '',
+        Array.isArray(thread.media) ? thread.media.map(m => `${m.type}:${m.url}`) : [],
+        thread.sticker?.url || '',
+        parentBadges.length
+      ]);
 
-      el.threadDetailParent.innerHTML = `
-        <div class="detail-parent-card">
-          <div class="thread-card-top">
-            <div class="thread-avatar-circle" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ ${escapeHTML(parentDisplayName)}">
-              ${renderUserAvatarHtml(parentAuthor, 40)}
-            </div>
-            <div class="thread-header-meta">
-              <div class="thread-author-line">
-                <span class="thread-user-name ${parentNameAttrs.className}"${parentNameAttrs.styleAttr} data-user-id="${escapeHTML(parentAuthorId)}">${renderStyledNameHtml(parentDisplayName, parentAuthor)}</span>
-                ${parentBadges}
+      const sameParentCard =
+        el.threadDetailParent.dataset.threadId === thread.id &&
+        el.threadDetailParent.dataset.renderSig === detailStructSig &&
+        Boolean(el.threadDetailParent.querySelector('.detail-parent-card'));
+
+      if (sameParentCard) {
+        patchThreadLikeSaveUI(thread.id);
+        const followPill = el.threadDetailParent.querySelector('[data-detail-follow-uid]');
+        if (followPill) {
+          followPill.classList.toggle('is-following', isFollowingAuthor);
+          followPill.textContent = isFollowingAuthor ? 'Đang theo dõi' : '+ Theo dõi';
+        }
+      } else {
+        const pinTagHtml = thread.isPinned
+          ? `<span class="pinned-tag">${getPinSvg(11)}<span>Đã ghim</span></span>`
+          : '';
+
+        el.threadDetailParent.dataset.threadId = thread.id;
+        el.threadDetailParent.dataset.renderSig = detailStructSig;
+        el.threadDetailParent.innerHTML = `
+          <div class="detail-parent-card">
+            <div class="thread-card-top">
+              <div class="thread-avatar-circle" data-user-id="${escapeHTML(parentAuthorId)}" title="Bấm xem hồ sơ ${escapeHTML(parentDisplayName)}">
+                ${renderUserAvatarHtml(parentAuthor, 40)}
               </div>
-              <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
-            </div>
-            <div class="thread-top-right">
-              ${pinTagHtml}
-              ${!isAuthor && parentAuthorId ? `
-                <button type="button" class="detail-follow-pill ${isFollowingAuthor ? 'is-following' : ''} ${state.recentlyAnimatedFollowUid === parentAuthorId ? 'is-animating-follow' : ''}" data-detail-follow-uid="${escapeHTML(parentAuthorId)}">
-                  ${isFollowingAuthor ? 'Đang theo dõi' : '+ Theo dõi'}
-                </button>
-              ` : ''}
-              ${(isAuthor || isCurrentUserAdmin) ? `
-                <div class="post-menu-actions">
-                  ${isCurrentUserAdmin ? `
-                    <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">${getPinSvg(14)}</button>
-                  ` : ''}
-                  <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">${getPencilSvg(13)}</button>
-                  <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">${getTrashSvg(14)}</button>
+              <div class="thread-header-meta">
+                <div class="thread-author-line">
+                  <span class="thread-user-name ${parentNameAttrs.className}"${parentNameAttrs.styleAttr} data-user-id="${escapeHTML(parentAuthorId)}">${renderStyledNameHtml(parentDisplayName, parentAuthor)}</span>
+                  ${parentBadges}
                 </div>
-              ` : ''}
+                <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
+              </div>
+              <div class="thread-top-right">
+                ${pinTagHtml}
+                ${!isAuthor && parentAuthorId ? `
+                  <button type="button" class="detail-follow-pill ${isFollowingAuthor ? 'is-following' : ''} ${state.recentlyAnimatedFollowUid === parentAuthorId ? 'is-animating-follow' : ''}" data-detail-follow-uid="${escapeHTML(parentAuthorId)}">
+                    ${isFollowingAuthor ? 'Đang theo dõi' : '+ Theo dõi'}
+                  </button>
+                ` : ''}
+                ${(isAuthor || isCurrentUserAdmin) ? `
+                  <div class="post-menu-actions">
+                    ${isCurrentUserAdmin ? `
+                      <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">${getPinSvg(14)}</button>
+                    ` : ''}
+                    <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">${getPencilSvg(13)}</button>
+                    <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">${getTrashSvg(14)}</button>
+                  </div>
+                ` : ''}
+              </div>
             </div>
-          </div>
 
-          <div class="detail-parent-body">
-            ${modBannerHtml}
-            ${isEditingPost ? `
-              <form class="reply-edit-form post-edit-form">
-                <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
-                <div class="reply-edit-actions">
-                  <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
-                  <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
-                </div>
-              </form>
-            ` : (thread.content ? `<p class="detail-parent-text">${escapeHTML(thread.content)}</p>` : '')}
-            ${renderThreadMediaGalleryHtml(thread.media, false)}
-            ${renderStickerAttachmentHtml(thread.sticker, 'post')}
-          </div>
+            <div class="detail-parent-body">
+              ${modBannerHtml}
+              ${isEditingPost ? `
+                <form class="reply-edit-form post-edit-form">
+                  <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
+                  <div class="reply-edit-actions">
+                    <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
+                    <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
+                  </div>
+                </form>
+              ` : (thread.content ? `<p class="detail-parent-text">${escapeHTML(thread.content)}</p>` : '')}
+              ${renderThreadMediaGalleryHtml(thread.media, false)}
+              ${renderStickerAttachmentHtml(thread.sticker, 'post')}
+            </div>
 
-          <div class="detail-parent-actions">
-            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
-              ${getThreadHeartSvg(isLiked, 19)}
-              <span class="action-count">${likesCount}</span>
+            <div class="detail-parent-actions">
+              <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
+                ${getThreadHeartSvg(isLiked, 19)}
+                <span class="action-count">${likesCount}</span>
+              </button>
+              <button type="button" class="thread-action-btn btn-focus-reply" aria-label="Bình luận">
+                ${getThreadCommentSvg(19)}
+                <span class="action-count">${repliesCount}</span>
+              </button>
+              <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}">
+                ${getBookmarkSvg(isSaved, 18)}
+                <span class="action-count">${isSaved ? 'Đã lưu' : 'Lưu'}</span>
+              </button>
+            </div>
+
+            <button type="button" class="thread-activity-trigger" id="btn-open-thread-activity">
+              <span class="thread-activity-summary">${likesCount} lượt thích · ${repliesCount} bình luận</span>
+              <span class="thread-activity-cta">
+                <span>Xem hoạt động</span>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </span>
             </button>
-            <button type="button" class="thread-action-btn btn-focus-reply" aria-label="Bình luận">
-              ${getThreadCommentSvg(19)}
-              <span class="action-count">${repliesCount}</span>
-            </button>
-            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}">
-              ${getBookmarkSvg(isSaved, 18)}
-              <span class="action-count">${isSaved ? 'Đã lưu' : 'Lưu'}</span>
-            </button>
           </div>
+        `;
 
-          <button type="button" class="thread-activity-trigger" id="btn-open-thread-activity">
-            <span class="thread-activity-summary">${likesCount} lượt thích · ${repliesCount} bình luận</span>
-            <span class="thread-activity-cta">
-              <span>Xem hoạt động</span>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2">
-                <polyline points="9 18 15 12 9 6"/>
-              </svg>
-            </span>
-          </button>
-        </div>
-      `;
-
-      el.threadDetailParent.querySelector('[data-detail-follow-uid]')?.addEventListener('click', () => {
-        toggleFollowTargetUid(parentAuthorId);
-      });
-      el.threadDetailParent.querySelector('.btn-like-action')?.addEventListener('click', throttle(() => toggleLikeThread(thread.id), 300));
-      el.threadDetailParent.querySelector('.btn-save-action')?.addEventListener('click', throttle(() => toggleSaveThread(thread.id), 300));
-      el.threadDetailParent.querySelector('.btn-focus-reply')?.addEventListener('click', () => {
-        el.replyInputText?.focus();
-      });
-      el.threadDetailParent.querySelector('#btn-open-thread-activity')?.addEventListener('click', () => {
-        openThreadLikesModal(thread.id);
-      });
-      el.threadDetailParent.querySelector('.btn-pin-post')?.addEventListener('click', () => togglePinThread(thread.id));
-      el.threadDetailParent.querySelector('.btn-delete-post')?.addEventListener('click', () => deleteThread(thread.id));
-      el.threadDetailParent.querySelector('.btn-edit-post')?.addEventListener('click', () => {
-        state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
-        renderThreadDetailPage();
-      });
-      el.threadDetailParent.querySelector('.btn-cancel-post-edit')?.addEventListener('click', () => {
-        state.editingThreadId = null;
-        renderThreadDetailPage();
-      });
-      el.threadDetailParent.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const input = el.threadDetailParent.querySelector('.post-edit-input');
-        const nextText = cleanString(input?.value || '');
-        const hasExistingAttachment =
-          (Array.isArray(thread.media) && thread.media.length > 0) ||
-          Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
-        if (!nextText && !hasExistingAttachment) {
-          showToast('Nội dung bài viết không được để trống.', true);
-          return;
-        }
-        try {
-          let moderationArg;
-          if (!isCurrentUserAdmin) {
-            const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
-              .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
-              .map(m => m.url)
-              .slice(0, 3);
-            const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
-            moderationArg = modRes.flagged
-              ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
-              : { status: 'approved' };
-          }
-          await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
-          state.editingThreadId = null;
-          showToast(
-            moderationArg?.status === 'pending_review'
-              ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
-              : 'Đã cập nhật bài viết!'
-          );
-        } catch (err) {
-          console.error(err);
-          showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
-        }
-      });
-      el.threadDetailParent.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
-        imgEl.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const src = imgEl.getAttribute('data-lightbox-src');
-          if (src) openMediaLightbox(src);
+        el.threadDetailParent.querySelector('[data-detail-follow-uid]')?.addEventListener('click', () => {
+          toggleFollowTargetUid(parentAuthorId);
         });
-      });
+        el.threadDetailParent.querySelector('.btn-like-action')?.addEventListener('click', throttle(() => toggleLikeThread(thread.id), 300));
+        el.threadDetailParent.querySelector('.btn-save-action')?.addEventListener('click', throttle(() => toggleSaveThread(thread.id), 300));
+        el.threadDetailParent.querySelector('.btn-focus-reply')?.addEventListener('click', () => {
+          el.replyInputText?.focus();
+        });
+        el.threadDetailParent.querySelector('#btn-open-thread-activity')?.addEventListener('click', () => {
+          openThreadLikesModal(thread.id);
+        });
+        el.threadDetailParent.querySelector('.btn-pin-post')?.addEventListener('click', () => togglePinThread(thread.id));
+        el.threadDetailParent.querySelector('.btn-delete-post')?.addEventListener('click', () => deleteThread(thread.id));
+        el.threadDetailParent.querySelector('.btn-edit-post')?.addEventListener('click', () => {
+          state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
+          renderThreadDetailPage();
+        });
+        el.threadDetailParent.querySelector('.btn-cancel-post-edit')?.addEventListener('click', () => {
+          state.editingThreadId = null;
+          renderThreadDetailPage();
+        });
+        el.threadDetailParent.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const input = el.threadDetailParent.querySelector('.post-edit-input');
+          const nextText = cleanString(input?.value || '');
+          const hasExistingAttachment =
+            (Array.isArray(thread.media) && thread.media.length > 0) ||
+            Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
+          if (!nextText && !hasExistingAttachment) {
+            showToast('Nội dung bài viết không được để trống.', true);
+            return;
+          }
+          try {
+            let moderationArg;
+            if (!isCurrentUserAdmin) {
+              const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
+                .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
+                .map(m => m.url)
+                .slice(0, 3);
+              const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
+              moderationArg = modRes.flagged
+                ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
+                : { status: 'approved' };
+            }
+            await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
+            state.editingThreadId = null;
+            showToast(
+              moderationArg?.status === 'pending_review'
+                ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
+                : 'Đã cập nhật bài viết!'
+            );
+          } catch (err) {
+            console.error(err);
+            showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
+          }
+        });
+        el.threadDetailParent.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
+          imgEl.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const src = imgEl.getAttribute('data-lightbox-src');
+            if (src) openMediaLightbox(src);
+          });
+        });
+      }
     }
 
     renderDetailReplyList(thread, parentAuthorId);
@@ -2677,7 +2919,22 @@ import {
 
   function renderDetailReplyList(thread, parentAuthorId) {
     if (!el.threadDetailRepliesList) return;
+    const repliesSig = JSON.stringify([
+      thread.id,
+      state.detailReplySort,
+      state.editingReplyId || '',
+      currentUserKeyForReplies(),
+      (thread.replies || []).map(r => `${r.id}:${r.text}:${r.editedAt || 0}:${r.sticker?.url || ''}:${(r.media || []).length}`)
+    ]);
+    if (el.threadDetailRepliesList.dataset.repliesSig === repliesSig) {
+      return;
+    }
+    el.threadDetailRepliesList.dataset.repliesSig = repliesSig;
     el.threadDetailRepliesList.innerHTML = '';
+
+    function currentUserKeyForReplies() {
+      return `${state.currentUser?.id || ''}:${state.currentUser?.role || ''}`;
+    }
 
     const replies = [...(thread.replies || [])];
     if (replies.length === 0) {
@@ -2873,6 +3130,51 @@ import {
   // ==========================================================================
   // TOP-LEFT FEED DRAWER, LIKES ACTIVITY, SAVED WORDS, FOLLOWING & LIGHTBOX
   // ==========================================================================
+  function isFollowingUid(followerUid, targetUid) {
+    if (!followerUid || !targetUid || followerUid === targetUid) return false;
+    return state.followEdges.some(e => e.followerUid === followerUid && e.targetUid === targetUid);
+  }
+
+  function isMutualFriend(uidA, uidB) {
+    return isFollowingUid(uidA, uidB) && isFollowingUid(uidB, uidA);
+  }
+
+  function getMutualFriendUids(myUid) {
+    if (!myUid) return [];
+    const followingSet = new Set(state.followEdges.filter(e => e.followerUid === myUid).map(e => e.targetUid));
+    const followersSet = new Set(state.followEdges.filter(e => e.targetUid === myUid).map(e => e.followerUid));
+    const result = [];
+    followingSet.forEach(uid => {
+      if (uid !== myUid && followersSet.has(uid)) {
+        result.push(uid);
+      }
+    });
+    return result;
+  }
+
+  function isConversationUnread(conv, myUid) {
+    if (!conv || !myUid || !conv.lastMessageAt || !conv.lastSenderUid) return false;
+    if (conv.lastSenderUid === myUid) return false;
+    const myReadAt = myUid === conv.participantA ? Number(conv.readAtA || 0) : Number(conv.readAtB || 0);
+    return Number(conv.lastMessageAt) > myReadAt;
+  }
+
+  function getTotalUnreadMessagesCount() {
+    const myUid = state.currentUser?.id || '';
+    if (!myUid) return 0;
+    return state.conversations.filter(c => isConversationUnread(c, myUid)).length;
+  }
+
+  function updateHeaderUnreadIndicators() {
+    const unreadCount = getTotalUnreadMessagesCount();
+    if (el.headerUnreadDot) {
+      el.headerUnreadDot.classList.toggle('hidden', unreadCount === 0);
+    }
+    if (el.drawerUnreadCount) {
+      el.drawerUnreadCount.textContent = String(unreadCount);
+    }
+  }
+
   function updateFeedDrawerCounts() {
     const uid = state.currentUser?.id || '';
     const visibleThreads = state.threads.filter(canViewThread);
@@ -2886,16 +3188,21 @@ import {
     const followingCount = uid
       ? state.followEdges.filter(e => e.followerUid === uid).length
       : 0;
+    const friendsCount = uid ? getMutualFriendUids(uid).length : 0;
+    const unreadCount = getTotalUnreadMessagesCount();
 
     if (el.drawerLikedCount) el.drawerLikedCount.textContent = String(likedCount);
     if (el.drawerSavedCount) el.drawerSavedCount.textContent = String(savedCount);
     if (el.drawerWordsCount) el.drawerWordsCount.textContent = String(wordsCount);
     if (el.drawerFollowingCount) el.drawerFollowingCount.textContent = String(followingCount);
+    if (el.drawerFriendsCount) el.drawerFriendsCount.textContent = String(friendsCount);
+    if (el.drawerUnreadCount) el.drawerUnreadCount.textContent = String(unreadCount);
 
     el.btnDrawerForYou?.classList.toggle('active', state.activeFeedView === 'all');
     el.btnDrawerFollowingFeed?.classList.toggle('active', state.activeFeedView === 'following');
     el.btnDrawerLiked?.classList.toggle('active', state.activeFeedView === 'liked');
     el.btnDrawerSaved?.classList.toggle('active', state.activeFeedView === 'saved');
+    updateHeaderUnreadIndicators();
   }
 
   function openFeedDrawer() {
@@ -3164,6 +3471,399 @@ import {
     });
   }
 
+  function openFriendsModal() {
+    closeFeedDrawer();
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập tài khoản để xem danh sách bạn bè!');
+      switchTab('tab-account');
+      return;
+    }
+    renderFriendsModal();
+    showOverlay(el.friendsModal);
+  }
+
+  function closeFriendsModal() {
+    animateHideOverlay(el.friendsModal);
+  }
+
+  function renderFriendsModal() {
+    if (!el.friendsModalList) return;
+    const myUid = state.currentUser?.id || '';
+    const friendUids = getMutualFriendUids(myUid);
+    if (el.friendsModalCount) el.friendsModalCount.textContent = String(friendUids.length);
+    el.friendsModalList.innerHTML = '';
+
+    if (!state.currentUser) {
+      el.friendsModalList.innerHTML = '<p class="empty-list-notice">Đăng nhập để xem danh sách bạn bè.</p>';
+      return;
+    }
+
+    if (friendUids.length === 0) {
+      el.friendsModalList.innerHTML = '<p class="empty-list-notice">Chưa có bạn bè nào. Khi 2 người theo dõi lẫn nhau, hai bạn sẽ trở thành bạn bè và có thể nhắn tin cho nhau!</p>';
+      return;
+    }
+
+    friendUids.forEach(uid => {
+      const userObj = state.users.find(u => u.id === uid);
+      const displayName = userObj ? userObj.name : 'Thành viên JraiFast';
+      const nameAttrs = getStyledNameAttrs(userObj);
+      const badgesHtml = userObj
+        ? getUserBadges(userObj, false, getUserBadgeStats(uid), state.systemOverrides)
+            .slice(0, 3)
+            .map(b => renderBadgeSymbolHtml(b, 'sm'))
+            .join('')
+        : '';
+
+      const row = document.createElement('div');
+      row.className = 'activity-account-row';
+      row.innerHTML = `
+        <div class="activity-account-main" data-user-id="${escapeHTML(uid)}">
+          <div class="user-avatar-sm">${renderUserAvatarHtml(userObj, 34)}</div>
+          <div class="activity-account-meta">
+            <div class="activity-account-name-row">
+              <span class="activity-account-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(displayName, userObj)}</span>
+              ${badgesHtml}
+            </div>
+            <span class="activity-account-sub">Bạn bè · ${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} pts` : 'Thành viên'}</span>
+          </div>
+        </div>
+        <div class="friend-row-actions">
+          <button type="button" class="btn-friend-chat-sm" data-chat-friend-uid="${escapeHTML(uid)}">Nhắn tin</button>
+        </div>
+      `;
+
+      row.querySelector('[data-user-id]')?.addEventListener('click', () => {
+        closeFriendsModal();
+        openUserProfileModal(uid);
+      });
+      row.querySelector('[data-chat-friend-uid]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeFriendsModal();
+        openMessagesPage(uid);
+      });
+      el.friendsModalList.appendChild(row);
+    });
+  }
+
+  function renderPendingChatSticker() {
+    if (!el.chatStickerPreview) return;
+    const stk = state.pendingChatSticker;
+    const stkUrl = stk ? (stk.url || stk.imageUrl || '') : '';
+    if (!stk || !stkUrl) {
+      el.chatStickerPreview.innerHTML = '';
+      el.chatStickerPreview.classList.add('hidden');
+      return;
+    }
+    el.chatStickerPreview.classList.remove('hidden');
+    el.chatStickerPreview.innerHTML = `
+      <div class="reply-media-chip">
+        <img src="${escapeHTML(stkUrl)}" alt="${escapeHTML(stk.name || 'Nhãn dán')}" style="object-fit: contain;" />
+        <span class="reply-media-chip-label">${escapeHTML(stk.name || 'Nhãn dán')}</span>
+        <button type="button" class="composer-media-remove" aria-label="Gỡ nhãn dán" title="Gỡ nhãn dán">×</button>
+      </div>
+    `;
+    el.chatStickerPreview.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+      state.pendingChatSticker = null;
+      renderPendingChatSticker();
+    });
+  }
+
+  function renderMessagesInbox() {
+    if (!el.messagesFriendsStrip || !el.messagesConversationsList) return;
+    const myUid = state.currentUser?.id || '';
+    const friendUids = getMutualFriendUids(myUid);
+
+    if (el.messagesFriendsSummary) {
+      el.messagesFriendsSummary.textContent = `${friendUids.length} bạn bè`;
+    }
+
+    el.messagesFriendsStrip.innerHTML = '';
+    if (friendUids.length === 0) {
+      el.messagesFriendsStrip.innerHTML = '<p class="empty-list-notice" style="padding:4px 0;">Theo dõi lẫn nhau với thành viên khác để trở thành bạn bè.</p>';
+    } else {
+      friendUids.forEach(uid => {
+        const userObj = state.users.find(u => u.id === uid);
+        const displayName = userObj ? userObj.name : 'Thành viên';
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'msg-friend-chip';
+        chip.innerHTML = `
+          ${renderUserAvatarHtml(userObj, 38)}
+          <span class="msg-friend-chip-name">${escapeHTML(displayName)}</span>
+        `;
+        chip.addEventListener('click', () => openChatWithFriend(uid));
+        el.messagesFriendsStrip.appendChild(chip);
+      });
+    }
+
+    const friendSet = new Set(friendUids);
+    const activeConvs = state.conversations.filter(c => {
+      const peerUid = c.participantA === myUid ? c.participantB : c.participantA;
+      return friendSet.has(peerUid) || Boolean(c.lastMessageText);
+    });
+
+    el.messagesConversationsList.innerHTML = '';
+    if (activeConvs.length === 0) {
+      el.messagesConversationsList.innerHTML = friendUids.length > 0
+        ? '<p class="empty-list-notice">Chưa có tin nhắn nào. Chọn một người bạn ở trên để bắt đầu trò chuyện!</p>'
+        : '<p class="empty-list-notice">Chưa có cuộc trò chuyện nào.</p>';
+      return;
+    }
+
+    activeConvs.forEach(conv => {
+      const peerUid = conv.participantA === myUid ? conv.participantB : conv.participantA;
+      const peerUser = state.users.find(u => u.id === peerUid);
+      const peerName = peerUser ? peerUser.name : 'Thành viên JraiFast';
+      const nameAttrs = getStyledNameAttrs(peerUser);
+      const unread = isConversationUnread(conv, myUid);
+      const previewText = conv.lastMessageText
+        ? `${conv.lastSenderUid === myUid ? 'Bạn: ' : ''}${conv.lastMessageText}`
+        : 'Bắt đầu cuộc trò chuyện';
+
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `conv-row-card ${unread ? 'is-unread' : ''}`;
+      row.innerHTML = `
+        <div class="user-avatar-sm">${renderUserAvatarHtml(peerUser, 42)}</div>
+        <div class="conv-row-meta">
+          <div class="conv-row-top">
+            <span class="conv-row-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(peerName, peerUser)}</span>
+            <span class="conv-row-time">${formatRelativeTime(conv.lastMessageAt || conv.updatedAt)}</span>
+          </div>
+          <span class="conv-row-preview">${escapeHTML(previewText)}</span>
+        </div>
+        ${unread ? '<span class="conv-unread-dot" aria-label="Tin nhắn chưa đọc"></span>' : ''}
+      `;
+      row.addEventListener('click', () => openChatWithFriend(peerUid));
+      el.messagesConversationsList.appendChild(row);
+    });
+  }
+
+  function renderChatMessages() {
+    if (!el.chatMessagesList) return;
+    const myUid = state.currentUser?.id || '';
+    const msgs = state.activeChatMessages || [];
+    el.chatMessagesList.innerHTML = '';
+
+    if (msgs.length === 0) {
+      el.chatMessagesList.innerHTML = '<p class="empty-list-notice" style="padding:24px 12px;">Hãy gửi lời chào đầu tiên đến người bạn mới!</p>';
+      return;
+    }
+
+    msgs.forEach(m => {
+      const isMe = m.senderUid === myUid;
+      const row = document.createElement('div');
+      row.className = `chat-msg-row ${isMe ? 'is-me' : 'is-peer'}`;
+
+      let bodyHtml = '';
+      if (m.text) {
+        bodyHtml += `<div class="chat-msg-bubble">${escapeHTML(m.text)}</div>`;
+      }
+      if (m.sticker) {
+        const safeUrl = sanitizeStickerUrl(m.sticker.url || m.sticker.imageUrl);
+        if (safeUrl) {
+          bodyHtml += `
+            <div class="chat-msg-sticker-wrap">
+              <img class="chat-msg-sticker-img" src="${escapeHTML(safeUrl)}" alt="${escapeHTML(m.sticker.name || 'Nhãn dán')}" loading="lazy" />
+            </div>
+          `;
+        }
+      }
+
+      const timeStr = m.createdAt
+        ? new Date(m.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        : 'Đang gửi';
+
+      row.innerHTML = `${bodyHtml}<span class="chat-msg-time">${escapeHTML(timeStr)}</span>`;
+      el.chatMessagesList.appendChild(row);
+    });
+
+    if (el.chatMessagesScroll) {
+      requestAnimationFrame(() => {
+        if (el.chatMessagesScroll) {
+          el.chatMessagesScroll.scrollTop = el.chatMessagesScroll.scrollHeight;
+        }
+      });
+    }
+  }
+
+  function backToMessagesInbox() {
+    if (typeof state.activeChatMessagesUnsub === 'function') {
+      state.activeChatMessagesUnsub();
+      state.activeChatMessagesUnsub = null;
+    }
+    state.activeChatFriendUid = null;
+    state.activeChatConvId = null;
+    state.activeChatMessages = [];
+    state.pendingChatSticker = null;
+    renderPendingChatSticker();
+    el.messagesChatView?.classList.add('hidden');
+    el.messagesInboxView?.classList.remove('hidden');
+    renderMessagesInbox();
+  }
+
+  function openChatWithFriend(friendUid) {
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập để nhắn tin!');
+      closeMessagesPage();
+      switchTab('tab-account');
+      return;
+    }
+    const myUid = state.currentUser.id;
+    if (!friendUid || friendUid === myUid) return;
+
+    const mutual = isMutualFriend(myUid, friendUid);
+    const convId = getConversationId(myUid, friendUid);
+    const existingConv = state.conversations.find(c => c.id === convId);
+    if (!mutual && !existingConv) {
+      showToast('Hai bạn cần theo dõi lẫn nhau để trở thành bạn bè và nhắn tin.', true);
+      return;
+    }
+
+    if (typeof state.activeChatMessagesUnsub === 'function') {
+      state.activeChatMessagesUnsub();
+      state.activeChatMessagesUnsub = null;
+    }
+
+    state.activeChatFriendUid = friendUid;
+    state.activeChatConvId = convId;
+    state.activeChatMessages = [];
+    state.pendingChatSticker = null;
+    renderPendingChatSticker();
+
+    const peerUser = state.users.find(u => u.id === friendUid);
+    const peerName = peerUser ? peerUser.name : 'Bạn bè';
+    if (el.chatPeerAvatar) el.chatPeerAvatar.innerHTML = renderUserAvatarHtml(peerUser, 36);
+    if (el.chatPeerName) {
+      el.chatPeerName.innerHTML = renderStyledNameHtml(peerName, peerUser);
+      applyStyledNameToElement(el.chatPeerName, peerUser, 'chat-peer-name');
+    }
+    if (el.chatMessageInput) {
+      el.chatMessageInput.disabled = !mutual;
+      el.chatMessageInput.placeholder = mutual ? `Nhắn tin cho ${peerName}...` : 'Theo dõi lẫn nhau để tiếp tục nhắn tin...';
+    }
+    if (el.btnSendChatMessage) {
+      el.btnSendChatMessage.disabled = !mutual;
+    }
+
+    el.messagesInboxView?.classList.add('hidden');
+    el.messagesChatView?.classList.remove('hidden');
+    renderChatMessages();
+
+    if (mutual && !existingConv) {
+      ensureMutualConversationInCloud(myUid, friendUid).catch(err => {
+        console.warn('ensureMutualConversationInCloud:', err);
+      });
+    } else if (existingConv) {
+      markConversationReadInCloud(existingConv, myUid).catch(() => {});
+    }
+
+    state.activeChatMessagesUnsub = subscribeConversationMessages(
+      convId,
+      msgs => {
+        if (state.activeChatConvId !== convId) return;
+        state.activeChatMessages = msgs;
+        renderChatMessages();
+        const conv = state.conversations.find(c => c.id === convId);
+        if (conv) {
+          markConversationReadInCloud(conv, myUid).catch(() => {});
+        }
+      },
+      err => {
+        console.warn('Chat messages listener warning:', err);
+      }
+    );
+
+    if (mutual) {
+      setTimeout(() => el.chatMessageInput?.focus(), 140);
+    }
+  }
+
+  function openMessagesPage(targetFriendUid = null) {
+    closeFeedDrawer();
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập tài khoản để nhắn tin cùng bạn bè!');
+      switchTab('tab-account');
+      return;
+    }
+    showOverlay(el.messagesPage);
+    document.body.classList.add('detail-page-open');
+    if (targetFriendUid) {
+      openChatWithFriend(targetFriendUid);
+    } else {
+      backToMessagesInbox();
+    }
+  }
+
+  function closeMessagesPage() {
+    if (typeof state.activeChatMessagesUnsub === 'function') {
+      state.activeChatMessagesUnsub();
+      state.activeChatMessagesUnsub = null;
+    }
+    state.activeChatFriendUid = null;
+    state.activeChatConvId = null;
+    state.activeChatMessages = [];
+    state.pendingChatSticker = null;
+    renderPendingChatSticker();
+    animateHideOverlay(el.messagesPage, () => {
+      document.body.classList.remove('detail-page-open');
+    }, 185);
+  }
+
+  async function handleSendChatMessage(e) {
+    e.preventDefault();
+    if (state.isSendingChatMessage) return;
+    if (!state.currentUser || !state.activeChatFriendUid) return;
+
+    const myUid = state.currentUser.id;
+    const friendUid = state.activeChatFriendUid;
+    if (!isMutualFriend(myUid, friendUid)) {
+      showToast('Hai bạn cần theo dõi lẫn nhau để gửi tin nhắn.', true);
+      return;
+    }
+
+    const text = cleanString(el.chatMessageInput?.value || '');
+    const stk = state.pendingChatSticker;
+    const hasSticker = Boolean(stk && (stk.url || stk.imageUrl));
+    if (!text && !hasSticker) {
+      return;
+    }
+
+    state.isSendingChatMessage = true;
+    if (el.btnSendChatMessage) el.btnSendChatMessage.disabled = true;
+
+    const optimisticId = `tmp_${Date.now()}`;
+    state.activeChatMessages = [
+      ...state.activeChatMessages,
+      {
+        id: optimisticId,
+        senderUid: myUid,
+        text,
+        ...(hasSticker ? { sticker: stk } : {}),
+        createdAt: Date.now()
+      }
+    ];
+    if (el.chatMessageInput) el.chatMessageInput.value = '';
+    state.pendingChatSticker = null;
+    renderPendingChatSticker();
+    renderChatMessages();
+
+    try {
+      await sendChatMessageInCloud(myUid, friendUid, {
+        text,
+        sticker: hasSticker ? stk : null
+      });
+    } catch (err) {
+      state.activeChatMessages = state.activeChatMessages.filter(m => m.id !== optimisticId);
+      renderChatMessages();
+      console.error(err);
+      showToast(formatActionError(err, 'Không thể gửi tin nhắn. Vui lòng thử lại.'), true);
+    } finally {
+      state.isSendingChatMessage = false;
+      if (el.btnSendChatMessage) el.btnSendChatMessage.disabled = false;
+    }
+  }
+
   function openMediaLightbox(src) {
     if (!src || !el.mediaLightboxModal || !el.mediaLightboxImg) return;
     el.mediaLightboxImg.src = src;
@@ -3178,9 +3878,42 @@ import {
     }, 160);
   }
 
+  function patchFeedCardCounts(card, thread, currentUserId, savedSet) {
+    if (!card || !thread) return;
+    const isLiked = Boolean(currentUserId && Array.isArray(thread.likes) && thread.likes.includes(currentUserId));
+    const isSaved = savedSet.has(thread.id);
+    const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+    const repliesCount = Array.isArray(thread.replies) ? thread.replies.length : 0;
+
+    const likeBtn = card.querySelector('.btn-like-action');
+    if (likeBtn) {
+      likeBtn.classList.toggle('liked', isLiked);
+      const svg = likeBtn.querySelector('svg');
+      if (svg) {
+        svg.setAttribute('fill', isLiked ? '#ef4444' : 'none');
+        svg.setAttribute('stroke', isLiked ? '#ef4444' : 'currentColor');
+      }
+      const cnt = likeBtn.querySelector('.action-count');
+      if (cnt) cnt.textContent = String(likesCount);
+    }
+
+    const replyBtnCount = card.querySelector('.btn-reply-action .action-count');
+    if (replyBtnCount) {
+      replyBtnCount.textContent = String(repliesCount);
+    }
+
+    const saveBtn = card.querySelector('.btn-save-action');
+    if (saveBtn) {
+      saveBtn.classList.toggle('saved', isSaved);
+      saveBtn.setAttribute('aria-label', isSaved ? 'Bỏ lưu' : 'Lưu bài viết');
+      saveBtn.setAttribute('title', isSaved ? 'Bỏ lưu' : 'Lưu bài viết');
+      const svg = saveBtn.querySelector('svg');
+      if (svg) svg.setAttribute('fill', isSaved ? 'currentColor' : 'none');
+    }
+  }
+
   function renderThreadsFeed() {
     if (!el.threadsFeedList) return;
-    el.threadsFeedList.innerHTML = '';
 
     const currentUserId = state.currentUser ? state.currentUser.id : null;
     const followingSet = new Set(
@@ -3249,12 +3982,24 @@ import {
       return;
     }
 
+    const emptyNotice = el.threadsFeedList.querySelector('.empty-feed-card');
+    if (emptyNotice) emptyNotice.remove();
+
     const isCurrentUserAdmin = state.currentUser && state.currentUser.role === 'admin';
+    const existingCards = new Map();
+    el.threadsFeedList.querySelectorAll('.thread-post-card[data-thread-id]').forEach(node => {
+      existingCards.set(node.getAttribute('data-thread-id'), node);
+    });
 
-    list.forEach(thread => {
-      const card = document.createElement('div');
-      card.className = `thread-post-card is-clickable ${thread.isPinned ? 'pinned-post' : ''}`;
+    const wantedIds = new Set(list.map(t => t.id));
+    existingCards.forEach((node, tid) => {
+      if (!wantedIds.has(tid)) {
+        node.remove();
+        existingCards.delete(tid);
+      }
+    });
 
+    list.forEach((thread, idx) => {
       const isLiked = Array.isArray(thread.likes) && currentUserId && thread.likes.includes(currentUserId);
       const isSaved = savedSet.has(thread.id);
       const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
@@ -3265,176 +4010,214 @@ import {
       const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
       const authorNameAttrs = getStyledNameAttrs(authorUser);
       const authorBadges = getUserBadges(authorUser, false, getUserBadgeStats(authorId), state.systemOverrides);
-      const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
-      const pinLabel = thread.isPinned ? `
-        <span class="pinned-tag">
-          ${getPinSvg(11)}
-          <span>Đã ghim</span>
-        </span>` : '';
       const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
       const modStatus = thread.moderationStatus || 'approved';
-      const modBannerHtml = modStatus === 'pending_review'
-        ? `<div class="thread-moderation-banner"><span>Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
-        : modStatus === 'rejected'
-          ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
-          : '';
 
-      card.id = `thread-card-${thread.id}`;
-      card.innerHTML = `
-        <div class="thread-card-top">
-          <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderUserAvatarHtml(authorUser, 38)}</div>
-          <div class="thread-header-meta">
-            <div class="thread-author-line">
-              <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderStyledNameHtml(authorDisplayName, authorUser)}</span>
-              ${badgesHtml}
-              <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
+      const structSig = JSON.stringify([
+        thread.id,
+        thread.content || '',
+        thread.tag || '',
+        Boolean(thread.isPinned),
+        modStatus,
+        thread.moderationReason || '',
+        isEditingPost,
+        Boolean(isAuthor),
+        Boolean(isCurrentUserAdmin),
+        authorDisplayName,
+        authorUser?.avatarUrl || '',
+        authorUser?.nameFont || '',
+        authorUser?.nameColor || '',
+        authorUser?.nameGradientFrom || '',
+        authorUser?.nameGradientTo || '',
+        authorBadges.map(b => `${b.label}:${b.color}:${b.icon}:${b.imageUrl || ''}`),
+        Array.isArray(thread.media) ? thread.media.map(m => `${m.type}:${m.url}`) : [],
+        thread.sticker?.url || ''
+      ]);
+
+      let card = existingCards.get(thread.id);
+      if (card && card.dataset.renderSig === structSig) {
+        patchFeedCardCounts(card, thread, currentUserId, savedSet);
+      } else {
+        const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+        const pinLabel = thread.isPinned ? `
+          <span class="pinned-tag">
+            ${getPinSvg(11)}
+            <span>Đã ghim</span>
+          </span>` : '';
+        const modBannerHtml = modStatus === 'pending_review'
+          ? `<div class="thread-moderation-banner"><span>Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
+          : modStatus === 'rejected'
+            ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
+            : '';
+
+        const isNewCard = !card;
+        if (!card) {
+          card = document.createElement('div');
+        }
+        card.className = `thread-post-card is-clickable ${thread.isPinned ? 'pinned-post' : ''}`;
+        card.id = `thread-card-${thread.id}`;
+        card.setAttribute('data-thread-id', thread.id);
+        card.dataset.renderSig = structSig;
+        card.innerHTML = `
+          <div class="thread-card-top">
+            <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderUserAvatarHtml(authorUser, 38)}</div>
+            <div class="thread-header-meta">
+              <div class="thread-author-line">
+                <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderStyledNameHtml(authorDisplayName, authorUser)}</span>
+                ${badgesHtml}
+                <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
+              </div>
+              <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
             </div>
-            <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
-          </div>
-          <div class="thread-top-right">
-            ${pinLabel}
-            ${(isAuthor || isCurrentUserAdmin) ? `
-              <div class="post-menu-actions">
-                ${isCurrentUserAdmin ? `
-                  <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
-                    ${getPinSvg(14)}
+            <div class="thread-top-right">
+              ${pinLabel}
+              ${(isAuthor || isCurrentUserAdmin) ? `
+                <div class="post-menu-actions">
+                  ${isCurrentUserAdmin ? `
+                    <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
+                      ${getPinSvg(14)}
+                    </button>
+                  ` : ''}
+                  <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
+                    ${getPencilSvg(13)}
                   </button>
-                ` : ''}
-                <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
-                  ${getPencilSvg(13)}
-                </button>
-                <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
-                  ${getTrashSvg(14)}
-                </button>
-              </div>
-            ` : ''}
+                  <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
+                    ${getTrashSvg(14)}
+                  </button>
+                </div>
+              ` : ''}
+            </div>
           </div>
-        </div>
 
-        <div class="thread-content-body">
-          ${modBannerHtml}
-          ${isEditingPost ? `
-            <form class="reply-edit-form post-edit-form">
-              <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
-              <div class="reply-edit-actions">
-                <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
-                <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
-              </div>
-            </form>
-          ` : (thread.content ? `<p class="thread-post-text">${escapeHTML(thread.content)}</p>` : '')}
-          ${renderThreadMediaGalleryHtml(thread.media, false)}
-          ${renderStickerAttachmentHtml(thread.sticker, 'post')}
-        </div>
+          <div class="thread-content-body">
+            ${modBannerHtml}
+            ${isEditingPost ? `
+              <form class="reply-edit-form post-edit-form">
+                <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
+                <div class="reply-edit-actions">
+                  <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
+                  <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
+                </div>
+              </form>
+            ` : (thread.content ? `<p class="thread-post-text">${escapeHTML(thread.content)}</p>` : '')}
+            ${renderThreadMediaGalleryHtml(thread.media, false)}
+            ${renderStickerAttachmentHtml(thread.sticker, 'post')}
+          </div>
 
-        <div class="thread-footer-interactions">
-          <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
-            ${getThreadHeartSvg(isLiked, 18)}
-            <span class="action-count">${likesCount}</span>
-          </button>
+          <div class="thread-footer-interactions">
+            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
+              ${getThreadHeartSvg(isLiked, 18)}
+              <span class="action-count">${likesCount}</span>
+            </button>
 
-          <button type="button" class="thread-action-btn btn-reply-action" aria-label="Bình luận">
-            ${getThreadCommentSvg(18)}
-            <span class="action-count">${repliesCount}</span>
-          </button>
+            <button type="button" class="thread-action-btn btn-reply-action" aria-label="Bình luận">
+              ${getThreadCommentSvg(18)}
+              <span class="action-count">${repliesCount}</span>
+            </button>
 
-          <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
-            ${getBookmarkSvg(isSaved, 17)}
-          </button>
-        </div>
-      `;
+            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
+              ${getBookmarkSvg(isSaved, 17)}
+            </button>
+          </div>
+        `;
 
-      // Event Listeners
-      card.querySelector('.btn-like-action')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        toggleLikeThread(thread.id);
-      });
-
-      card.querySelector('.btn-reply-action')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        openThreadDetailPage(thread.id, true);
-      });
-
-      card.querySelector('.btn-save-action')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        toggleSaveThread(thread.id);
-      });
-
-      card.querySelector('.btn-pin-post')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        togglePinThread(thread.id);
-      });
-
-      card.querySelector('.btn-edit-post')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
-        renderThreadsFeed();
-      });
-
-      card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        state.editingThreadId = null;
-        renderThreadsFeed();
-      });
-
-      card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const input = card.querySelector('.post-edit-input');
-        const nextText = cleanString(input?.value || '');
-        const hasExistingAttachment =
-          (Array.isArray(thread.media) && thread.media.length > 0) ||
-          Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
-        if (!nextText && !hasExistingAttachment) {
-          showToast('Nội dung bài viết không được để trống.', true);
-          return;
-        }
-        try {
-          let moderationArg;
-          if (!isCurrentUserAdmin) {
-            const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
-              .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
-              .map(m => m.url)
-              .slice(0, 3);
-            const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
-            moderationArg = modRes.flagged
-              ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
-              : { status: 'approved' };
-          }
-          await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
-          state.editingThreadId = null;
-          showToast(
-            moderationArg?.status === 'pending_review'
-              ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
-              : 'Đã cập nhật bài viết!'
-          );
-        } catch (err) {
-          console.error(err);
-          showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
-        }
-      });
-
-      card.querySelector('.btn-delete-post')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        deleteThread(thread.id);
-      });
-
-      card.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
-        imgEl.addEventListener('click', (ev) => {
+        card.querySelector('.btn-like-action')?.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          const src = imgEl.getAttribute('data-lightbox-src');
-          if (src) openMediaLightbox(src);
+          toggleLikeThread(thread.id);
         });
-      });
 
-      card.addEventListener('click', (ev) => {
-        if (state.editingThreadId === thread.id) return;
-        if (ev.target.closest('button, a, form, input, textarea, video, [data-user-id], [data-lightbox-src], .post-menu-actions')) {
-          return;
+        card.querySelector('.btn-reply-action')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          openThreadDetailPage(thread.id, true);
+        });
+
+        card.querySelector('.btn-save-action')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          toggleSaveThread(thread.id);
+        });
+
+        card.querySelector('.btn-pin-post')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          togglePinThread(thread.id);
+        });
+
+        card.querySelector('.btn-edit-post')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
+          renderThreadsFeed();
+        });
+
+        card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          state.editingThreadId = null;
+          renderThreadsFeed();
+        });
+
+        card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const input = card.querySelector('.post-edit-input');
+          const nextText = cleanString(input?.value || '');
+          const hasExistingAttachment =
+            (Array.isArray(thread.media) && thread.media.length > 0) ||
+            Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
+          if (!nextText && !hasExistingAttachment) {
+            showToast('Nội dung bài viết không được để trống.', true);
+            return;
+          }
+          try {
+            let moderationArg;
+            if (!isCurrentUserAdmin) {
+              const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
+                .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
+                .map(m => m.url)
+                .slice(0, 3);
+              const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
+              moderationArg = modRes.flagged
+                ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
+                : { status: 'approved' };
+            }
+            await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
+            state.editingThreadId = null;
+            showToast(
+              moderationArg?.status === 'pending_review'
+                ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
+                : 'Đã cập nhật bài viết!'
+            );
+          } catch (err) {
+            console.error(err);
+            showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
+          }
+        });
+
+        card.querySelector('.btn-delete-post')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          deleteThread(thread.id);
+        });
+
+        card.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
+          imgEl.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const src = imgEl.getAttribute('data-lightbox-src');
+            if (src) openMediaLightbox(src);
+          });
+        });
+
+        if (isNewCard) {
+          card.addEventListener('click', (ev) => {
+            if (state.editingThreadId === thread.id) return;
+            if (ev.target.closest('button, a, form, input, textarea, video, [data-user-id], [data-lightbox-src], .post-menu-actions')) {
+              return;
+            }
+            openThreadDetailPage(thread.id, false);
+          });
         }
-        openThreadDetailPage(thread.id, false);
-      });
+      }
 
-      el.threadsFeedList.appendChild(card);
+      const currentChildAtIdx = el.threadsFeedList.children[idx];
+      if (currentChildAtIdx !== card) {
+        el.threadsFeedList.insertBefore(card, currentChildAtIdx || null);
+      }
     });
   }
 
@@ -3762,9 +4545,17 @@ import {
     if (el.modalProfilePoints) el.modalProfilePoints.textContent = user.pointsAll || 0;
     if (el.modalProfileWords) el.modalProfileWords.textContent = user.wordsAdded || 0;
 
-    // Nút theo dõi
+    // Nút theo dõi & trạng thái Bạn bè + Nhắn tin
+    const isSelf = Boolean(state.currentUser && state.currentUser.id === user.id);
+    const isMutual = Boolean(state.currentUser && !isSelf && isMutualFriend(state.currentUser.id, user.id));
+    if (el.upFriendBadge) {
+      el.upFriendBadge.classList.toggle('hidden', !isMutual);
+    }
+    if (el.btnMessageUser) {
+      el.btnMessageUser.classList.toggle('hidden', !isMutual);
+    }
+
     if (el.btnToggleFollowUser) {
-      const isSelf = state.currentUser && state.currentUser.id === user.id;
       if (isSelf) {
         el.btnToggleFollowUser.textContent = 'Hồ sơ của bạn';
         el.btnToggleFollowUser.classList.add('following');
@@ -4699,6 +5490,12 @@ import {
       if (e.target === el.userProfileModal) closeUserProfileModal();
     });
     el.btnToggleFollowUser?.addEventListener('click', toggleFollowUser);
+    el.btnMessageUser?.addEventListener('click', () => {
+      const targetUid = state.activeViewingUserId;
+      if (!targetUid) return;
+      closeUserProfileModal();
+      openMessagesPage(targetUid);
+    });
     el.btnAdminEditThisUser?.addEventListener('click', () => {
       if (state.activeViewingUserId) {
         closeUserProfileModal();
@@ -6065,6 +6862,23 @@ import {
       case 'following-accounts-modal':
         animateHideOverlay(el.followingAccountsModal, null, 155, opts);
         return true;
+      case 'friends-modal':
+        animateHideOverlay(el.friendsModal, null, 155, opts);
+        return true;
+      case 'messages-page':
+        if (typeof state.activeChatMessagesUnsub === 'function') {
+          state.activeChatMessagesUnsub();
+          state.activeChatMessagesUnsub = null;
+        }
+        state.activeChatFriendUid = null;
+        state.activeChatConvId = null;
+        state.activeChatMessages = [];
+        state.pendingChatSticker = null;
+        renderPendingChatSticker();
+        animateHideOverlay(el.messagesPage, () => {
+          document.body.classList.remove('detail-page-open');
+        }, 165, opts);
+        return true;
       case 'feed-drawer-modal':
         animateHideOverlay(el.feedDrawerModal, null, 150, opts);
         return true;
@@ -6094,7 +6908,9 @@ import {
       el.threadLikesModal,
       el.savedWordsModal,
       el.followingAccountsModal,
+      el.friendsModal,
       el.feedDrawerModal,
+      el.messagesPage,
       el.threadDetailPage
     ];
     for (const node of order) {
@@ -6215,7 +7031,8 @@ import {
   // EVENT LISTENERS INITIALIZATION
   // ==========================================================================
   function initEventListeners() {
-    // 1. Header Auth Shortcut
+    // 1. Header Messages & Auth Shortcut
+    el.btnHeaderMessages?.addEventListener('click', () => openMessagesPage());
     el.btnHeaderAuth?.addEventListener('click', () => switchTab('tab-account'));
 
     // 2. Search & Translate Tab
@@ -6309,6 +7126,8 @@ import {
     el.btnDrawerSaved?.addEventListener('click', () => setActiveFeedView('saved'));
     el.btnDrawerSavedWords?.addEventListener('click', openSavedWordsModal);
     el.btnDrawerFollowingAccounts?.addEventListener('click', openFollowingAccountsModal);
+    el.btnDrawerFriends?.addEventListener('click', openFriendsModal);
+    el.btnDrawerMessages?.addEventListener('click', () => openMessagesPage());
     el.btnResetFeedView?.addEventListener('click', () => setActiveFeedView('all'));
 
     el.commTagFilterList?.addEventListener('click', (e) => {
@@ -6433,7 +7252,11 @@ import {
     });
     el.btnSubmitUserSticker?.addEventListener('click', throttle(handleSubmitUserSticker, 400));
 
-    // Welcome Popup
+    // Welcome Popup & Audio Toggle
+    el.btnWelcomeAudioToggle?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleWelcomeAudioExplicit();
+    });
     el.btnWelcomeClose?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeCloseX?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeSnooze24h?.addEventListener('click', () => closeWelcomePopup(true));
@@ -6455,6 +7278,22 @@ import {
     el.followingAccountsModal?.addEventListener('click', (e) => {
       if (e.target === el.followingAccountsModal) closeFollowingAccountsModal();
     });
+
+    el.btnCloseFriendsModal?.addEventListener('click', closeFriendsModal);
+    el.friendsModal?.addEventListener('click', (e) => {
+      if (e.target === el.friendsModal) closeFriendsModal();
+    });
+
+    el.btnCloseMessagesPage?.addEventListener('click', closeMessagesPage);
+    el.btnOpenFriendsFromInbox?.addEventListener('click', openFriendsModal);
+    el.btnChatBackInbox?.addEventListener('click', backToMessagesInbox);
+    el.chatPeerHeader?.addEventListener('click', () => {
+      if (state.activeChatFriendUid) {
+        openUserProfileModal(state.activeChatFriendUid);
+      }
+    });
+    el.btnAttachChatSticker?.addEventListener('click', () => openStickerPicker('chat'));
+    el.formSendChatMessage?.addEventListener('submit', throttle(handleSendChatMessage, 250));
 
     el.btnCloseMediaLightbox?.addEventListener('click', closeMediaLightbox);
     el.mediaLightboxModal?.addEventListener('click', (e) => {
