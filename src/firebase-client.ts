@@ -1326,6 +1326,142 @@ export async function uploadReplyMediaFile(
   return { type: 'video', url: transcoded };
 }
 
+export interface ChatMediaItem {
+  type: 'image' | 'video' | 'audio';
+  url: string;
+  durationSec?: number;
+}
+
+export function sanitizeChatMediaUrl(type: 'image' | 'video' | 'audio', url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (trimmed.length < 10 || trimmed.length > 720000) return '';
+  if (/^https:\/\/firebasestorage\.googleapis\.com\/.+/.test(trimmed)) {
+    return trimmed;
+  }
+  if (type === 'image' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (type === 'video' && /^data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (type === 'audio' && /^data:audio\/(webm|mp4|ogg|mpeg|wav|aac);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export function sanitizeChatMediaList(raw: unknown): ChatMediaItem[] {
+  if (!Array.isArray(raw)) return [];
+  const clean: ChatMediaItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const type =
+      obj.type === 'video' ? 'video' : obj.type === 'audio' ? 'audio' : obj.type === 'image' ? 'image' : null;
+    if (!type) continue;
+    const url = sanitizeChatMediaUrl(type, obj.url);
+    if (!url) continue;
+    const rawDur = typeof obj.durationSec === 'number' && Number.isFinite(obj.durationSec)
+      ? Math.max(0, Math.min(180, Math.round(obj.durationSec)))
+      : undefined;
+    clean.push({
+      type,
+      url,
+      ...(rawDur !== undefined ? { durationSec: rawDur } : {})
+    });
+    if (clean.length >= 1) break;
+  }
+  return clean;
+}
+
+function normalizeAudioDataUrl(
+  rawUrl: string,
+  fallbackMime: 'audio/webm' | 'audio/mp4' | 'audio/ogg' | 'audio/mpeg' | 'audio/wav' | 'audio/aac' = 'audio/webm'
+): string {
+  const commaIdx = rawUrl.indexOf(',');
+  if (commaIdx < 0) return '';
+  const header = rawUrl.slice(0, commaIdx).toLowerCase();
+  const payload = rawUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  let baseMime = fallbackMime;
+  if (header.includes('audio/mp4') || header.includes('audio/m4a')) baseMime = 'audio/mp4';
+  else if (header.includes('audio/ogg')) baseMime = 'audio/ogg';
+  else if (header.includes('audio/mpeg') || header.includes('audio/mp3')) baseMime = 'audio/mpeg';
+  else if (header.includes('audio/wav')) baseMime = 'audio/wav';
+  else if (header.includes('audio/aac')) baseMime = 'audio/aac';
+  else if (header.includes('audio/webm')) baseMime = 'audio/webm';
+  return `data:${baseMime};base64,${payload}`;
+}
+
+export async function uploadChatMediaAttachment(
+  userUid: string,
+  entry: { type: 'image' | 'video' | 'audio'; file: Blob; durationSec?: number }
+): Promise<ChatMediaItem> {
+  const cleanUid = sanitizeId(userUid, 'usr');
+  if (entry.type === 'image') {
+    const file = entry.file instanceof File
+      ? entry.file
+      : new File([entry.file], `chat_${Date.now()}.webp`, { type: entry.file.type || 'image/webp' });
+    const highResBlob = await compressThreadImageToBlob(file, 1600, 0.9);
+    const ext = file.type === 'image/gif' ? 'gif' : 'webp';
+    const cloudUrl = await tryUploadBlobToFirebaseStorage(`chats/${cleanUid}/${Date.now()}.${ext}`, highResBlob, 9000);
+    if (cloudUrl) return { type: 'image', url: cloudUrl };
+    const dataUrl = await compressThreadImageToDataUrl(file, 1600, 560000);
+    return { type: 'image', url: dataUrl };
+  }
+
+  if (entry.type === 'video') {
+    const file = entry.file instanceof File
+      ? entry.file
+      : new File([entry.file], `chat_${Date.now()}.mp4`, { type: entry.file.type || 'video/mp4' });
+    const meta = await getVideoMetadata(file);
+    if (meta.duration <= 0 || meta.duration > 30) {
+      throw new Error('Video gửi tin nhắn tối đa 30 giây.');
+    }
+    if (file.size > 45 * 1024 * 1024) {
+      throw new Error('Video tối đa 45MB.');
+    }
+    const ext = file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4';
+    const cloudUrl = await tryUploadBlobToFirebaseStorage(`chats/${cleanUid}/${Date.now()}.${ext}`, file, 22000);
+    if (cloudUrl) return { type: 'video', url: cloudUrl, durationSec: Math.round(meta.duration) };
+
+    if (file.size <= 510 * 1024) {
+      const rawDataUrl = await readFileAsDataUrl(file);
+      const normUrl = normalizeVideoDataUrl(
+        rawDataUrl,
+        ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'video/mp4'
+      );
+      const safeDirect = sanitizeChatMediaUrl('video', normUrl);
+      if (safeDirect) return { type: 'video', url: safeDirect, durationSec: Math.round(meta.duration) };
+    }
+
+    const transcoded = await transcodeVideoFileToDataUrl(file, {
+      maxEdge: 480,
+      maxDurationSec: 30,
+      targetMaxDataChars: 690000
+    });
+    return { type: 'video', url: transcoded, durationSec: Math.round(meta.duration) };
+  }
+
+  // Voice / Audio attachment
+  const cleanDur = typeof entry.durationSec === 'number' && Number.isFinite(entry.durationSec)
+    ? Math.max(1, Math.min(180, Math.round(entry.durationSec)))
+    : 1;
+  const mime = (entry.file.type || '').toLowerCase();
+  const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('mpeg') ? 'mp3' : 'webm';
+  const cloudUrl = await tryUploadBlobToFirebaseStorage(`chats/${cleanUid}/${Date.now()}.${ext}`, entry.file, 10000);
+  if (cloudUrl) {
+    return { type: 'audio', url: cloudUrl, durationSec: cleanDur };
+  }
+  const rawAudioUrl = await readFileAsDataUrl(entry.file);
+  const normalizedAudio = normalizeAudioDataUrl(rawAudioUrl);
+  const safeAudio = sanitizeChatMediaUrl('audio', normalizedAudio);
+  if (!safeAudio) {
+    throw new Error('Đoạn ghi âm quá dài so với giới hạn lưu trữ. Vui lòng ghi âm ngắn hơn (dưới 45 giây).');
+  }
+  return { type: 'audio', url: safeAudio, durationSec: cleanDur };
+}
+
 export function getFacebookAvatarSvg(size = 38): string {
   return `
     <svg class="fb-default-avatar-svg" viewBox="0 0 36 36" width="${size}" height="${size}" aria-hidden="true">
@@ -3418,7 +3554,7 @@ export async function addReplyInCloud(
   user: AppUser,
   text: string,
   options?: { media?: ThreadMediaItem[]; sticker?: StickerRef | null }
-): Promise<void> {
+): Promise<string> {
   const cleanText = String(text || '').trim().slice(0, 400);
   const cleanMedia = sanitizeThreadMediaList(options?.media).slice(0, 1);
   const cleanSticker = sanitizeStickerRef(options?.sticker);
@@ -3445,6 +3581,7 @@ export async function addReplyInCloud(
       updatedAt: serverTimestamp()
     });
     await batch.commit();
+    return replyId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -4351,13 +4488,17 @@ export async function tryAutoMigrateLegacyOnAdminLogin(): Promise<{
 }
 
 // ============================================================================
-// MUTUAL FRIENDS & REAL-TIME DIRECT MESSAGING
+// MUTUAL FRIENDS, MESSAGE REQUESTS & REAL-TIME DIRECT MESSAGING
 // ============================================================================
+export type ConversationStatus = 'accepted' | 'pending' | 'declined';
+
 export interface ConversationItem {
   id: string;
   participantA: string;
   participantB: string;
   participantIds: string[];
+  status: ConversationStatus;
+  requestedBy: string;
   lastMessageText: string;
   lastSenderUid: string;
   lastMessageAt: number;
@@ -4372,6 +4513,7 @@ export interface ChatMessageItem {
   senderUid: string;
   text: string;
   sticker?: StickerRef;
+  media?: ChatMediaItem[];
   createdAt: number;
 }
 
@@ -4396,18 +4538,23 @@ export function subscribeUserConversations(
   const q = query(
     collection(db, 'conversations'),
     where('participantIds', 'array-contains', cleanUid),
-    limit(60)
+    limit(80)
   );
   return onSnapshot(
     q,
     snap => {
       const list: ConversationItem[] = snap.docs.map(d => {
         const data = d.data();
+        const rawStatus = data.status;
+        const status: ConversationStatus =
+          rawStatus === 'pending' || rawStatus === 'declined' ? rawStatus : 'accepted';
         return {
           id: d.id,
           participantA: String(data.participantA || ''),
           participantB: String(data.participantB || ''),
           participantIds: Array.isArray(data.participantIds) ? data.participantIds.map(String) : [],
+          status,
+          requestedBy: String(data.requestedBy || ''),
           lastMessageText: String(data.lastMessageText || ''),
           lastSenderUid: String(data.lastSenderUid || ''),
           lastMessageAt: timestampToMillis(data.lastMessageAt),
@@ -4444,11 +4591,13 @@ export function subscribeConversationMessages(
       const list: ChatMessageItem[] = snap.docs.map(d => {
         const data = d.data();
         const stk = sanitizeStickerRef(data.sticker);
+        const med = sanitizeChatMediaList(data.media);
         return {
           id: d.id,
           senderUid: String(data.senderUid || ''),
           text: String(data.text || ''),
           ...(stk ? { sticker: stk } : {}),
+          ...(med.length > 0 ? { media: med } : {}),
           createdAt: timestampToMillis(data.createdAt)
         };
       });
@@ -4461,30 +4610,46 @@ export function subscribeConversationMessages(
   );
 }
 
-export async function ensureMutualConversationInCloud(
+export async function ensureConversationInCloud(
   myUid: string,
-  friendUid: string
+  peerUid: string,
+  isMutualFriend = false
 ): Promise<string> {
-  const [participantA, participantB] = getSortedParticipants(myUid, friendUid);
+  const cleanMyUid = sanitizeId(myUid, 'usr');
+  const cleanPeerUid = sanitizeId(peerUid, 'usr');
+  const [participantA, participantB] = getSortedParticipants(cleanMyUid, cleanPeerUid);
   const convId = `${participantA}_${participantB}`;
   const convRef = doc(db, 'conversations', convId);
   try {
     const snap = await getDoc(convRef);
     if (!snap.exists()) {
-      const nowMs = Date.now();
-      await setDoc(convRef, {
-        id: convId,
-        participantA,
-        participantB,
-        participantIds: [participantA, participantB],
-        lastMessageText: '',
-        lastSenderUid: '',
-        lastMessageAt: serverTimestamp(),
-        readAtA: myUid === participantA ? nowMs : 0,
-        readAtB: myUid === participantB ? nowMs : 0,
-        createdAt: serverTimestamp(),
+      if (isMutualFriend) {
+        const nowMs = Date.now();
+        await setDoc(convRef, {
+          id: convId,
+          participantA,
+          participantB,
+          participantIds: [participantA, participantB],
+          status: 'accepted',
+          requestedBy: '',
+          lastMessageText: '',
+          lastSenderUid: '',
+          lastMessageAt: serverTimestamp(),
+          readAtA: cleanMyUid === participantA ? nowMs : 0,
+          readAtB: cleanMyUid === participantB ? nowMs : 0,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+      }
+      return convId;
+    }
+    const data = snap.data();
+    if (isMutualFriend && data?.status && data.status !== 'accepted') {
+      await updateDoc(convRef, {
+        status: 'accepted',
+        requestedBy: '',
         updatedAt: serverTimestamp()
-      });
+      }).catch(() => {});
     }
     return convId;
   } catch (error) {
@@ -4492,30 +4657,74 @@ export async function ensureMutualConversationInCloud(
   }
 }
 
+export async function ensureMutualConversationInCloud(
+  myUid: string,
+  friendUid: string
+): Promise<string> {
+  return ensureConversationInCloud(myUid, friendUid, true);
+}
+
+export async function acceptMessageRequestInCloud(convId: string): Promise<void> {
+  const cleanConvId = sanitizeId(convId, 'conv');
+  const path = `conversations/${cleanConvId}`;
+  try {
+    await updateDoc(doc(db, 'conversations', cleanConvId), {
+      status: 'accepted',
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function declineMessageRequestInCloud(convId: string): Promise<void> {
+  const cleanConvId = sanitizeId(convId, 'conv');
+  const path = `conversations/${cleanConvId}`;
+  try {
+    await updateDoc(doc(db, 'conversations', cleanConvId), {
+      status: 'declined',
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function sendChatMessageInCloud(
   myUid: string,
-  friendUid: string,
-  payload: { text?: string; sticker?: StickerRef | null }
+  peerUid: string,
+  payload: {
+    text?: string;
+    sticker?: StickerRef | null;
+    media?: ChatMediaItem[];
+    isMutualFriend?: boolean;
+  }
 ): Promise<string> {
   const cleanMyUid = sanitizeId(myUid, 'usr');
-  const cleanFriendUid = sanitizeId(friendUid, 'usr');
-  const [participantA, participantB] = getSortedParticipants(cleanMyUid, cleanFriendUid);
+  const cleanPeerUid = sanitizeId(peerUid, 'usr');
+  const [participantA, participantB] = getSortedParticipants(cleanMyUid, cleanPeerUid);
   const convId = `${participantA}_${participantB}`;
   const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const cleanText = String(payload.text || '').trim().slice(0, 1000);
   const cleanSticker = sanitizeStickerRef(payload.sticker);
-  if (!cleanText && !cleanSticker) {
-    throw new Error('Vui lòng nhập tin nhắn hoặc chọn nhãn dán.');
+  const cleanMedia = sanitizeChatMediaList(payload.media);
+  if (!cleanText && !cleanSticker && cleanMedia.length === 0) {
+    throw new Error('Vui lòng nhập tin nhắn, chọn nhãn dán hoặc đính kèm ảnh/video/ghi âm.');
   }
 
-  const previewText = cleanText
-    ? cleanText.slice(0, 200)
-    : `[Nhãn dán: ${(cleanSticker?.name || 'Sticker').slice(0, 40)}]`;
+  let previewText = cleanText ? cleanText.slice(0, 200) : '';
+  if (!previewText && cleanSticker) {
+    previewText = `[Nhãn dán: ${(cleanSticker.name || 'Sticker').slice(0, 40)}]`;
+  } else if (!previewText && cleanMedia.length > 0) {
+    const mType = cleanMedia[0].type;
+    previewText = mType === 'video' ? '[Video]' : mType === 'audio' ? '[Tin nhắn thoại]' : '[Hình ảnh]';
+  }
 
   const convRef = doc(db, 'conversations', convId);
   const msgRef = doc(db, 'conversations', convId, 'messages', msgId);
   const readKey = cleanMyUid === participantA ? 'readAtA' : 'readAtB';
   const nowMs = Date.now();
+  const isMutual = Boolean(payload.isMutualFriend);
 
   try {
     const convSnap = await getDoc(convRef);
@@ -4526,6 +4735,8 @@ export async function sendChatMessageInCloud(
         participantA,
         participantB,
         participantIds: [participantA, participantB],
+        status: isMutual ? 'accepted' : 'pending',
+        requestedBy: isMutual ? '' : cleanMyUid,
         lastMessageText: previewText,
         lastSenderUid: cleanMyUid,
         lastMessageAt: serverTimestamp(),
@@ -4536,12 +4747,26 @@ export async function sendChatMessageInCloud(
       });
     } else {
       const existingData = convSnap.data();
+      const existingStatus: ConversationStatus =
+        existingData?.status === 'pending' || existingData?.status === 'declined'
+          ? existingData.status
+          : 'accepted';
+      const existingRequestedBy = String(existingData?.requestedBy || '');
+
+      if (existingStatus === 'declined' && existingRequestedBy === cleanMyUid) {
+        throw new Error('Người nhận đã từ chối tin nhắn chờ từ bạn.');
+      }
+
       const prevRead = Number(existingData?.[readKey]) || 0;
+      const shouldPromoteToAccepted =
+        existingStatus !== 'accepted' && (existingRequestedBy !== cleanMyUid || isMutual);
+
       batch.update(convRef, {
         lastMessageText: previewText,
         lastSenderUid: cleanMyUid,
         lastMessageAt: serverTimestamp(),
         [readKey]: Math.max(nowMs, prevRead + 1),
+        ...(shouldPromoteToAccepted ? { status: 'accepted' } : {}),
         updatedAt: serverTimestamp()
       });
     }
@@ -4550,11 +4775,15 @@ export async function sendChatMessageInCloud(
       senderUid: cleanMyUid,
       text: cleanText,
       ...(cleanSticker ? { sticker: cleanSticker } : {}),
+      ...(cleanMedia.length > 0 ? { media: cleanMedia } : {}),
       createdAt: serverTimestamp()
     });
     await batch.commit();
     return msgId;
   } catch (error) {
+    if (error instanceof Error && error.message.includes('từ chối tin nhắn chờ')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `conversations/${convId}/messages/${msgId}`);
   }
 }
@@ -4585,4 +4814,197 @@ export async function markConversationReadInCloud(
     console.warn('markConversationReadInCloud warning:', error);
   }
 }
+
+// ============================================================================
+// REAL-TIME ACTIVITY NOTIFICATIONS
+// ============================================================================
+export type NotificationType = 'follow_post' | 'like_post' | 'reply_post' | 'follow_user';
+
+export interface NotificationItem {
+  id: string;
+  recipientUid: string;
+  senderUid: string;
+  senderName: string;
+  type: NotificationType;
+  threadId?: string;
+  replyId?: string;
+  previewText: string;
+  isRead: boolean;
+  createdAt: number;
+}
+
+export function subscribeUserNotifications(
+  uid: string,
+  onUpdate: (items: NotificationItem[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const cleanUid = sanitizeId(uid, 'usr');
+  const q = query(
+    collection(db, 'notifications'),
+    where('recipientUid', '==', cleanUid),
+    limit(80)
+  );
+  return onSnapshot(
+    q,
+    snap => {
+      const list: NotificationItem[] = snap.docs.map(d => {
+        const data = d.data();
+        const rawType = data.type;
+        const type: NotificationType =
+          rawType === 'follow_post' || rawType === 'like_post' || rawType === 'reply_post' || rawType === 'follow_user'
+            ? rawType
+            : 'like_post';
+        return {
+          id: d.id,
+          recipientUid: String(data.recipientUid || ''),
+          senderUid: String(data.senderUid || ''),
+          senderName: String(data.senderName || 'Thành viên'),
+          type,
+          ...(typeof data.threadId === 'string' && data.threadId ? { threadId: data.threadId } : {}),
+          ...(typeof data.replyId === 'string' && data.replyId ? { replyId: data.replyId } : {}),
+          previewText: String(data.previewText || ''),
+          isRead: Boolean(data.isRead),
+          createdAt: timestampToMillis(data.createdAt)
+        };
+      });
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(list);
+    },
+    error => {
+      console.warn('subscribeUserNotifications error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function upsertActivityNotificationInCloud(input: {
+  notifId?: string;
+  recipientUid: string;
+  senderUid: string;
+  senderName: string;
+  type: NotificationType;
+  threadId?: string;
+  replyId?: string;
+  previewText?: string;
+}): Promise<void> {
+  const cleanRecipient = sanitizeId(input.recipientUid || '', '');
+  const cleanSender = sanitizeId(input.senderUid || '', '');
+  if (!cleanRecipient || !cleanSender || cleanRecipient === cleanSender) return;
+
+  let notifId = input.notifId ? sanitizeId(input.notifId, 'ntf') : '';
+  if (!notifId) {
+    if (input.type === 'like_post' && input.threadId) {
+      notifId = sanitizeId(`like_${input.threadId}_${cleanSender}`, 'ntf');
+    } else if (input.type === 'follow_user') {
+      notifId = sanitizeId(`follow_${cleanRecipient}_${cleanSender}`, 'ntf');
+    } else if (input.type === 'reply_post' && input.replyId) {
+      notifId = sanitizeId(`rep_${input.replyId}_${cleanRecipient}`, 'ntf');
+    } else {
+      notifId = `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+  }
+
+  const cleanName = String(input.senderName || 'Thành viên').trim().slice(0, 80) || 'Thành viên';
+  const cleanPreview = String(input.previewText || '').trim().slice(0, 220);
+  const ref = doc(db, 'notifications', notifId);
+  const canCheckExisting = notifId.startsWith('like_') || notifId.startsWith('follow_');
+
+  try {
+    if (canCheckExisting) {
+      const existingSnap = await getDoc(ref).catch(() => null);
+      if (existingSnap && existingSnap.exists() && existingSnap.data()?.senderUid === cleanSender) {
+        await updateDoc(ref, {
+          senderName: cleanName,
+          previewText: cleanPreview,
+          isRead: false,
+          createdAt: serverTimestamp()
+        });
+        return;
+      }
+    }
+    await setDoc(ref, {
+      id: notifId,
+      recipientUid: cleanRecipient,
+      senderUid: cleanSender,
+      senderName: cleanName,
+      type: input.type,
+      ...(input.threadId ? { threadId: sanitizeId(input.threadId, 'thr') } : {}),
+      ...(input.replyId ? { replyId: sanitizeId(input.replyId, 'rep') } : {}),
+      previewText: cleanPreview,
+      isRead: false,
+      createdAt: serverTimestamp()
+    });
+  } catch (err) {
+    console.warn('upsertActivityNotificationInCloud warning:', err);
+  }
+}
+
+export async function notifyFollowersNewPostInCloud(
+  authorUid: string,
+  authorName: string,
+  threadId: string,
+  previewText: string,
+  followerUids: string[]
+): Promise<void> {
+  const cleanAuthor = sanitizeId(authorUid || '', '');
+  const cleanThreadId = sanitizeId(threadId || '', '');
+  if (!cleanAuthor || !cleanThreadId || !Array.isArray(followerUids) || followerUids.length === 0) return;
+
+  const uniqueFollowers = Array.from(
+    new Set(followerUids.map(u => sanitizeId(String(u || ''), '')).filter(u => u && u !== cleanAuthor))
+  ).slice(0, 60);
+  if (uniqueFollowers.length === 0) return;
+
+  const cleanName = String(authorName || 'Thành viên').trim().slice(0, 80) || 'Thành viên';
+  const cleanPreview = String(previewText || '').trim().slice(0, 220);
+
+  try {
+    const batch = writeBatch(db);
+    uniqueFollowers.forEach(recipientUid => {
+      const notifId = sanitizeId(`fpost_${cleanThreadId}_${recipientUid}`, 'ntf');
+      batch.set(doc(db, 'notifications', notifId), {
+        id: notifId,
+        recipientUid,
+        senderUid: cleanAuthor,
+        senderName: cleanName,
+        type: 'follow_post',
+        threadId: cleanThreadId,
+        previewText: cleanPreview,
+        isRead: false,
+        createdAt: serverTimestamp()
+      });
+    });
+    await batch.commit();
+  } catch (err) {
+    console.warn('notifyFollowersNewPostInCloud warning:', err);
+  }
+}
+
+export async function markNotificationReadInCloud(notifId: string): Promise<void> {
+  const cleanId = sanitizeId(notifId, 'ntf');
+  try {
+    await updateDoc(doc(db, 'notifications', cleanId), {
+      isRead: true
+    });
+  } catch (err) {
+    console.warn('markNotificationReadInCloud warning:', err);
+  }
+}
+
+export async function markAllNotificationsReadInCloud(items: NotificationItem[]): Promise<void> {
+  const unread = (items || []).filter(item => !item.isRead && item.id).slice(0, 120);
+  if (unread.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    unread.forEach(item => {
+      batch.update(doc(db, 'notifications', sanitizeId(item.id, 'ntf')), {
+        isRead: true
+      });
+    });
+    await batch.commit();
+  } catch (err) {
+    console.warn('markAllNotificationsReadInCloud warning:', err);
+  }
+}
+
 

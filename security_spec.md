@@ -7,7 +7,8 @@
 4. Every string and bounded array enforces strict length limits matching `firebase-blueprint.json`, and every document ID matches `^[a-zA-Z0-9_-]+$`.
 5. Timestamps (`createdAt`, `updatedAt`) are validated against `request.time`.
 6. Every thread reply or like requires `exists(/databases/$(database)/documents/threads/$(threadId))` (Master Gate).
-7. Direct message conversations (`/conversations/{convId}`) require both users to mutually follow each other (`/follows/A_B` and `/follows/B_A`) on creation, restrict reads/writes strictly to `participantIds`, and keep message subcollections gated on participant membership.
+7. Direct message conversations (`/conversations/{convId}`) require `participantIds` membership for all reads and writes. Conversations with `status: 'accepted'` require mutual `/follows/A_B` and `/follows/B_A` on creation (or recipient acceptance from `'pending'`), while non-friends may only create `'pending'` message requests (`requestedBy == request.auth.uid`). Chat media supports photo, video, and voice audio strictly bounded in size.
+8. Activity notifications (`/notifications/{notifId}`) are readable only by `recipientUid` (or Admin) and creatable only by `senderUid == request.auth.uid` with server-side relational proof (`/follows`, `/threads/.../likes`, `/threads/.../replies`, or `/threads`).
 
 ## 2. Adversarial "Dirty Dozen" Payloads (Expected: PERMISSION_DENIED)
 1. **Self-Admin Escalation on Create**: `{ uid: "u1", name: "Attacker", role: "admin", pointsMonth: 0, pointsAll: 0, wordsAdded: 0, joinedAt: 1700000000000, updatedAt: serverTimestamp }`
@@ -22,4 +23,5 @@
 10. **Oversized Content DoW**: Creating `/threads/t3` with 100KB `content`.
 11. **Timestamp Forgery**: Creating `/threads/t4` with `createdAt` backdated to 2020.
 12. **Orphaned Reply**: Creating `/threads/non_existent/replies/r1` when parent thread does not exist.
-13. **Chat Eavesdropping / Non-Friend DM**: User `u3` reading `/conversations/u1_u2/messages/m1` or creating `/conversations/u1_u3` without mutual `/follows` records.
+13. **Chat Eavesdropping / Request Bypass**: User `u3` reading `/conversations/u1_u2/messages/m1` or creating `/conversations/u1_u3` with `status: 'accepted'` without mutual `/follows`, or `u1` accepting their own pending request.
+14. **Notification Spoofing**: User `u2` creating `/notifications/n1` with `type: 'follow_post'` for `u1` when `u1` does not follow `u2`, or reading `u1`'s `/notifications`.

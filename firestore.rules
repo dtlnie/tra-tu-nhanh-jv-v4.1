@@ -311,7 +311,7 @@ service cloud.firestore {
 
     function isValidConversation(data) {
       return data.keys().hasAll(['id', 'participantA', 'participantB', 'participantIds', 'lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'readAtB', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'participantA', 'participantB', 'participantIds', 'lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'readAtB', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'participantA', 'participantB', 'participantIds', 'status', 'requestedBy', 'lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'readAtB', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.participantA) &&
         isValidId(data.participantB) &&
@@ -321,6 +321,8 @@ service cloud.firestore {
         data.participantIds.size() == 2 &&
         data.participantIds[0] == data.participantA &&
         data.participantIds[1] == data.participantB &&
+        (!('status' in data) || (data.status in ['accepted', 'pending', 'declined'])) &&
+        (!('requestedBy' in data) || (data.requestedBy is string && data.requestedBy.size() <= 128)) &&
         data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
         data.lastSenderUid is string && data.lastSenderUid.size() <= 128 &&
         data.lastMessageAt is timestamp &&
@@ -330,14 +332,47 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidChatMediaItem(item) {
+      return item is map &&
+        item.keys().hasAll(['type', 'url']) &&
+        item.keys().hasOnly(['type', 'url', 'durationSec']) &&
+        item.type in ['image', 'video', 'audio'] &&
+        (!('durationSec' in item) || (item.durationSec is int && item.durationSec >= 0 && item.durationSec <= 180)) &&
+        item.url is string &&
+        item.url.size() >= 10 &&
+        item.url.size() <= 720000 &&
+        (
+          item.url.matches('^https://firebasestorage\\.googleapis\\.com/.*') ||
+          (item.type == 'image' && item.url.matches('^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$')) ||
+          (item.type == 'video' && item.url.matches('^data:video/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$')) ||
+          (item.type == 'audio' && item.url.matches('^data:audio/(webm|mp4|ogg|mpeg|wav|aac);base64,[A-Za-z0-9+/=]+$'))
+        );
+    }
+
     function isValidChatMessage(data) {
       return data.keys().hasAll(['id', 'senderUid', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'senderUid', 'text', 'sticker', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'senderUid', 'text', 'sticker', 'media', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.senderUid) &&
         data.text is string && data.text.size() <= 1000 &&
         (!('sticker' in data) || isValidStickerRef(data.sticker)) &&
-        (data.text.size() >= 1 || ('sticker' in data)) &&
+        (!('media' in data) || (data.media is list && data.media.size() <= 1 && (data.media.size() == 0 || isValidChatMediaItem(data.media[0])))) &&
+        (data.text.size() >= 1 || ('sticker' in data) || (('media' in data) && data.media.size() >= 1)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'senderUid', 'senderName', 'type', 'previewText', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'recipientUid', 'senderUid', 'senderName', 'type', 'threadId', 'replyId', 'previewText', 'isRead', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.recipientUid) &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.type in ['follow_post', 'like_post', 'reply_post', 'follow_user'] &&
+        (!('threadId' in data) || isValidId(data.threadId)) &&
+        (!('replyId' in data) || isValidId(data.replyId)) &&
+        data.previewText is string && data.previewText.size() <= 220 &&
+        data.isRead is bool &&
         data.createdAt is timestamp;
     }
 
@@ -525,7 +560,27 @@ service cloud.firestore {
     }
 
     match /conversations/{convId} {
-      allow get: if isSignedIn() && isValidId(convId) && request.auth.uid in existing().participantIds;
+      function convParticipantMatch() {
+        return convId.matches('^' + request.auth.uid + '_.*') || convId.matches('.*_' + request.auth.uid + '$');
+      }
+
+      function convStatus() {
+        return ('status' in existing()) ? existing().status : 'accepted';
+      }
+
+      function convRequestedBy() {
+        return ('requestedBy' in existing()) ? existing().requestedBy : '';
+      }
+
+      function areMutualFriends(uidA, uidB) {
+        return exists(/databases/$(database)/documents/follows/$(uidA + '_' + uidB)) &&
+          exists(/databases/$(database)/documents/follows/$(uidB + '_' + uidA));
+      }
+
+      allow get: if isSignedIn() && isValidId(convId) && (
+        (resource == null && convParticipantMatch()) ||
+        (resource != null && request.auth.uid in existing().participantIds)
+      );
       allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
 
       allow create: if isSignedIn() &&
@@ -537,8 +592,13 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().lastMessageAt == request.time &&
         (incoming().lastSenderUid == '' || incoming().lastSenderUid == request.auth.uid) &&
-        exists(/databases/$(database)/documents/follows/$(incoming().participantA + '_' + incoming().participantB)) &&
-        exists(/databases/$(database)/documents/follows/$(incoming().participantB + '_' + incoming().participantA));
+        ('status' in incoming()) &&
+        ('requestedBy' in incoming()) && (
+          (incoming().status == 'accepted' && incoming().requestedBy == '' && (
+            isAdmin() || areMutualFriends(incoming().participantA, incoming().participantB)
+          )) ||
+          (incoming().status == 'pending' && incoming().requestedBy == request.auth.uid)
+        );
 
       allow update: if isSignedIn() &&
         isValidId(convId) &&
@@ -550,31 +610,61 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         request.auth.uid in existing().participantIds && (
+          // Action 1: Mark read
           (incoming().diff(existing()).affectedKeys().hasOnly(['readAtA', 'updatedAt']) &&
             request.auth.uid == existing().participantA &&
             incoming().readAtA >= existing().readAtA) ||
           (incoming().diff(existing()).affectedKeys().hasOnly(['readAtB', 'updatedAt']) &&
             request.auth.uid == existing().participantB &&
             incoming().readAtB >= existing().readAtB) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'updatedAt']) &&
-            request.auth.uid == existing().participantA &&
-            incoming().lastSenderUid == request.auth.uid &&
-            incoming().lastMessageAt == request.time) ||
-          (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtB', 'updatedAt']) &&
-            request.auth.uid == existing().participantB &&
-            incoming().lastSenderUid == request.auth.uid &&
-            incoming().lastMessageAt == request.time)
+          // Action 2: Recipient accepts or declines request
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            request.auth.uid != convRequestedBy() &&
+            incoming().status in ['accepted', 'declined']) ||
+          // Action 3: Mutual friends auto-promote pending -> accepted
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'requestedBy', 'updatedAt']) &&
+            incoming().status == 'accepted' &&
+            incoming().requestedBy == '' &&
+            areMutualFriends(existing().participantA, existing().participantB)) ||
+          // Action 4: Send message (status unchanged unless recipient/mutual promotes to accepted)
+          ((convStatus() != 'declined' || request.auth.uid != convRequestedBy()) && (
+            (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'updatedAt']) &&
+              request.auth.uid == existing().participantA &&
+              incoming().lastSenderUid == request.auth.uid &&
+              incoming().lastMessageAt == request.time) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtB', 'updatedAt']) &&
+              request.auth.uid == existing().participantB &&
+              incoming().lastSenderUid == request.auth.uid &&
+              incoming().lastMessageAt == request.time) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtA', 'status', 'updatedAt']) &&
+              request.auth.uid == existing().participantA &&
+              incoming().lastSenderUid == request.auth.uid &&
+              incoming().lastMessageAt == request.time &&
+              incoming().status == 'accepted' &&
+              (request.auth.uid != convRequestedBy() || areMutualFriends(existing().participantA, existing().participantB))) ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastSenderUid', 'lastMessageAt', 'readAtB', 'status', 'updatedAt']) &&
+              request.auth.uid == existing().participantB &&
+              incoming().lastSenderUid == request.auth.uid &&
+              incoming().lastMessageAt == request.time &&
+              incoming().status == 'accepted' &&
+              (request.auth.uid != convRequestedBy() || areMutualFriends(existing().participantA, existing().participantB)))
+          ))
         );
 
-      allow delete: if isAdmin() && isValidId(convId);
+      allow delete: if isSignedIn() && isValidId(convId) && (
+        isAdmin() ||
+        (request.auth.uid in existing().participantIds && convStatus() != 'accepted')
+      );
 
       match /messages/{msgId} {
         allow get: if isSignedIn() && isValidId(convId) && isValidId(msgId) &&
           exists(/databases/$(database)/documents/conversations/$(convId)) &&
           request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
-        allow list: if isSignedIn() && isValidId(convId) &&
-          exists(/databases/$(database)/documents/conversations/$(convId)) &&
-          request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds;
+        allow list: if isSignedIn() && isValidId(convId) && (
+          (!exists(/databases/$(database)/documents/conversations/$(convId)) && convParticipantMatch()) ||
+          (exists(/databases/$(database)/documents/conversations/$(convId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantIds)
+        );
 
         allow create: if isSignedIn() &&
           isValidId(convId) &&
@@ -591,6 +681,70 @@ service cloud.firestore {
           existing().senderUid == request.auth.uid || isAdmin()
         );
       }
+    }
+
+    match /notifications/{notifId} {
+      function hasNotifProof(data) {
+        return isAdmin() ||
+          (data.type == 'follow_user' && (
+            exists(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + data.recipientUid)) ||
+            existsAfter(/databases/$(database)/documents/follows/$(request.auth.uid + '_' + data.recipientUid))
+          )) ||
+          (data.type == 'like_post' && ('threadId' in data) && (
+            exists(/databases/$(database)/documents/threads/$(data.threadId)/likes/$(request.auth.uid)) ||
+            existsAfter(/databases/$(database)/documents/threads/$(data.threadId)/likes/$(request.auth.uid))
+          )) ||
+          (data.type == 'reply_post' && ('threadId' in data) && ('replyId' in data) && (
+            exists(/databases/$(database)/documents/threads/$(data.threadId)/replies/$(data.replyId)) ||
+            existsAfter(/databases/$(database)/documents/threads/$(data.threadId)/replies/$(data.replyId))
+          )) ||
+          (data.type == 'follow_post' && ('threadId' in data) &&
+            exists(/databases/$(database)/documents/follows/$(data.recipientUid + '_' + request.auth.uid)) && (
+              exists(/databases/$(database)/documents/threads/$(data.threadId)) ||
+              existsAfter(/databases/$(database)/documents/threads/$(data.threadId))
+            )
+          );
+      }
+
+      allow get: if isSignedIn() && isValidId(notifId) && (
+        (resource == null && notifId.matches('^(like|follow)_.*_' + request.auth.uid + '.*')) ||
+        (resource != null && (existing().recipientUid == request.auth.uid || existing().senderUid == request.auth.uid || isAdmin()))
+      );
+      allow list: if isSignedIn() && (resource.data.recipientUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == notifId &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().recipientUid != request.auth.uid &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time &&
+        hasNotifProof(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(notifId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().type == existing().type && (
+          (existing().recipientUid == request.auth.uid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
+            incoming().isRead == true) ||
+          (existing().senderUid == request.auth.uid &&
+            incoming().isRead == false &&
+            incoming().createdAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['senderName', 'previewText', 'isRead', 'createdAt']) &&
+            hasNotifProof(incoming()))
+        );
+
+      allow delete: if isSignedIn() && isValidId(notifId) && (
+        existing().recipientUid == request.auth.uid ||
+        existing().senderUid == request.auth.uid ||
+        isAdmin()
+      );
     }
   }
 }

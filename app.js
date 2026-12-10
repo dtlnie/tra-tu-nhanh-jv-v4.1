@@ -98,11 +98,20 @@ import {
   sanitizeStickerUrl,
   BRAND_LOGO_URLS,
   getConversationId,
+  uploadChatMediaAttachment,
   subscribeUserConversations,
   subscribeConversationMessages,
+  ensureConversationInCloud,
   ensureMutualConversationInCloud,
+  acceptMessageRequestInCloud,
+  declineMessageRequestInCloud,
   sendChatMessageInCloud,
-  markConversationReadInCloud
+  markConversationReadInCloud,
+  subscribeUserNotifications,
+  upsertActivityNotificationInCloud,
+  notifyFollowersNewPostInCloud,
+  markNotificationReadInCloud,
+  markAllNotificationsReadInCloud
 } from './src/firebase-client.ts';
 
 (() => {
@@ -209,15 +218,56 @@ import {
     `;
   }
 
-  // Helper tạo 2 mẫu Logo JraiFast (1: Chữ J đuôi sấm sét, 2: Cánh Én Nhà Rông)
+  // Helper tạo 2 mẫu Logo JraiFast (1: Chữ J đuôi sấm sét liền khối SVG, 2: Cánh Én Nhà Rông)
   const BRAND_LOGO_KEY = 'jraifast_brand_logo';
   const BRAND_LOGO_LABELS = {
     'j-lightning': 'Chữ J Sấm Sét',
     'jraifast-crest': 'Cánh Én Nhà Rông'
   };
+  let brandLogoSvgSeq = 0;
+
+  function buildConnectedJLightningSvg(forFavicon = false) {
+    const uid = `jfjb_${++brandLogoSvgSeq}`;
+    const bgLayer = forFavicon
+      ? '<rect width="64" height="64" rx="14" fill="#ffffff"/>'
+      : '';
+    const unifiedPath = 'M 22.5 10 L 52.5 10 Q 54 10 53.7 11.5 L 52 17.2 Q 51.6 18.2 50.2 18.2 L 44.5 18.2 L 41.5 35 C 40 46.5 33 51.5 25.5 48.5 Q 23.8 46.8 22.8 43.2 L 10.5 56 L 15.5 45 L 9.5 45 L 21.5 34.5 Q 25.5 40.5 29.5 41.2 C 32.5 41.5 33.5 38.5 34 34.5 L 36.2 18.2 L 22 18.2 Q 20.6 18.2 21 16.8 L 22.5 10 Z';
+    return `
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Logo JraiFast Chữ J Sấm Sét">
+        <defs>
+          <clipPath id="${uid}_clip">
+            <path d="${unifiedPath}" />
+          </clipPath>
+          <linearGradient id="${uid}_blue" x1="25%" y1="5%" x2="80%" y2="95%">
+            <stop offset="0%" stop-color="#3b82f6"/>
+            <stop offset="52%" stop-color="#2563eb"/>
+            <stop offset="100%" stop-color="#1e3a8a"/>
+          </linearGradient>
+          <linearGradient id="${uid}_gold" x1="20%" y1="35%" x2="85%" y2="95%">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="45%" stop-color="#facc15"/>
+            <stop offset="82%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#ea580c"/>
+          </linearGradient>
+        </defs>
+        ${bgLayer}
+        <g clip-path="url(#${uid}_clip)">
+          <rect x="0" y="0" width="64" height="64" fill="url(#${uid}_blue)"/>
+          <path d="M 0 27 L 24.5 27 L 24.2 38 Q 23.2 43.5 22.8 49 L 20 60 L 0 64 Z" fill="url(#${uid}_gold)"/>
+          <path d="M 24.2 38 Q 23.2 43.5 22.8 49" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1.15"/>
+          <path d="M 22.5 11.4 L 52.8 11.4" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.3"/>
+          <path d="M 10.2 44.5 L 21.6 34.6" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.25"/>
+        </g>
+        <path d="${unifiedPath}" fill="none" stroke="rgba(15,23,42,0.14)" stroke-width="0.9" stroke-linejoin="round"/>
+      </svg>
+    `.trim();
+  }
 
   function getBrandLogoImgHtml(variant = 'j-lightning') {
     const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+    if (key === 'j-lightning') {
+      return buildConnectedJLightningSvg(false);
+    }
     const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
     const alt = BRAND_LOGO_LABELS[key] || 'JraiFast Logo';
     return `<img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" referrerpolicy="no-referrer" />`;
@@ -226,15 +276,21 @@ import {
   function applyBrandLogoFavicon(variant) {
     try {
       const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
-      const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
       let link = document.querySelector('link[rel="icon"]');
       if (!link) {
         link = document.createElement('link');
         link.rel = 'icon';
-        link.type = 'image/jpeg';
         document.head.appendChild(link);
       }
-      link.href = src;
+      if (key === 'j-lightning') {
+        const svgMarkup = buildConnectedJLightningSvg(true).replace(/\s+/g, ' ');
+        link.type = 'image/svg+xml';
+        link.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
+      } else {
+        const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
+        link.type = 'image/jpeg';
+        link.href = src;
+      }
     } catch {}
   }
 
@@ -253,7 +309,7 @@ import {
     }
     document.querySelectorAll('[data-logo-preview]').forEach(box => {
       const key = box.getAttribute('data-logo-preview');
-      if (key && !box.innerHTML.trim()) {
+      if (key) {
         box.innerHTML = getBrandLogoImgHtml(key);
       }
     });
@@ -270,6 +326,154 @@ import {
       localStorage.setItem(BRAND_LOGO_KEY, next);
     } catch {}
     renderBrandLogoSystem(true);
+  }
+
+  // ==========================================================================
+  // CÀI ĐẶT ỨNG DỤNG, CỠ CHỮ & LỊCH SỬ PHIÊN BẢN
+  // ==========================================================================
+  const APP_SETTINGS_KEY = 'jraifast_app_settings_v1';
+  const DEFAULT_APP_SETTINGS = {
+    fontSize: 14.4,
+    snowfall: true,
+    reducedMotion: false,
+    welcomeAudio: true,
+    keepAudioOnClose: false,
+    autoSpeak: false,
+    ttsRate: 0.95,
+    notifFollowPost: true,
+    notifEngagement: true,
+    notifFollowUser: true,
+    allowStrangerRequests: true
+  };
+
+  const CHANGELOG_VERSIONS = [
+    {
+      version: 'v3.17.1',
+      date: 'Giáng Sinh · Hiện tại',
+      items: [
+        'Vẽ lại logo Chữ J Sấm Sét liền một khối chuẩn dáng chữ J với tia sét đánh xuống bên trái.',
+        'Đổi tùy chọn nhạc trên pop-up thành Tắt âm khi tắt pop-up hoặc Giữ nguyên âm thanh dù tắt pop-up.',
+        'Gỡ bớt mục Cài đặt khỏi Mục lục, gom gọn vào duy nhất tab Tài khoản.'
+      ]
+    },
+    {
+      version: 'v3.17',
+      date: 'Giáng Sinh',
+      items: [
+        'Sửa lỗi gửi tin nhắn giữa các thành viên, thêm mục Tin nhắn chờ cho người lạ (Chấp nhận / Từ chối) và gửi ảnh, video dưới 30s, ghi âm giọng nói.',
+        'Thêm chuông Thông báo theo thời gian thực khi người đang theo dõi đăng bài, có lượt thích, bình luận hoặc người theo dõi mới.',
+        'Thêm trung tâm Cài đặt trong Tài khoản: tùy chỉnh kích cỡ chữ toàn ứng dụng, âm thanh, thông báo và lịch sử các phiên bản.',
+        'Cân chỉnh lại thanh tiêu đề cho màn hình hẹp (320px–420px) và giữ khung nhìn ổn định khi bật bàn phím điện thoại.'
+      ]
+    },
+    {
+      version: 'v3.16',
+      date: 'Giáng Sinh',
+      items: [
+        'Bổ sung 2 mẫu logo chính thức JraiFast (Chữ J Sấm Sét & Cánh Én Nhà Rông).',
+        'Thêm hệ thống kết bạn khi theo dõi lẫn nhau và nhắn tin trực tiếp với bạn bè.',
+        'Cập nhật màn hình đăng nhập/đăng ký bằng tên tài khoản và liên kết Google.'
+      ]
+    },
+    {
+      version: 'v3.15',
+      date: 'Mùa đông',
+      items: [
+        'Nâng cấp nút quay lại (Back) lưu tối đa 5 thao tác gần nhất trong ứng dụng.',
+        'Tối ưu hiệu ứng animation lưu, thả tim, theo dõi và sửa lỗi lệch tag trong bài viết.'
+      ]
+    },
+    {
+      version: 'v3.14',
+      date: 'Mùa đông',
+      items: [
+        'Làm mới hộp thoại chào mừng đồng bộ giao diện ứng dụng và thêm nhạc nền Giáng Sinh nhẹ nhàng.'
+      ]
+    },
+    {
+      version: 'v3.13',
+      date: 'Cập nhật kho nhãn dán',
+      items: [
+        'Mở rộng kho nhãn dán BugCat Capoo, Thỏ Bun, Tonton, Mèo Cute, Giáng Sinh cùng tìm kiếm nhanh.'
+      ]
+    },
+    {
+      version: 'v3.12',
+      date: 'Cập nhật cộng đồng',
+      items: [
+        'Cho phép đính kèm ảnh, video ngắn dưới 10 giây và nhãn dán trong bình luận.',
+        'Thêm hiệu ứng tuyết rơi Giáng Sinh và cho phép thành viên gửi nhãn dán chờ duyệt.'
+      ]
+    },
+    {
+      version: 'v3.0',
+      date: 'Nền tảng đám mây',
+      items: [
+        'Chuyển đổi sang Firebase Firestore đồng bộ tài khoản, Bảng Vàng, kiểm duyệt AI và Mục lục cộng đồng.'
+      ]
+    },
+    {
+      version: 'v2.0',
+      date: 'Luyện tập & BXH',
+      items: [
+        'Ra mắt chế độ học từ vựng 10 từ ngẫu nhiên, từ đã lưu và bảng xếp hạng đóng góp hàng tháng.'
+      ]
+    },
+    {
+      version: 'v1.0',
+      date: 'Khởi đầu',
+      items: [
+        'Phiên bản đầu tiên của từ điển song ngữ Việt – Jrai JraiFast hỗ trợ phát âm.'
+      ]
+    }
+  ];
+
+  function sanitizeFontSize(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return DEFAULT_APP_SETTINGS.fontSize;
+    return Math.min(18.5, Math.max(12.5, Math.round(num * 10) / 10));
+  }
+
+  function sanitizeTtsRate(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return DEFAULT_APP_SETTINGS.ttsRate;
+    return Math.min(1.4, Math.max(0.65, Math.round(num * 100) / 100));
+  }
+
+  function loadAppSettings() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(APP_SETTINGS_KEY) || '{}');
+      if (!raw || typeof raw !== 'object') return { ...DEFAULT_APP_SETTINGS };
+      return {
+        fontSize: sanitizeFontSize(raw.fontSize ?? DEFAULT_APP_SETTINGS.fontSize),
+        snowfall: typeof raw.snowfall === 'boolean' ? raw.snowfall : DEFAULT_APP_SETTINGS.snowfall,
+        reducedMotion: typeof raw.reducedMotion === 'boolean' ? raw.reducedMotion : DEFAULT_APP_SETTINGS.reducedMotion,
+        welcomeAudio: typeof raw.welcomeAudio === 'boolean' ? raw.welcomeAudio : DEFAULT_APP_SETTINGS.welcomeAudio,
+        keepAudioOnClose: typeof raw.keepAudioOnClose === 'boolean' ? raw.keepAudioOnClose : DEFAULT_APP_SETTINGS.keepAudioOnClose,
+        autoSpeak: typeof raw.autoSpeak === 'boolean' ? raw.autoSpeak : DEFAULT_APP_SETTINGS.autoSpeak,
+        ttsRate: sanitizeTtsRate(raw.ttsRate ?? DEFAULT_APP_SETTINGS.ttsRate),
+        notifFollowPost: typeof raw.notifFollowPost === 'boolean' ? raw.notifFollowPost : DEFAULT_APP_SETTINGS.notifFollowPost,
+        notifEngagement: typeof raw.notifEngagement === 'boolean' ? raw.notifEngagement : DEFAULT_APP_SETTINGS.notifEngagement,
+        notifFollowUser: typeof raw.notifFollowUser === 'boolean' ? raw.notifFollowUser : DEFAULT_APP_SETTINGS.notifFollowUser,
+        allowStrangerRequests: typeof raw.allowStrangerRequests === 'boolean' ? raw.allowStrangerRequests : DEFAULT_APP_SETTINGS.allowStrangerRequests
+      };
+    } catch {
+      return { ...DEFAULT_APP_SETTINGS };
+    }
+  }
+
+  function saveAppSettings() {
+    try {
+      localStorage.setItem(APP_SETTINGS_KEY, JSON.stringify(state.appSettings));
+    } catch {}
+  }
+
+  function applyAppSettings() {
+    const s = state.appSettings || DEFAULT_APP_SETTINGS;
+    const root = document.documentElement;
+    root.style.setProperty('--app-font-size', `${sanitizeFontSize(s.fontSize)}px`);
+    root.setAttribute('data-snowfall', s.snowfall ? 'on' : 'off');
+    root.setAttribute('data-reduced-motion', s.reducedMotion ? 'on' : 'off');
   }
 
   // ==========================================================================
@@ -312,7 +516,22 @@ import {
     activeChatMessages: [],
     activeChatMessagesUnsub: null,
     pendingChatSticker: null,
+    pendingChatMedia: null,
     isSendingChatMessage: false,
+    activeInboxTab: 'primary',
+    notifications: [],
+    notificationsUnsub: null,
+    activeNotifFilter: 'all',
+    lastAutoSpokenKey: '',
+    appSettings: null,
+    voiceRecorder: {
+      active: false,
+      mediaRecorder: null,
+      stream: null,
+      chunks: [],
+      startAt: 0,
+      timerId: null
+    },
 
     // Community / Mục lục bài viết
     threads: [],
@@ -395,6 +614,8 @@ import {
     statBadge: document.getElementById('dictionary-stat-badge'),
     btnFeedDrawerOpen: document.getElementById('btn-feed-drawer-open'),
     btnTheme: document.getElementById('btn-theme-toggle'),
+    btnHeaderNotifications: document.getElementById('btn-header-notifications'),
+    headerNotifDot: document.getElementById('header-notif-dot'),
     btnHeaderMessages: document.getElementById('btn-header-messages'),
     headerUnreadDot: document.getElementById('header-unread-dot'),
     btnHeaderAuth: document.getElementById('btn-header-auth'),
@@ -590,6 +811,8 @@ import {
     drawerFollowingCount: document.getElementById('drawer-following-count'),
     btnDrawerFriends: document.getElementById('btn-drawer-friends'),
     drawerFriendsCount: document.getElementById('drawer-friends-count'),
+    btnDrawerNotifications: document.getElementById('btn-drawer-notifications'),
+    drawerNotifCount: document.getElementById('drawer-notif-count'),
     btnDrawerMessages: document.getElementById('btn-drawer-messages'),
     drawerUnreadCount: document.getElementById('drawer-unread-count'),
     noelBgmAudio: document.getElementById('noel-bgm-audio'),
@@ -609,8 +832,8 @@ import {
     stickerMyStatusList: document.getElementById('sticker-my-status-list'),
 
     welcomeNoelModal: document.getElementById('welcome-noel-modal'),
-    btnWelcomeAudioToggle: document.getElementById('btn-welcome-audio-toggle'),
-    welcomeAudioLabel: document.getElementById('welcome-audio-label'),
+    btnWelcomeAudioStopClose: document.getElementById('btn-welcome-audio-stop-close'),
+    btnWelcomeAudioKeepClose: document.getElementById('btn-welcome-audio-keep-close'),
     btnWelcomeSnooze24h: document.getElementById('btn-welcome-snooze-24h'),
     btnWelcomeClose: document.getElementById('btn-welcome-close'),
     btnWelcomeCloseX: document.getElementById('btn-welcome-close-x'),
@@ -641,19 +864,68 @@ import {
     btnCloseMessagesPage: document.getElementById('btn-close-messages-page'),
     messagesFriendsSummary: document.getElementById('messages-friends-summary'),
     btnOpenFriendsFromInbox: document.getElementById('btn-open-friends-from-inbox'),
+    btnInboxTabPrimary: document.getElementById('btn-inbox-tab-primary'),
+    btnInboxTabRequests: document.getElementById('btn-inbox-tab-requests'),
+    inboxRequestsBadge: document.getElementById('inbox-requests-badge'),
+    inboxPrimaryPane: document.getElementById('inbox-primary-pane'),
+    inboxRequestsPane: document.getElementById('inbox-requests-pane'),
     messagesFriendsStrip: document.getElementById('messages-friends-strip'),
     messagesConversationsList: document.getElementById('messages-conversations-list'),
+    messagesRequestsList: document.getElementById('messages-requests-list'),
     btnChatBackInbox: document.getElementById('btn-chat-back-inbox'),
     chatPeerHeader: document.getElementById('chat-peer-header'),
     chatPeerAvatar: document.getElementById('chat-peer-avatar'),
     chatPeerName: document.getElementById('chat-peer-name'),
+    chatPeerSub: document.getElementById('chat-peer-sub'),
+    chatRequestBanner: document.getElementById('chat-request-banner'),
+    btnChatDeclineRequest: document.getElementById('btn-chat-decline-request'),
+    btnChatAcceptRequest: document.getElementById('btn-chat-accept-request'),
     chatMessagesScroll: document.getElementById('chat-messages-scroll'),
     chatMessagesList: document.getElementById('chat-messages-list'),
     chatStickerPreview: document.getElementById('chat-sticker-preview'),
+    chatRecordingBar: document.getElementById('chat-recording-bar'),
+    chatRecordingTimer: document.getElementById('chat-recording-timer'),
+    btnChatCancelRecord: document.getElementById('btn-chat-cancel-record'),
+    btnChatFinishRecord: document.getElementById('btn-chat-finish-record'),
     formSendChatMessage: document.getElementById('form-send-chat-message'),
+    chatImageInput: document.getElementById('chat-image-input'),
+    chatVideoInput: document.getElementById('chat-video-input'),
+    btnAttachChatImage: document.getElementById('btn-attach-chat-image'),
+    btnAttachChatVideo: document.getElementById('btn-attach-chat-video'),
+    btnAttachChatVoice: document.getElementById('btn-attach-chat-voice'),
     btnAttachChatSticker: document.getElementById('btn-attach-chat-sticker'),
     chatMessageInput: document.getElementById('chat-message-input'),
     btnSendChatMessage: document.getElementById('btn-send-chat-message'),
+
+    notificationsModal: document.getElementById('notifications-modal'),
+    notificationsModalCount: document.getElementById('notifications-modal-count'),
+    btnMarkAllNotifsRead: document.getElementById('btn-mark-all-notifs-read'),
+    btnCloseNotificationsModal: document.getElementById('btn-close-notifications-modal'),
+    notificationsList: document.getElementById('notifications-list'),
+
+    settingsModal: document.getElementById('settings-modal'),
+    btnCloseSettingsModal: document.getElementById('btn-close-settings-modal'),
+    settingFontSizeValue: document.getElementById('setting-font-size-value'),
+    settingsFontPreviewBox: document.getElementById('settings-font-preview-box'),
+    settingsFontPresets: document.getElementById('settings-font-presets'),
+    inputSettingFontSize: document.getElementById('input-setting-font-size'),
+    toggleSettingSnowfall: document.getElementById('toggle-setting-snowfall'),
+    toggleSettingReducedMotion: document.getElementById('toggle-setting-reduced-motion'),
+    toggleSettingWelcomeAudio: document.getElementById('toggle-setting-welcome-audio'),
+    toggleSettingAutoSpeak: document.getElementById('toggle-setting-auto-speak'),
+    settingsTtsRates: document.getElementById('settings-tts-rates'),
+    btnSettingsStopBgm: document.getElementById('btn-settings-stop-bgm'),
+    btnReopenWelcomeFromSettings: document.getElementById('btn-reopen-welcome-from-settings'),
+    toggleNotifFollowPost: document.getElementById('toggle-notif-follow-post'),
+    toggleNotifEngagement: document.getElementById('toggle-notif-engagement'),
+    toggleNotifFollowUser: document.getElementById('toggle-notif-follow-user'),
+    toggleSettingStrangerRequests: document.getElementById('toggle-setting-stranger-requests'),
+    btnSettingsOpenNotifs: document.getElementById('btn-settings-open-notifs'),
+    btnSettingsOpenCust: document.getElementById('btn-settings-open-cust'),
+    btnSettingsOpenMsgs: document.getElementById('btn-settings-open-msgs'),
+    btnSettingsOpenAdmin: document.getElementById('btn-settings-open-admin'),
+    btnResetAppSettings: document.getElementById('btn-reset-app-settings'),
+    settingsChangelogList: document.getElementById('settings-changelog-list'),
 
     upFriendBadge: document.getElementById('up-friend-badge'),
     btnMessageUser: document.getElementById('btn-message-user'),
@@ -855,6 +1127,10 @@ import {
         state.activeChatMessagesUnsub();
         state.activeChatMessagesUnsub = null;
       }
+      if (typeof state.notificationsUnsub === 'function') {
+        state.notificationsUnsub();
+        state.notificationsUnsub = null;
+      }
 
       if (!fbUser) {
         state.currentUser = null;
@@ -865,6 +1141,7 @@ import {
         state.favoriteWords = [];
         state.savedThreadIds = [];
         state.conversations = [];
+        state.notifications = [];
         state.activeChatFriendUid = null;
         state.activeChatConvId = null;
         state.activeChatMessages = [];
@@ -875,12 +1152,14 @@ import {
         updateAuthUI();
         updateFeedDrawerCounts();
         updateHeaderUnreadIndicators();
+        updateNotificationsUI();
         renderThreadsFeed();
         renderLeaderboard();
         if (state.activeDetailThreadId) renderThreadDetailPage();
         if (!el.savedWordsModal?.classList.contains('hidden')) renderSavedWordsModal();
         if (!el.followingAccountsModal?.classList.contains('hidden')) renderFollowingAccountsModal();
         if (!el.friendsModal?.classList.contains('hidden')) renderFriendsModal();
+        if (!el.notificationsModal?.classList.contains('hidden')) renderNotificationsList();
         if (!el.messagesPage?.classList.contains('hidden')) closeMessagesPage();
         return;
       }
@@ -948,10 +1227,20 @@ import {
               } else if (state.activeChatConvId) {
                 const activeConv = state.conversations.find(c => c.id === state.activeChatConvId);
                 if (activeConv) {
+                  updateChatRoomAccessUI(activeConv);
                   markConversationReadInCloud(activeConv, finalProfile.id).catch(() => {});
                 }
               }
             }
+          },
+          () => {}
+        );
+
+        state.notificationsUnsub = subscribeUserNotifications(
+          finalProfile.id,
+          items => {
+            state.notifications = Array.isArray(items) ? items : [];
+            updateNotificationsUI();
           },
           () => {}
         );
@@ -1298,12 +1587,14 @@ import {
       state.favoriteWords = [];
       state.savedThreadIds = [];
       state.conversations = [];
+      state.notifications = [];
       state.activeChatFriendUid = null;
       state.activeChatConvId = null;
       state.activeChatMessages = [];
       updateAuthUI();
       updateFeedDrawerCounts();
       updateHeaderUnreadIndicators();
+      updateNotificationsUI();
       renderThreadsFeed();
       renderLeaderboard();
       showToast('Đã đăng xuất tài khoản.');
@@ -1319,6 +1610,9 @@ import {
     const isAdmin = isLogged && user.role === 'admin';
 
     // 1. Header Auth Button
+    if (el.btnHeaderAuth) {
+      el.btnHeaderAuth.classList.toggle('is-guest', !isLogged);
+    }
     if (el.headerAuthLabel) {
       if (isLogged) {
         const rawLast = (user.name || '').trim().split(/\s+/).slice(-1)[0] || 'Tài khoản';
@@ -1329,6 +1623,9 @@ import {
     }
     if (el.headerCrownBadge) {
       el.headerCrownBadge.classList.toggle('hidden', !isAdmin);
+    }
+    if (el.btnSettingsOpenAdmin) {
+      el.btnSettingsOpenAdmin.classList.toggle('hidden', !isAdmin);
     }
 
     // Community Composer Avatar & Detail Reply Bar Avatar
@@ -1905,7 +2202,7 @@ import {
       renderPendingReplyAttachments();
     } else if (state.stickerPickerTarget === 'chat') {
       state.pendingChatSticker = ref;
-      renderPendingChatSticker();
+      renderPendingChatAttachments();
     } else {
       state.pendingThreadSticker = ref;
       renderPendingThreadSticker();
@@ -2098,18 +2395,24 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_16_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_17_1_snooze_until';
   let welcomeAudioUnlockCleanup = null;
   let welcomeAudioStateBound = false;
 
   function syncWelcomeAudioButton() {
     const audio = el.noelBgmAudio;
-    const isPlaying = Boolean(audio && !audio.paused && !audio.ended);
-    if (el.btnWelcomeAudioToggle) {
-      el.btnWelcomeAudioToggle.classList.toggle('is-playing', isPlaying);
+    const isPlaying = Boolean(audio && !audio.paused && !audio.ended && !audio.muted);
+    const keepOnClose = Boolean(state.appSettings?.keepAudioOnClose);
+    if (el.btnWelcomeAudioStopClose) {
+      el.btnWelcomeAudioStopClose.classList.toggle('active', !keepOnClose);
+      el.btnWelcomeAudioStopClose.setAttribute('aria-pressed', String(!keepOnClose));
     }
-    if (el.welcomeAudioLabel) {
-      el.welcomeAudioLabel.textContent = isPlaying ? 'Đang phát nhạc Noel' : 'Bật nhạc Noel';
+    if (el.btnWelcomeAudioKeepClose) {
+      el.btnWelcomeAudioKeepClose.classList.toggle('active', keepOnClose);
+      el.btnWelcomeAudioKeepClose.setAttribute('aria-pressed', String(keepOnClose));
+    }
+    if (el.btnSettingsStopBgm) {
+      el.btnSettingsStopBgm.classList.toggle('hidden', !isPlaying);
     }
   }
 
@@ -2120,18 +2423,23 @@ import {
     audio.addEventListener('play', syncWelcomeAudioButton);
     audio.addEventListener('pause', syncWelcomeAudioButton);
     audio.addEventListener('ended', syncWelcomeAudioButton);
+    audio.addEventListener('volumechange', syncWelcomeAudioButton);
   }
 
-  function toggleWelcomeAudioExplicit() {
+  function setWelcomeCloseAudioMode(keepOnClose) {
+    if (!state.appSettings) {
+      state.appSettings = loadAppSettings();
+    }
+    state.appSettings.keepAudioOnClose = Boolean(keepOnClose);
+    saveAppSettings();
+    syncWelcomeAudioButton();
+
     const audio = el.noelBgmAudio;
     if (!audio) return;
     bindWelcomeAudioEvents();
-    audio.volume = 0.85;
-    audio.muted = false;
-    if (audio.paused) {
-      try {
-        if (audio.readyState === 0) audio.load();
-      } catch {}
+    if (state.appSettings.welcomeAudio !== false && (audio.paused || audio.muted)) {
+      audio.volume = 0.85;
+      audio.muted = false;
       audio.play().then(() => {
         if (welcomeAudioUnlockCleanup) {
           welcomeAudioUnlockCleanup();
@@ -2140,11 +2448,7 @@ import {
         syncWelcomeAudioButton();
       }).catch(() => {
         syncWelcomeAudioButton();
-        showToast('Trình duyệt chưa cho phép phát âm thanh lúc này, hãy chạm lại nút nhạc.', true);
       });
-    } else {
-      audio.pause();
-      syncWelcomeAudioButton();
     }
   }
 
@@ -2157,27 +2461,34 @@ import {
     if (!audio) return;
     try {
       audio.pause();
+      audio.muted = false;
       audio.currentTime = 0;
     } catch {}
     syncWelcomeAudioButton();
   }
 
-  function startWelcomeAudio() {
+  function startWelcomeAudio(forcePlay = false) {
     const audio = el.noelBgmAudio;
     if (!audio || !state.welcomePopupOpen) return;
+    if (!forcePlay && state.appSettings && state.appSettings.welcomeAudio === false) {
+      stopWelcomeAudio();
+      return;
+    }
     bindWelcomeAudioEvents();
     audio.volume = 0.85;
     audio.muted = false;
+    syncWelcomeAudioButton();
+
     const attachUnlock = () => {
       if (!state.welcomePopupOpen || welcomeAudioUnlockCleanup) return;
       const onUnlock = (e) => {
         if (!state.welcomePopupOpen) {
-          stopWelcomeAudio();
+          if (!state.appSettings?.keepAudioOnClose) stopWelcomeAudio();
           return;
         }
         const target = e.target;
         if (target && typeof target.closest === 'function') {
-          if (target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h, #btn-welcome-audio-toggle')) {
+          if (target.closest('#btn-welcome-close, #btn-welcome-close-x, #btn-welcome-snooze-24h, #btn-welcome-audio-stop-close, #btn-welcome-audio-keep-close')) {
             return;
           }
         }
@@ -2196,54 +2507,51 @@ import {
           syncWelcomeAudioButton();
         });
       };
-      const onReadyPlay = () => {
-        if (!state.welcomePopupOpen || !audio.paused) return;
-        audio.volume = 0.85;
-        audio.muted = false;
-        audio.play().then(() => {
-          if (welcomeAudioUnlockCleanup) {
-            welcomeAudioUnlockCleanup();
-            welcomeAudioUnlockCleanup = null;
-          }
-          syncWelcomeAudioButton();
-        }).catch(() => {
-          syncWelcomeAudioButton();
-        });
-      };
-      document.addEventListener('pointerdown', onUnlock, { passive: true, capture: true });
-      document.addEventListener('touchstart', onUnlock, { passive: true, capture: true });
+
+      document.addEventListener('touchend', onUnlock, { passive: true, capture: true });
+      document.addEventListener('pointerup', onUnlock, { passive: true, capture: true });
       document.addEventListener('click', onUnlock, { passive: true, capture: true });
       document.addEventListener('keydown', onUnlock, { passive: true, capture: true });
-      audio.addEventListener('canplaythrough', onReadyPlay, { once: true });
+
       welcomeAudioUnlockCleanup = () => {
-        document.removeEventListener('pointerdown', onUnlock, { capture: true });
-        document.removeEventListener('touchstart', onUnlock, { capture: true });
+        document.removeEventListener('touchend', onUnlock, { capture: true });
+        document.removeEventListener('pointerup', onUnlock, { capture: true });
         document.removeEventListener('click', onUnlock, { capture: true });
         document.removeEventListener('keydown', onUnlock, { capture: true });
-        audio.removeEventListener('canplaythrough', onReadyPlay);
       };
     };
 
     try {
-      if (audio.readyState === 0) audio.load();
-    } catch {}
-
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise.then(() => {
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise.then(() => {
+          if (!state.welcomePopupOpen && !state.appSettings?.keepAudioOnClose) {
+            stopWelcomeAudio();
+            return;
+          }
+          syncWelcomeAudioButton();
+        }).catch(() => {
+          // Warm up buffered playback silently while waiting for first screen tap
+          try {
+            audio.muted = true;
+            audio.play().catch(() => {});
+          } catch {}
+          syncWelcomeAudioButton();
+          attachUnlock();
+        });
+      } else {
         syncWelcomeAudioButton();
-      }).catch(() => {
-        syncWelcomeAudioButton();
-        attachUnlock();
-      });
-    } else {
+      }
+    } catch {
       syncWelcomeAudioButton();
+      attachUnlock();
     }
   }
 
   function initWelcomePopup() {
     if (!el.welcomeNoelModal) return;
     bindWelcomeAudioEvents();
+    syncWelcomeAudioButton();
     try {
       const snoozeUntil = Number(localStorage.getItem(WELCOME_SNOOZE_KEY) || 0);
       if (Number.isFinite(snoozeUntil) && snoozeUntil > Date.now()) {
@@ -2254,12 +2562,40 @@ import {
     } catch {}
     state.welcomePopupOpen = true;
     showOverlay(el.welcomeNoelModal, { recordHistory: false });
-    startWelcomeAudio();
+    startWelcomeAudio(false);
+  }
+
+  function reopenWelcomePopupFromSettings() {
+    if (!el.welcomeNoelModal) return;
+    closeSettingsModal();
+    state.welcomePopupOpen = true;
+    syncWelcomeAudioButton();
+    showOverlay(el.welcomeNoelModal, { recordHistory: false });
+    startWelcomeAudio(true);
   }
 
   function closeWelcomePopup(snooze24h = false) {
     state.welcomePopupOpen = false;
-    stopWelcomeAudio();
+    if (welcomeAudioUnlockCleanup) {
+      welcomeAudioUnlockCleanup();
+      welcomeAudioUnlockCleanup = null;
+    }
+
+    if (state.appSettings?.keepAudioOnClose) {
+      const audio = el.noelBgmAudio;
+      if (audio && state.appSettings.welcomeAudio !== false) {
+        bindWelcomeAudioEvents();
+        if (audio.paused || audio.muted) {
+          audio.volume = 0.85;
+          audio.muted = false;
+          audio.play().catch(() => {});
+        }
+      }
+      syncWelcomeAudioButton();
+    } else {
+      stopWelcomeAudio();
+    }
+
     if (snooze24h) {
       try {
         localStorage.setItem(WELCOME_SNOOZE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
@@ -2427,7 +2763,7 @@ import {
           }
         : { status: 'approved' };
 
-      await createThreadInCloud(
+      const newThreadId = await createThreadInCloud(
         state.currentUser,
         tag,
         text,
@@ -2444,6 +2780,19 @@ import {
         showToast('Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.');
       } else {
         showToast('Đã đăng bài viết mới lên cộng đồng!');
+        const followerUids = state.followEdges
+          .filter(e => e.targetUid === state.currentUser.id)
+          .map(e => e.followerUid);
+        if (followerUids.length > 0 && newThreadId) {
+          const preview = text || (hasSticker ? '[Nhãn dán]' : '[Ảnh / Video]');
+          notifyFollowersNewPostInCloud(
+            state.currentUser.id,
+            state.currentUser.name,
+            newThreadId,
+            preview,
+            followerUids
+          ).catch(() => {});
+        }
       }
     } catch (err) {
       console.error(err);
@@ -2536,6 +2885,17 @@ import {
 
     try {
       await toggleLikeInCloud({ ...thread, likes: prevLikes }, uid);
+      const targetAuthorUid = thread.authorUid || thread.authorId || '';
+      if (!wasLiked && targetAuthorUid && targetAuthorUid !== uid) {
+        upsertActivityNotificationInCloud({
+          recipientUid: targetAuthorUid,
+          senderUid: uid,
+          senderName: state.currentUser.name,
+          type: 'like_post',
+          threadId: thread.id,
+          previewText: thread.content || '[Bài viết đính kèm]'
+        }).catch(() => {});
+      }
     } catch (err) {
       thread.likes = prevLikes;
       thread.likesCount = prevLikes.length;
@@ -2592,6 +2952,15 @@ import {
     triggerFollowAnimation(targetUid);
     try {
       await toggleFollowInCloud(state.currentUser.id, targetUid, isFollowing);
+      if (!isFollowing) {
+        upsertActivityNotificationInCloud({
+          recipientUid: targetUid,
+          senderUid: state.currentUser.id,
+          senderName: state.currentUser.name,
+          type: 'follow_user',
+          previewText: 'đã bắt đầu theo dõi bạn'
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       showToast('Không thể cập nhật theo dõi.', true);
@@ -3112,13 +3481,26 @@ import {
         uploadedReplyMedia = [mediaItem];
       }
 
-      await addReplyInCloud(thread, state.currentUser, text, {
+      const newReplyId = await addReplyInCloud(thread, state.currentUser, text, {
         media: uploadedReplyMedia,
         sticker: hasSticker ? pendingSticker : null
       });
       if (el.replyInputText) el.replyInputText.value = '';
       clearPendingReplyAttachments();
       showToast('Đã gửi phản hồi thành công!');
+
+      const postAuthorUid = thread.authorUid || thread.authorId || '';
+      if (postAuthorUid && postAuthorUid !== state.currentUser.id) {
+        upsertActivityNotificationInCloud({
+          recipientUid: postAuthorUid,
+          senderUid: state.currentUser.id,
+          senderName: state.currentUser.name,
+          type: 'reply_post',
+          threadId: thread.id,
+          replyId: newReplyId || '',
+          previewText: text || (hasSticker ? '[Nhãn dán]' : '[Ảnh / Video]')
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       showToast(formatActionError(err, 'Không thể gửi phản hồi.'), true);
@@ -3159,10 +3541,40 @@ import {
     return Number(conv.lastMessageAt) > myReadAt;
   }
 
+  function getInboxPartitions(myUid) {
+    const primaryConvs = [];
+    const requests = [];
+    if (!myUid) return { primaryConvs, requests };
+
+    state.conversations.forEach(conv => {
+      if (!conv) return;
+      const peerUid = conv.participantA === myUid ? conv.participantB : conv.participantA;
+      const mutual = isMutualFriend(myUid, peerUid);
+      const status = conv.status || 'accepted';
+      const requestedBy = conv.requestedBy || '';
+
+      if (status === 'declined' && requestedBy !== myUid && !mutual) {
+        return;
+      }
+
+      if (!mutual && status === 'pending' && requestedBy !== myUid) {
+        requests.push(conv);
+      } else {
+        primaryConvs.push(conv);
+      }
+    });
+
+    return { primaryConvs, requests };
+  }
+
   function getTotalUnreadMessagesCount() {
     const myUid = state.currentUser?.id || '';
     if (!myUid) return 0;
-    return state.conversations.filter(c => isConversationUnread(c, myUid)).length;
+    const allowRequests = state.appSettings?.allowStrangerRequests !== false;
+    const { primaryConvs, requests } = getInboxPartitions(myUid);
+    const primaryUnread = primaryConvs.filter(c => isConversationUnread(c, myUid)).length;
+    const reqUnread = allowRequests ? requests.filter(c => isConversationUnread(c, myUid)).length : 0;
+    return primaryUnread + reqUnread;
   }
 
   function updateHeaderUnreadIndicators() {
@@ -3173,6 +3585,328 @@ import {
     if (el.drawerUnreadCount) {
       el.drawerUnreadCount.textContent = String(unreadCount);
     }
+  }
+
+  function getEnabledNotifications() {
+    const s = state.appSettings || DEFAULT_APP_SETTINGS;
+    return (state.notifications || []).filter(n => {
+      if (!n) return false;
+      if (n.type === 'follow_post') return s.notifFollowPost !== false;
+      if (n.type === 'like_post' || n.type === 'reply_post') return s.notifEngagement !== false;
+      if (n.type === 'follow_user') return s.notifFollowUser !== false;
+      return true;
+    });
+  }
+
+  function updateNotificationsUI() {
+    const items = getEnabledNotifications();
+    const unreadCount = state.currentUser ? items.filter(n => !n.isRead).length : 0;
+    if (el.headerNotifDot) {
+      el.headerNotifDot.classList.toggle('hidden', unreadCount === 0);
+    }
+    if (el.drawerNotifCount) {
+      el.drawerNotifCount.textContent = String(unreadCount);
+    }
+    if (el.notificationsModalCount) {
+      el.notificationsModalCount.textContent = String(unreadCount);
+    }
+    if (isOverlayVisible(el.notificationsModal)) {
+      renderNotificationsList();
+    }
+  }
+
+  function renderNotificationsList() {
+    if (!el.notificationsList) return;
+    const allItems = getEnabledNotifications();
+    const filtered = state.activeNotifFilter === 'unread'
+      ? allItems.filter(n => !n.isRead)
+      : allItems;
+
+    document.querySelectorAll('.notif-filter-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-notif-filter') === state.activeNotifFilter);
+    });
+
+    el.notificationsList.innerHTML = '';
+    if (!state.currentUser) {
+      el.notificationsList.innerHTML = '<p class="empty-list-notice">Đăng nhập tài khoản để nhận thông báo hoạt động.</p>';
+      return;
+    }
+
+    if (filtered.length === 0) {
+      el.notificationsList.innerHTML = state.activeNotifFilter === 'unread'
+        ? '<p class="empty-list-notice">Không có thông báo chưa đọc.</p>'
+        : '<p class="empty-list-notice">Chưa có thông báo nào. Khi có người theo dõi, thả tim, bình luận hoặc người bạn theo dõi đăng bài, thông báo sẽ hiện ở đây.</p>';
+      return;
+    }
+
+    filtered.forEach(n => {
+      const senderUser = state.users.find(u => u.id === n.senderUid);
+      const senderName = senderUser ? senderUser.name : (n.senderName || 'Thành viên JraiFast');
+      let actionLabel = 'đã tương tác với bạn';
+      if (n.type === 'follow_post') actionLabel = 'vừa đăng một bài viết mới';
+      else if (n.type === 'like_post') actionLabel = 'đã thích bài viết của bạn';
+      else if (n.type === 'reply_post') actionLabel = 'đã bình luận bài viết của bạn';
+      else if (n.type === 'follow_user') actionLabel = 'đã bắt đầu theo dõi bạn';
+
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `notif-item-row ${n.isRead ? '' : 'is-unread'}`;
+      row.innerHTML = `
+        <div class="user-avatar-sm">${renderUserAvatarHtml(senderUser, 36)}</div>
+        <div class="notif-item-body">
+          <div class="notif-item-text"><strong>${escapeHTML(senderName)}</strong> ${escapeHTML(actionLabel)}</div>
+          ${n.previewText ? `<div class="notif-item-preview">${escapeHTML(n.previewText)}</div>` : ''}
+          <span class="notif-item-time">${formatRelativeTime(n.createdAt)}</span>
+        </div>
+        ${!n.isRead ? '<span class="conv-unread-dot" aria-label="Chưa đọc"></span>' : ''}
+      `;
+      row.addEventListener('click', () => {
+        if (!n.isRead) {
+          markNotificationReadInCloud(n.id).catch(() => {});
+        }
+        closeNotificationsModal();
+        if (n.threadId) {
+          switchTab('tab-community');
+          openThreadDetailPage(n.threadId, false);
+        } else if (n.senderUid) {
+          openUserProfileModal(n.senderUid);
+        }
+      });
+      el.notificationsList.appendChild(row);
+    });
+  }
+
+  function openNotificationsModal() {
+    closeFeedDrawer();
+    if (!state.currentUser) {
+      showToast('Vui lòng đăng nhập tài khoản để xem thông báo!');
+      switchTab('tab-account');
+      return;
+    }
+    updateNotificationsUI();
+    renderNotificationsList();
+    showOverlay(el.notificationsModal);
+  }
+
+  function closeNotificationsModal() {
+    animateHideOverlay(el.notificationsModal);
+  }
+
+  function renderSettingsChangelog() {
+    if (!el.settingsChangelogList) return;
+    el.settingsChangelogList.innerHTML = '';
+    CHANGELOG_VERSIONS.forEach(entry => {
+      const card = document.createElement('div');
+      card.className = 'changelog-entry';
+      const itemsHtml = (entry.items || [])
+        .map(text => `<li>${escapeHTML(text)}</li>`)
+        .join('');
+      card.innerHTML = `
+        <div class="changelog-entry-head">
+          <span class="changelog-ver-tag">${escapeHTML(entry.version)}</span>
+          <span class="changelog-date-tag">${escapeHTML(entry.date)}</span>
+        </div>
+        <ul class="changelog-items-ul">${itemsHtml}</ul>
+      `;
+      el.settingsChangelogList.appendChild(card);
+    });
+  }
+
+  function syncSettingsModalUI() {
+    const s = state.appSettings || DEFAULT_APP_SETTINGS;
+    const fontVal = sanitizeFontSize(s.fontSize);
+    if (el.settingFontSizeValue) el.settingFontSizeValue.textContent = `${fontVal}px`;
+    if (el.inputSettingFontSize) el.inputSettingFontSize.value = String(fontVal);
+    if (el.settingsFontPreviewBox) el.settingsFontPreviewBox.style.fontSize = `${fontVal}px`;
+    el.settingsFontPresets?.querySelectorAll('[data-font-size]').forEach(btn => {
+      const target = Number(btn.getAttribute('data-font-size'));
+      btn.classList.toggle('active', Math.abs(target - fontVal) < 0.25);
+    });
+
+    if (el.toggleSettingSnowfall) el.toggleSettingSnowfall.checked = Boolean(s.snowfall);
+    if (el.toggleSettingReducedMotion) el.toggleSettingReducedMotion.checked = Boolean(s.reducedMotion);
+    if (el.toggleSettingWelcomeAudio) el.toggleSettingWelcomeAudio.checked = Boolean(s.welcomeAudio);
+    if (el.toggleSettingAutoSpeak) el.toggleSettingAutoSpeak.checked = Boolean(s.autoSpeak);
+    if (el.toggleNotifFollowPost) el.toggleNotifFollowPost.checked = s.notifFollowPost !== false;
+    if (el.toggleNotifEngagement) el.toggleNotifEngagement.checked = s.notifEngagement !== false;
+    if (el.toggleNotifFollowUser) el.toggleNotifFollowUser.checked = s.notifFollowUser !== false;
+    if (el.toggleSettingStrangerRequests) el.toggleSettingStrangerRequests.checked = s.allowStrangerRequests !== false;
+
+    const ttsRate = sanitizeTtsRate(s.ttsRate);
+    el.settingsTtsRates?.querySelectorAll('[data-tts-rate]').forEach(btn => {
+      const target = Number(btn.getAttribute('data-tts-rate'));
+      btn.classList.toggle('active', Math.abs(target - ttsRate) < 0.04);
+    });
+
+    const isAdmin = state.currentUser && state.currentUser.role === 'admin';
+    el.btnSettingsOpenAdmin?.classList.toggle('hidden', !isAdmin);
+    syncWelcomeAudioButton();
+  }
+
+  function openSettingsModal() {
+    if (isOverlayVisible(el.feedDrawerModal)) {
+      closeFeedDrawer();
+    }
+    syncSettingsModalUI();
+    renderSettingsChangelog();
+    showOverlay(el.settingsModal);
+  }
+
+  function closeSettingsModal() {
+    animateHideOverlay(el.settingsModal);
+  }
+
+  function updateSettingField(key, value) {
+    if (!state.appSettings) {
+      state.appSettings = loadAppSettings();
+    }
+    state.appSettings[key] = value;
+    saveAppSettings();
+    applyAppSettings();
+    syncSettingsModalUI();
+  }
+
+  function initAppSettings() {
+    renderSettingsChangelog();
+    syncSettingsModalUI();
+
+    el.inputSettingFontSize?.addEventListener('input', (e) => {
+      updateSettingField('fontSize', sanitizeFontSize(e.target.value));
+    });
+    el.settingsFontPresets?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-font-size]');
+      if (!btn) return;
+      updateSettingField('fontSize', sanitizeFontSize(btn.getAttribute('data-font-size')));
+    });
+
+    el.toggleSettingSnowfall?.addEventListener('change', (e) => {
+      updateSettingField('snowfall', Boolean(e.target.checked));
+    });
+    el.toggleSettingReducedMotion?.addEventListener('change', (e) => {
+      updateSettingField('reducedMotion', Boolean(e.target.checked));
+    });
+    el.toggleSettingWelcomeAudio?.addEventListener('change', (e) => {
+      const enabled = Boolean(e.target.checked);
+      updateSettingField('welcomeAudio', enabled);
+      if (!enabled) stopWelcomeAudio();
+    });
+    el.toggleSettingAutoSpeak?.addEventListener('change', (e) => {
+      updateSettingField('autoSpeak', Boolean(e.target.checked));
+    });
+    el.settingsTtsRates?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tts-rate]');
+      if (!btn) return;
+      updateSettingField('ttsRate', sanitizeTtsRate(btn.getAttribute('data-tts-rate')));
+    });
+
+    el.toggleNotifFollowPost?.addEventListener('change', (e) => {
+      updateSettingField('notifFollowPost', Boolean(e.target.checked));
+      updateNotificationsUI();
+    });
+    el.toggleNotifEngagement?.addEventListener('change', (e) => {
+      updateSettingField('notifEngagement', Boolean(e.target.checked));
+      updateNotificationsUI();
+    });
+    el.toggleNotifFollowUser?.addEventListener('change', (e) => {
+      updateSettingField('notifFollowUser', Boolean(e.target.checked));
+      updateNotificationsUI();
+    });
+    el.toggleSettingStrangerRequests?.addEventListener('change', (e) => {
+      updateSettingField('allowStrangerRequests', Boolean(e.target.checked));
+      updateHeaderUnreadIndicators();
+      updateFeedDrawerCounts();
+    });
+
+    el.btnSettingsStopBgm?.addEventListener('click', () => {
+      stopWelcomeAudio();
+      showToast('Đã tắt nhạc nền Noel.');
+    });
+    el.btnReopenWelcomeFromSettings?.addEventListener('click', reopenWelcomePopupFromSettings);
+    el.btnSettingsOpenNotifs?.addEventListener('click', () => {
+      closeSettingsModal();
+      openNotificationsModal();
+    });
+    el.btnSettingsOpenCust?.addEventListener('click', () => {
+      closeSettingsModal();
+      if (!state.currentUser) {
+        showToast('Vui lòng đăng nhập tài khoản để tùy chỉnh hồ sơ!');
+        switchTab('tab-account');
+        return;
+      }
+      openProfileCustomizeModal();
+    });
+    el.btnSettingsOpenMsgs?.addEventListener('click', () => {
+      closeSettingsModal();
+      openMessagesPage();
+    });
+    el.btnResetAppSettings?.addEventListener('click', () => {
+      state.appSettings = { ...DEFAULT_APP_SETTINGS };
+      saveAppSettings();
+      applyAppSettings();
+      syncSettingsModalUI();
+      updateNotificationsUI();
+      updateHeaderUnreadIndicators();
+      showToast('Đã khôi phục cài đặt mặc định.');
+    });
+  }
+
+  function isEditableKeyboardElement(node) {
+    if (!node || !(node instanceof HTMLElement)) return false;
+    const tag = node.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = (node.getAttribute('type') || 'text').toLowerCase();
+      return !['checkbox', 'radio', 'range', 'file', 'button', 'submit', 'reset', 'color'].includes(type);
+    }
+    return node.isContentEditable;
+  }
+
+  function initViewportKeyboardLock() {
+    const root = document.documentElement;
+    let blurTimer = 0;
+
+    const syncViewportMetrics = () => {
+      const vv = window.visualViewport;
+      const vvHeight = vv ? vv.height : window.innerHeight;
+      const vvTop = vv ? vv.offsetTop : 0;
+      root.style.setProperty('--app-vvh', `${Math.round(vvHeight)}px`);
+      root.style.setProperty('--app-vvt', `${Math.round(vvTop)}px`);
+
+      const activeEl = document.activeElement;
+      const focusedInput = isEditableKeyboardElement(activeEl);
+      const heightDiff = window.innerHeight - vvHeight;
+      const isKeyboardOpen = Boolean(focusedInput && heightDiff > 120);
+      document.body.classList.toggle('keyboard-open', isKeyboardOpen);
+
+      if (isKeyboardOpen && el.chatMessagesScroll && el.messagesChatView && !el.messagesChatView.classList.contains('hidden')) {
+        requestAnimationFrame(() => {
+          if (el.chatMessagesScroll) {
+            el.chatMessagesScroll.scrollTop = el.chatMessagesScroll.scrollHeight;
+          }
+        });
+      }
+    };
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportMetrics);
+      window.visualViewport.addEventListener('scroll', syncViewportMetrics);
+    }
+    window.addEventListener('resize', syncViewportMetrics);
+
+    document.addEventListener('focusin', () => {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = 0;
+      }
+      setTimeout(syncViewportMetrics, 60);
+    });
+
+    document.addEventListener('focusout', () => {
+      if (blurTimer) clearTimeout(blurTimer);
+      blurTimer = setTimeout(syncViewportMetrics, 140);
+    });
+
+    syncViewportMetrics();
   }
 
   function updateFeedDrawerCounts() {
@@ -3545,27 +4279,291 @@ import {
     });
   }
 
-  function renderPendingChatSticker() {
+  function formatChatDuration(sec) {
+    const clean = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(clean / 60);
+    const s = clean % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function clearPendingChatAttachments() {
+    if (state.pendingChatMedia?.previewUrl && String(state.pendingChatMedia.previewUrl).startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(state.pendingChatMedia.previewUrl);
+      } catch {}
+    }
+    state.pendingChatMedia = null;
+    state.pendingChatSticker = null;
+    renderPendingChatAttachments();
+  }
+
+  function renderPendingChatAttachments() {
     if (!el.chatStickerPreview) return;
     const stk = state.pendingChatSticker;
     const stkUrl = stk ? (stk.url || stk.imageUrl || '') : '';
-    if (!stk || !stkUrl) {
+    const hasSticker = Boolean(stk && stkUrl);
+    const media = state.pendingChatMedia;
+
+    if (!hasSticker && !media) {
       el.chatStickerPreview.innerHTML = '';
       el.chatStickerPreview.classList.add('hidden');
       return;
     }
+
     el.chatStickerPreview.classList.remove('hidden');
-    el.chatStickerPreview.innerHTML = `
-      <div class="reply-media-chip">
+    el.chatStickerPreview.innerHTML = '';
+
+    if (media) {
+      const chip = document.createElement('div');
+      chip.className = 'reply-media-chip';
+      if (media.type === 'video') {
+        chip.innerHTML = `
+          <video src="${escapeHTML(media.previewUrl)}" muted playsinline preload="metadata"></video>
+          <span class="reply-media-chip-label">Video${media.durationSec ? ` (${formatChatDuration(media.durationSec)})` : ''}</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ video" title="Gỡ video">×</button>
+        `;
+      } else if (media.type === 'audio') {
+        chip.innerHTML = `
+          <audio src="${escapeHTML(media.previewUrl)}" controls style="height:30px;max-width:170px;"></audio>
+          <span class="reply-media-chip-label">Ghi âm ${formatChatDuration(media.durationSec || 1)}</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ ghi âm" title="Gỡ ghi âm">×</button>
+        `;
+      } else {
+        chip.innerHTML = `
+          <img src="${escapeHTML(media.previewUrl)}" alt="Ảnh đính kèm" />
+          <span class="reply-media-chip-label">Hình ảnh</span>
+          <button type="button" class="composer-media-remove" aria-label="Gỡ ảnh" title="Gỡ ảnh">×</button>
+        `;
+      }
+      chip.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+        if (media.previewUrl && String(media.previewUrl).startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(media.previewUrl);
+          } catch {}
+        }
+        state.pendingChatMedia = null;
+        renderPendingChatAttachments();
+      });
+      el.chatStickerPreview.appendChild(chip);
+    }
+
+    if (hasSticker) {
+      const stkChip = document.createElement('div');
+      stkChip.className = 'reply-media-chip';
+      stkChip.innerHTML = `
         <img src="${escapeHTML(stkUrl)}" alt="${escapeHTML(stk.name || 'Nhãn dán')}" style="object-fit: contain;" />
         <span class="reply-media-chip-label">${escapeHTML(stk.name || 'Nhãn dán')}</span>
         <button type="button" class="composer-media-remove" aria-label="Gỡ nhãn dán" title="Gỡ nhãn dán">×</button>
-      </div>
-    `;
-    el.chatStickerPreview.querySelector('.composer-media-remove')?.addEventListener('click', () => {
-      state.pendingChatSticker = null;
-      renderPendingChatSticker();
-    });
+      `;
+      stkChip.querySelector('.composer-media-remove')?.addEventListener('click', () => {
+        state.pendingChatSticker = null;
+        renderPendingChatAttachments();
+      });
+      el.chatStickerPreview.appendChild(stkChip);
+    }
+  }
+
+  function renderPendingChatSticker() {
+    renderPendingChatAttachments();
+  }
+
+  function handleSelectChatImage(fileList) {
+    const file = fileList && fileList[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      showToast('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF).', true);
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('Ảnh gửi tin nhắn tối đa 20MB.', true);
+      return;
+    }
+    if (state.pendingChatMedia?.previewUrl && String(state.pendingChatMedia.previewUrl).startsWith('blob:')) {
+      try {
+        URL.revokeObjectURL(state.pendingChatMedia.previewUrl);
+      } catch {}
+    }
+    state.pendingChatMedia = {
+      type: 'image',
+      file,
+      previewUrl: URL.createObjectURL(file)
+    };
+    renderPendingChatAttachments();
+  }
+
+  async function handleSelectChatVideo(fileList) {
+    const file = fileList && fileList[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('video/')) {
+      showToast('Vui lòng chọn tệp video hợp lệ (MP4, WebM, MOV).', true);
+      return;
+    }
+    if (file.size > 45 * 1024 * 1024) {
+      showToast('Video gửi tin nhắn tối đa 45MB.', true);
+      return;
+    }
+    try {
+      const meta = await getVideoMetadata(file);
+      if (!meta.duration || meta.duration > 30) {
+        showToast('Video gửi tin nhắn phải có thời lượng dưới 30 giây.', true);
+        return;
+      }
+      if (state.pendingChatMedia?.previewUrl && String(state.pendingChatMedia.previewUrl).startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(state.pendingChatMedia.previewUrl);
+        } catch {}
+      }
+      state.pendingChatMedia = {
+        type: 'video',
+        file,
+        previewUrl: URL.createObjectURL(file),
+        durationSec: Math.round(meta.duration)
+      };
+      renderPendingChatAttachments();
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : 'Không thể đọc video này.', true);
+    }
+  }
+
+  function cleanupVoiceRecorderResources() {
+    if (state.voiceRecorder.timerId) {
+      clearInterval(state.voiceRecorder.timerId);
+      state.voiceRecorder.timerId = null;
+    }
+    if (state.voiceRecorder.stream) {
+      try {
+        state.voiceRecorder.stream.getTracks().forEach(t => t.stop());
+      } catch {}
+      state.voiceRecorder.stream = null;
+    }
+    state.voiceRecorder.mediaRecorder = null;
+    state.voiceRecorder.chunks = [];
+    state.voiceRecorder.active = false;
+    el.chatRecordingBar?.classList.add('hidden');
+    el.btnAttachChatVoice?.classList.remove('is-recording');
+  }
+
+  function updateRecordingTimerUI() {
+    if (!state.voiceRecorder.active) return;
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - state.voiceRecorder.startAt) / 1000));
+    if (el.chatRecordingTimer) {
+      el.chatRecordingTimer.textContent = formatChatDuration(elapsedSec);
+    }
+    if (elapsedSec >= 45) {
+      finishChatVoiceRecording();
+    }
+  }
+
+  function cancelChatVoiceRecording() {
+    const rec = state.voiceRecorder.mediaRecorder;
+    if (rec && rec.state !== 'inactive') {
+      rec.onstop = () => {};
+      try {
+        rec.stop();
+      } catch {}
+    }
+    cleanupVoiceRecorderResources();
+  }
+
+  function finishChatVoiceRecording() {
+    const rec = state.voiceRecorder.mediaRecorder;
+    if (!rec || rec.state === 'inactive') {
+      cleanupVoiceRecorderResources();
+      return;
+    }
+    try {
+      rec.stop();
+    } catch {
+      cleanupVoiceRecorderResources();
+    }
+  }
+
+  async function toggleChatVoiceRecording() {
+    if (state.voiceRecorder.active) {
+      finishChatVoiceRecording();
+      return;
+    }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') {
+      showToast('Trình duyệt hiện tại chưa hỗ trợ ghi âm trực tiếp.', true);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeCandidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+        'audio/ogg'
+      ];
+      const chosenMime = mimeCandidates.find(m => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) || '';
+      let recorder;
+      try {
+        recorder = new MediaRecorder(
+          stream,
+          chosenMime ? { mimeType: chosenMime, audioBitsPerSecond: 32000 } : { audioBitsPerSecond: 32000 }
+        );
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+
+      const chunks = [];
+      state.voiceRecorder.active = true;
+      state.voiceRecorder.stream = stream;
+      state.voiceRecorder.mediaRecorder = recorder;
+      state.voiceRecorder.chunks = chunks;
+      state.voiceRecorder.startAt = Date.now();
+
+      el.chatRecordingBar?.classList.remove('hidden');
+      el.btnAttachChatVoice?.classList.add('is-recording');
+      if (el.chatRecordingTimer) el.chatRecordingTimer.textContent = '00:00';
+      state.voiceRecorder.timerId = setInterval(updateRecordingTimerUI, 250);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        const durationSec = Math.max(1, Math.round((Date.now() - state.voiceRecorder.startAt) / 1000));
+        const blobType = recorder.mimeType || chosenMime || 'audio/webm';
+        const audioBlob = new Blob(chunks, { type: blobType });
+        cleanupVoiceRecorderResources();
+
+        if (!audioBlob || audioBlob.size === 0) {
+          showToast('Chưa ghi nhận được âm thanh, vui lòng thử lại.', true);
+          return;
+        }
+        if (state.pendingChatMedia?.previewUrl && String(state.pendingChatMedia.previewUrl).startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(state.pendingChatMedia.previewUrl);
+          } catch {}
+        }
+        state.pendingChatMedia = {
+          type: 'audio',
+          file: audioBlob,
+          previewUrl: URL.createObjectURL(audioBlob),
+          durationSec
+        };
+        renderPendingChatAttachments();
+      };
+
+      recorder.start(250);
+    } catch (err) {
+      cleanupVoiceRecorderResources();
+      console.error('Voice recorder error:', err);
+      showToast('Không thể truy cập micro. Vui lòng cấp quyền ghi âm trong trình duyệt.', true);
+    }
+  }
+
+  function setActiveInboxTab(tab) {
+    state.activeInboxTab = tab === 'requests' ? 'requests' : 'primary';
+    const isRequests = state.activeInboxTab === 'requests';
+    el.btnInboxTabPrimary?.classList.toggle('active', !isRequests);
+    el.btnInboxTabRequests?.classList.toggle('active', isRequests);
+    el.inboxPrimaryPane?.classList.toggle('hidden', isRequests);
+    el.inboxRequestsPane?.classList.toggle('hidden', !isRequests);
   }
 
   function renderMessagesInbox() {
@@ -3596,47 +4594,123 @@ import {
       });
     }
 
+    const { primaryConvs, requests } = getInboxPartitions(myUid);
     const friendSet = new Set(friendUids);
-    const activeConvs = state.conversations.filter(c => {
+
+    setActiveInboxTab(state.activeInboxTab);
+
+    if (el.inboxRequestsBadge) {
+      const reqCount = requests.length;
+      el.inboxRequestsBadge.textContent = String(reqCount);
+      el.inboxRequestsBadge.classList.toggle('hidden', reqCount === 0);
+    }
+
+    const visiblePrimaryConvs = primaryConvs.filter(c => {
       const peerUid = c.participantA === myUid ? c.participantB : c.participantA;
       return friendSet.has(peerUid) || Boolean(c.lastMessageText);
     });
 
     el.messagesConversationsList.innerHTML = '';
-    if (activeConvs.length === 0) {
+    if (visiblePrimaryConvs.length === 0) {
       el.messagesConversationsList.innerHTML = friendUids.length > 0
         ? '<p class="empty-list-notice">Chưa có tin nhắn nào. Chọn một người bạn ở trên để bắt đầu trò chuyện!</p>'
-        : '<p class="empty-list-notice">Chưa có cuộc trò chuyện nào.</p>';
-      return;
+        : '<p class="empty-list-notice">Chưa có cuộc trò chuyện nào. Bạn vẫn có thể mở hồ sơ thành viên bất kỳ để gửi tin nhắn chờ.</p>';
+    } else {
+      visiblePrimaryConvs.forEach(conv => {
+        const peerUid = conv.participantA === myUid ? conv.participantB : conv.participantA;
+        const peerUser = state.users.find(u => u.id === peerUid);
+        const peerName = peerUser ? peerUser.name : 'Thành viên JraiFast';
+        const nameAttrs = getStyledNameAttrs(peerUser);
+        const unread = isConversationUnread(conv, myUid);
+        const mutual = friendSet.has(peerUid);
+        const status = conv.status || 'accepted';
+        const statusTag = !mutual && status === 'pending'
+          ? ' · Đang chờ'
+          : !mutual && status === 'declined'
+            ? ' · Đã từ chối'
+            : '';
+        const previewText = conv.lastMessageText
+          ? `${conv.lastSenderUid === myUid ? 'Bạn: ' : ''}${conv.lastMessageText}${statusTag}`
+          : `Bắt đầu cuộc trò chuyện${statusTag}`;
+
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = `conv-row-card ${unread ? 'is-unread' : ''}`;
+        row.innerHTML = `
+          <div class="user-avatar-sm">${renderUserAvatarHtml(peerUser, 42)}</div>
+          <div class="conv-row-meta">
+            <div class="conv-row-top">
+              <span class="conv-row-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(peerName, peerUser)}</span>
+              <span class="conv-row-time">${formatRelativeTime(conv.lastMessageAt || conv.updatedAt)}</span>
+            </div>
+            <span class="conv-row-preview">${escapeHTML(previewText)}</span>
+          </div>
+          ${unread ? '<span class="conv-unread-dot" aria-label="Tin nhắn chưa đọc"></span>' : ''}
+        `;
+        row.addEventListener('click', () => openChatWithFriend(peerUid));
+        el.messagesConversationsList.appendChild(row);
+      });
     }
 
-    activeConvs.forEach(conv => {
-      const peerUid = conv.participantA === myUid ? conv.participantB : conv.participantA;
-      const peerUser = state.users.find(u => u.id === peerUid);
-      const peerName = peerUser ? peerUser.name : 'Thành viên JraiFast';
-      const nameAttrs = getStyledNameAttrs(peerUser);
-      const unread = isConversationUnread(conv, myUid);
-      const previewText = conv.lastMessageText
-        ? `${conv.lastSenderUid === myUid ? 'Bạn: ' : ''}${conv.lastMessageText}`
-        : 'Bắt đầu cuộc trò chuyện';
+    if (el.messagesRequestsList) {
+      el.messagesRequestsList.innerHTML = '';
+      if (requests.length === 0) {
+        el.messagesRequestsList.innerHTML = '<p class="empty-list-notice">Không có tin nhắn chờ nào từ người lạ.</p>';
+      } else {
+        requests.forEach(conv => {
+          const peerUid = conv.participantA === myUid ? conv.participantB : conv.participantA;
+          const peerUser = state.users.find(u => u.id === peerUid);
+          const peerName = peerUser ? peerUser.name : 'Thành viên JraiFast';
+          const nameAttrs = getStyledNameAttrs(peerUser);
+          const unread = isConversationUnread(conv, myUid);
+          const previewText = conv.lastMessageText || 'Đã gửi tin nhắn chờ cho bạn';
 
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `conv-row-card ${unread ? 'is-unread' : ''}`;
-      row.innerHTML = `
-        <div class="user-avatar-sm">${renderUserAvatarHtml(peerUser, 42)}</div>
-        <div class="conv-row-meta">
-          <div class="conv-row-top">
-            <span class="conv-row-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(peerName, peerUser)}</span>
-            <span class="conv-row-time">${formatRelativeTime(conv.lastMessageAt || conv.updatedAt)}</span>
-          </div>
-          <span class="conv-row-preview">${escapeHTML(previewText)}</span>
-        </div>
-        ${unread ? '<span class="conv-unread-dot" aria-label="Tin nhắn chưa đọc"></span>' : ''}
-      `;
-      row.addEventListener('click', () => openChatWithFriend(peerUid));
-      el.messagesConversationsList.appendChild(row);
-    });
+          const card = document.createElement('div');
+          card.className = `conv-row-card ${unread ? 'is-unread' : ''}`;
+          card.style.cursor = 'pointer';
+          card.innerHTML = `
+            <div class="user-avatar-sm">${renderUserAvatarHtml(peerUser, 42)}</div>
+            <div class="conv-row-meta">
+              <div class="conv-row-top">
+                <span class="conv-row-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(peerName, peerUser)}</span>
+                <span class="conv-row-time">${formatRelativeTime(conv.lastMessageAt || conv.updatedAt)}</span>
+              </div>
+              <span class="conv-row-preview">${escapeHTML(previewText)}</span>
+              <div class="chat-request-banner-actions" style="margin-top:6px;">
+                <button type="button" class="btn-primary-sm btn-req-accept">Chấp nhận</button>
+                <button type="button" class="btn-secondary-sm btn-req-decline">Từ chối</button>
+              </div>
+            </div>
+            ${unread ? '<span class="conv-unread-dot" aria-label="Tin nhắn chưa đọc"></span>' : ''}
+          `;
+          card.addEventListener('click', (ev) => {
+            if (ev.target.closest('button')) return;
+            openChatWithFriend(peerUid);
+          });
+          card.querySelector('.btn-req-accept')?.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            try {
+              await acceptMessageRequestInCloud(conv.id);
+              showToast(`Đã chấp nhận tin nhắn từ ${peerName}.`);
+            } catch (err) {
+              console.error(err);
+              showToast('Không thể chấp nhận tin nhắn chờ.', true);
+            }
+          });
+          card.querySelector('.btn-req-decline')?.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            try {
+              await declineMessageRequestInCloud(conv.id);
+              showToast(`Đã từ chối tin nhắn từ ${peerName}.`);
+            } catch (err) {
+              console.error(err);
+              showToast('Không thể từ chối tin nhắn chờ.', true);
+            }
+          });
+          el.messagesRequestsList.appendChild(card);
+        });
+      }
+    }
   }
 
   function renderChatMessages() {
@@ -3646,7 +4720,7 @@ import {
     el.chatMessagesList.innerHTML = '';
 
     if (msgs.length === 0) {
-      el.chatMessagesList.innerHTML = '<p class="empty-list-notice" style="padding:24px 12px;">Hãy gửi lời chào đầu tiên đến người bạn mới!</p>';
+      el.chatMessagesList.innerHTML = '<p class="empty-list-notice" style="padding:24px 12px;">Hãy gửi lời chào đầu tiên!</p>';
       return;
     }
 
@@ -3658,6 +4732,31 @@ import {
       let bodyHtml = '';
       if (m.text) {
         bodyHtml += `<div class="chat-msg-bubble">${escapeHTML(m.text)}</div>`;
+      }
+      if (Array.isArray(m.media) && m.media.length > 0) {
+        m.media.forEach(item => {
+          if (!item || !item.url) return;
+          if (item.type === 'video') {
+            bodyHtml += `
+              <div class="chat-msg-media-wrap">
+                <video class="chat-msg-media-video" src="${escapeHTML(item.url)}" controls playsinline preload="metadata"></video>
+              </div>
+            `;
+          } else if (item.type === 'audio') {
+            bodyHtml += `
+              <div class="chat-msg-audio-wrap">
+                <audio class="chat-msg-audio-player" src="${escapeHTML(item.url)}" controls preload="metadata"></audio>
+                ${item.durationSec ? `<span class="chat-msg-audio-dur">${formatChatDuration(item.durationSec)}</span>` : ''}
+              </div>
+            `;
+          } else {
+            bodyHtml += `
+              <div class="chat-msg-media-wrap">
+                <img class="chat-msg-media-img" src="${escapeHTML(item.url)}" alt="Ảnh tin nhắn" data-lightbox-src="${escapeHTML(item.url)}" loading="lazy" />
+              </div>
+            `;
+          }
+        });
       }
       if (m.sticker) {
         const safeUrl = sanitizeStickerUrl(m.sticker.url || m.sticker.imageUrl);
@@ -3675,6 +4774,12 @@ import {
         : 'Đang gửi';
 
       row.innerHTML = `${bodyHtml}<span class="chat-msg-time">${escapeHTML(timeStr)}</span>`;
+      row.querySelectorAll('.chat-msg-media-img[data-lightbox-src]').forEach(img => {
+        img.addEventListener('click', () => {
+          const src = img.getAttribute('data-lightbox-src');
+          if (src) openMediaLightbox(src);
+        });
+      });
       el.chatMessagesList.appendChild(row);
     });
 
@@ -3687,7 +4792,59 @@ import {
     }
   }
 
+  function updateChatRoomAccessUI(conv, mutualOpt, peerNameOpt) {
+    const myUid = state.currentUser?.id || '';
+    const friendUid = state.activeChatFriendUid || '';
+    if (!myUid || !friendUid) return;
+
+    const peerUser = state.users.find(u => u.id === friendUid);
+    const peerName = peerNameOpt || (peerUser ? peerUser.name : 'Thành viên');
+    const mutual = typeof mutualOpt === 'boolean' ? mutualOpt : isMutualFriend(myUid, friendUid);
+    const status = conv?.status || (mutual ? 'accepted' : 'pending');
+    const requestedBy = conv?.requestedBy || '';
+
+    const isIncomingRequest = Boolean(!mutual && conv && status === 'pending' && requestedBy !== myUid);
+    const isDeclined = Boolean(!mutual && conv && status === 'declined');
+
+    if (el.chatPeerSub) {
+      if (mutual) {
+        el.chatPeerSub.textContent = 'Bạn bè · Theo dõi lẫn nhau';
+      } else if (isIncomingRequest) {
+        el.chatPeerSub.textContent = 'Tin nhắn chờ · Chưa kết bạn';
+      } else if (isDeclined) {
+        el.chatPeerSub.textContent = requestedBy === myUid
+          ? 'Người nhận đã từ chối tin nhắn chờ'
+          : 'Bạn đã từ chối tin nhắn chờ này';
+      } else if (conv && status === 'pending') {
+        el.chatPeerSub.textContent = 'Tin nhắn chờ · Đợi đối phương chấp nhận';
+      } else if (conv && status === 'accepted') {
+        el.chatPeerSub.textContent = 'Đã kết nối trò chuyện';
+      } else {
+        el.chatPeerSub.textContent = 'Tin nhắn đầu tiên sẽ vào mục Tin nhắn chờ';
+      }
+    }
+
+    el.chatRequestBanner?.classList.toggle('hidden', !isIncomingRequest);
+
+    const disableComposer = isDeclined;
+    if (el.chatMessageInput) {
+      el.chatMessageInput.disabled = disableComposer;
+      el.chatMessageInput.placeholder = disableComposer
+        ? 'Cuộc trò chuyện đã bị từ chối'
+        : isIncomingRequest
+          ? `Trả lời ${peerName} để tự động chấp nhận...`
+          : `Nhắn tin cho ${peerName}...`;
+    }
+    if (el.btnSendChatMessage) el.btnSendChatMessage.disabled = disableComposer;
+    if (el.btnAttachChatImage) el.btnAttachChatImage.disabled = disableComposer;
+    if (el.btnAttachChatVideo) el.btnAttachChatVideo.disabled = disableComposer;
+    if (el.btnAttachChatVoice) el.btnAttachChatVoice.disabled = disableComposer;
+    if (el.btnAttachChatSticker) el.btnAttachChatSticker.disabled = disableComposer;
+  }
+
   function backToMessagesInbox() {
+    cancelChatVoiceRecording();
+    clearPendingChatAttachments();
     if (typeof state.activeChatMessagesUnsub === 'function') {
       state.activeChatMessagesUnsub();
       state.activeChatMessagesUnsub = null;
@@ -3695,8 +4852,6 @@ import {
     state.activeChatFriendUid = null;
     state.activeChatConvId = null;
     state.activeChatMessages = [];
-    state.pendingChatSticker = null;
-    renderPendingChatSticker();
     el.messagesChatView?.classList.add('hidden');
     el.messagesInboxView?.classList.remove('hidden');
     renderMessagesInbox();
@@ -3712,13 +4867,12 @@ import {
     const myUid = state.currentUser.id;
     if (!friendUid || friendUid === myUid) return;
 
+    cancelChatVoiceRecording();
+    clearPendingChatAttachments();
+
     const mutual = isMutualFriend(myUid, friendUid);
     const convId = getConversationId(myUid, friendUid);
-    const existingConv = state.conversations.find(c => c.id === convId);
-    if (!mutual && !existingConv) {
-      showToast('Hai bạn cần theo dõi lẫn nhau để trở thành bạn bè và nhắn tin.', true);
-      return;
-    }
+    const existingConv = state.conversations.find(c => c.id === convId) || null;
 
     if (typeof state.activeChatMessagesUnsub === 'function') {
       state.activeChatMessagesUnsub();
@@ -3728,33 +4882,29 @@ import {
     state.activeChatFriendUid = friendUid;
     state.activeChatConvId = convId;
     state.activeChatMessages = [];
-    state.pendingChatSticker = null;
-    renderPendingChatSticker();
 
     const peerUser = state.users.find(u => u.id === friendUid);
-    const peerName = peerUser ? peerUser.name : 'Bạn bè';
+    const peerName = peerUser ? peerUser.name : 'Thành viên JraiFast';
     if (el.chatPeerAvatar) el.chatPeerAvatar.innerHTML = renderUserAvatarHtml(peerUser, 36);
     if (el.chatPeerName) {
       el.chatPeerName.innerHTML = renderStyledNameHtml(peerName, peerUser);
       applyStyledNameToElement(el.chatPeerName, peerUser, 'chat-peer-name');
     }
-    if (el.chatMessageInput) {
-      el.chatMessageInput.disabled = !mutual;
-      el.chatMessageInput.placeholder = mutual ? `Nhắn tin cho ${peerName}...` : 'Theo dõi lẫn nhau để tiếp tục nhắn tin...';
-    }
-    if (el.btnSendChatMessage) {
-      el.btnSendChatMessage.disabled = !mutual;
-    }
+
+    updateChatRoomAccessUI(existingConv, mutual, peerName);
 
     el.messagesInboxView?.classList.add('hidden');
     el.messagesChatView?.classList.remove('hidden');
     renderChatMessages();
 
     if (mutual && !existingConv) {
-      ensureMutualConversationInCloud(myUid, friendUid).catch(err => {
-        console.warn('ensureMutualConversationInCloud:', err);
+      ensureConversationInCloud(myUid, friendUid, true).catch(err => {
+        console.warn('ensureConversationInCloud:', err);
       });
     } else if (existingConv) {
+      if (mutual && existingConv.status !== 'accepted') {
+        ensureConversationInCloud(myUid, friendUid, true).catch(() => {});
+      }
       markConversationReadInCloud(existingConv, myUid).catch(() => {});
     }
 
@@ -3766,6 +4916,7 @@ import {
         renderChatMessages();
         const conv = state.conversations.find(c => c.id === convId);
         if (conv) {
+          updateChatRoomAccessUI(conv, mutual, peerName);
           markConversationReadInCloud(conv, myUid).catch(() => {});
         }
       },
@@ -3774,7 +4925,7 @@ import {
       }
     );
 
-    if (mutual) {
+    if (!existingConv || existingConv.status !== 'declined') {
       setTimeout(() => el.chatMessageInput?.focus(), 140);
     }
   }
@@ -3782,7 +4933,7 @@ import {
   function openMessagesPage(targetFriendUid = null) {
     closeFeedDrawer();
     if (!state.currentUser) {
-      showToast('Vui lòng đăng nhập tài khoản để nhắn tin cùng bạn bè!');
+      showToast('Vui lòng đăng nhập tài khoản để nhắn tin!');
       switchTab('tab-account');
       return;
     }
@@ -3796,6 +4947,8 @@ import {
   }
 
   function closeMessagesPage() {
+    cancelChatVoiceRecording();
+    clearPendingChatAttachments();
     if (typeof state.activeChatMessagesUnsub === 'function') {
       state.activeChatMessagesUnsub();
       state.activeChatMessagesUnsub = null;
@@ -3803,8 +4956,6 @@ import {
     state.activeChatFriendUid = null;
     state.activeChatConvId = null;
     state.activeChatMessages = [];
-    state.pendingChatSticker = null;
-    renderPendingChatSticker();
     animateHideOverlay(el.messagesPage, () => {
       document.body.classList.remove('detail-page-open');
     }, 185);
@@ -3817,15 +4968,25 @@ import {
 
     const myUid = state.currentUser.id;
     const friendUid = state.activeChatFriendUid;
-    if (!isMutualFriend(myUid, friendUid)) {
-      showToast('Hai bạn cần theo dõi lẫn nhau để gửi tin nhắn.', true);
+    const convId = getConversationId(myUid, friendUid);
+    const existingConv = state.conversations.find(c => c.id === convId) || null;
+    const mutual = isMutualFriend(myUid, friendUid);
+
+    if (!mutual && existingConv && existingConv.status === 'declined') {
+      showToast(
+        existingConv.requestedBy === myUid
+          ? 'Người nhận đã từ chối tin nhắn chờ từ bạn.'
+          : 'Bạn đã từ chối tin nhắn chờ này.',
+        true
+      );
       return;
     }
 
     const text = cleanString(el.chatMessageInput?.value || '');
     const stk = state.pendingChatSticker;
     const hasSticker = Boolean(stk && (stk.url || stk.imageUrl));
-    if (!text && !hasSticker) {
+    const mediaDraft = state.pendingChatMedia;
+    if (!text && !hasSticker && !mediaDraft) {
       return;
     }
 
@@ -3833,6 +4994,14 @@ import {
     if (el.btnSendChatMessage) el.btnSendChatMessage.disabled = true;
 
     const optimisticId = `tmp_${Date.now()}`;
+    const optimisticMedia = mediaDraft
+      ? [{
+          type: mediaDraft.type,
+          url: mediaDraft.previewUrl,
+          ...(mediaDraft.durationSec ? { durationSec: mediaDraft.durationSec } : {})
+        }]
+      : [];
+
     state.activeChatMessages = [
       ...state.activeChatMessages,
       {
@@ -3840,18 +5009,31 @@ import {
         senderUid: myUid,
         text,
         ...(hasSticker ? { sticker: stk } : {}),
+        ...(optimisticMedia.length > 0 ? { media: optimisticMedia } : {}),
         createdAt: Date.now()
       }
     ];
     if (el.chatMessageInput) el.chatMessageInput.value = '';
     state.pendingChatSticker = null;
-    renderPendingChatSticker();
+    state.pendingChatMedia = null;
+    renderPendingChatAttachments();
     renderChatMessages();
 
     try {
+      let uploadedMediaList = [];
+      if (mediaDraft && mediaDraft.file) {
+        const uploaded = await uploadChatMediaAttachment(myUid, {
+          type: mediaDraft.type,
+          file: mediaDraft.file,
+          durationSec: mediaDraft.durationSec
+        });
+        uploadedMediaList = [uploaded];
+      }
       await sendChatMessageInCloud(myUid, friendUid, {
         text,
-        sticker: hasSticker ? stk : null
+        sticker: hasSticker ? stk : null,
+        media: uploadedMediaList,
+        isMutualFriend: mutual
       });
     } catch (err) {
       state.activeChatMessages = state.activeChatMessages.filter(m => m.id !== optimisticId);
@@ -3859,8 +5041,13 @@ import {
       console.error(err);
       showToast(formatActionError(err, 'Không thể gửi tin nhắn. Vui lòng thử lại.'), true);
     } finally {
+      if (mediaDraft?.previewUrl && String(mediaDraft.previewUrl).startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(mediaDraft.previewUrl);
+        } catch {}
+      }
       state.isSendingChatMessage = false;
-      if (el.btnSendChatMessage) el.btnSendChatMessage.disabled = false;
+      updateChatRoomAccessUI(state.conversations.find(c => c.id === convId) || existingConv, mutual);
     }
   }
 
@@ -4552,7 +5739,7 @@ import {
       el.upFriendBadge.classList.toggle('hidden', !isMutual);
     }
     if (el.btnMessageUser) {
-      el.btnMessageUser.classList.toggle('hidden', !isMutual);
+      el.btnMessageUser.classList.toggle('hidden', isSelf);
     }
 
     if (el.btnToggleFollowUser) {
@@ -4669,6 +5856,15 @@ import {
     triggerFollowAnimation(target.id);
     try {
       await toggleFollowInCloud(state.currentUser.id, target.id, isFollowing);
+      if (!isFollowing) {
+        upsertActivityNotificationInCloud({
+          recipientUid: target.id,
+          senderUid: state.currentUser.id,
+          senderName: state.currentUser.name || 'Thành viên JraiFast',
+          type: 'follow_user',
+          previewText: 'Đã bắt đầu theo dõi bạn'
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       showToast('Không thể cập nhật theo dõi.', true);
@@ -5996,7 +7192,7 @@ import {
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.92;
+      utterance.rate = sanitizeTtsRate(state.appSettings?.ttsRate || 0.95);
       utterance.pitch = 1.0;
       utterance.lang = lang === 'vi-VN' ? 'vi-VN' : 'vi-VN';
       window.speechSynthesis.speak(utterance);
@@ -6026,6 +7222,7 @@ import {
       el.btnClearSearch?.classList.add('hidden');
       el.btnSpeakSource?.classList.add('hidden');
       state.currentMatchedWord = null;
+      state.lastAutoSpokenKey = '';
       return;
     }
 
@@ -6066,8 +7263,19 @@ import {
     const allMatches = [...exactMatches, ...startsWithMatches, ...containsMatches];
 
     if (allMatches.length > 0) {
-      displayDetailedResult(allMatches[0]);
+      const topWord = allMatches[0];
+      displayDetailedResult(topWord);
       displaySuggestions(allMatches.slice(1, 7));
+
+      if (state.appSettings?.autoSpeak) {
+        const autoKey = `${state.direction}:${topWord.id || topWord.tiengViet}:${cleanQ}`;
+        if (state.lastAutoSpokenKey !== autoKey) {
+          state.lastAutoSpokenKey = autoKey;
+          const spokenText = isViToJrai ? topWord.tiengJrai : topWord.tiengViet;
+          const spokenAudio = isViToJrai ? topWord.amThanhJrai : topWord.amThanhViet;
+          pronounce(spokenText, spokenAudio, 'vi-VN', el.btnSpeakTarget);
+        }
+      }
     } else {
       displayNotFound(rawQuery);
     }
@@ -6865,7 +8073,15 @@ import {
       case 'friends-modal':
         animateHideOverlay(el.friendsModal, null, 155, opts);
         return true;
+      case 'notifications-modal':
+        animateHideOverlay(el.notificationsModal, null, 155, opts);
+        return true;
+      case 'settings-modal':
+        animateHideOverlay(el.settingsModal, null, 155, opts);
+        return true;
       case 'messages-page':
+        cancelChatVoiceRecording();
+        clearPendingChatAttachments();
         if (typeof state.activeChatMessagesUnsub === 'function') {
           state.activeChatMessagesUnsub();
           state.activeChatMessagesUnsub = null;
@@ -6873,8 +8089,6 @@ import {
         state.activeChatFriendUid = null;
         state.activeChatConvId = null;
         state.activeChatMessages = [];
-        state.pendingChatSticker = null;
-        renderPendingChatSticker();
         animateHideOverlay(el.messagesPage, () => {
           document.body.classList.remove('detail-page-open');
         }, 165, opts);
@@ -6901,10 +8115,12 @@ import {
       el.mediaLightboxModal,
       el.stickerPickerModal,
       el.welcomeNoelModal,
+      el.settingsModal,
       el.adminUserEditModal,
       el.profileCustomizeModal,
       el.adminUserModal,
       el.userProfileModal,
+      el.notificationsModal,
       el.threadLikesModal,
       el.savedWordsModal,
       el.followingAccountsModal,
@@ -7031,7 +8247,8 @@ import {
   // EVENT LISTENERS INITIALIZATION
   // ==========================================================================
   function initEventListeners() {
-    // 1. Header Messages & Auth Shortcut
+    // 1. Header Notifications, Messages & Auth Shortcut
+    el.btnHeaderNotifications?.addEventListener('click', openNotificationsModal);
     el.btnHeaderMessages?.addEventListener('click', () => openMessagesPage());
     el.btnHeaderAuth?.addEventListener('click', () => switchTab('tab-account'));
 
@@ -7127,8 +8344,32 @@ import {
     el.btnDrawerSavedWords?.addEventListener('click', openSavedWordsModal);
     el.btnDrawerFollowingAccounts?.addEventListener('click', openFollowingAccountsModal);
     el.btnDrawerFriends?.addEventListener('click', openFriendsModal);
+    el.btnDrawerNotifications?.addEventListener('click', openNotificationsModal);
     el.btnDrawerMessages?.addEventListener('click', () => openMessagesPage());
     el.btnResetFeedView?.addEventListener('click', () => setActiveFeedView('all'));
+
+    document.querySelectorAll('.js-open-settings').forEach(btn => {
+      btn.addEventListener('click', openSettingsModal);
+    });
+    el.btnCloseSettingsModal?.addEventListener('click', closeSettingsModal);
+    el.settingsModal?.addEventListener('click', (e) => {
+      if (e.target === el.settingsModal) closeSettingsModal();
+    });
+
+    el.btnCloseNotificationsModal?.addEventListener('click', closeNotificationsModal);
+    el.notificationsModal?.addEventListener('click', (e) => {
+      if (e.target === el.notificationsModal) closeNotificationsModal();
+    });
+    el.btnMarkAllNotifsRead?.addEventListener('click', async () => {
+      await markAllNotificationsReadInCloud(state.notifications);
+      showToast('Đã đánh dấu tất cả thông báo là đã đọc.');
+    });
+    document.querySelectorAll('.notif-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeNotifFilter = btn.getAttribute('data-notif-filter') || 'all';
+        renderNotificationsList();
+      });
+    });
 
     el.commTagFilterList?.addEventListener('click', (e) => {
       const pill = e.target.closest('.comm-filter-pill');
@@ -7252,10 +8493,14 @@ import {
     });
     el.btnSubmitUserSticker?.addEventListener('click', throttle(handleSubmitUserSticker, 400));
 
-    // Welcome Popup & Audio Toggle
-    el.btnWelcomeAudioToggle?.addEventListener('click', (e) => {
+    // Welcome Popup & Audio Close Mode
+    el.btnWelcomeAudioStopClose?.addEventListener('click', (e) => {
       e.stopPropagation();
-      toggleWelcomeAudioExplicit();
+      setWelcomeCloseAudioMode(false);
+    });
+    el.btnWelcomeAudioKeepClose?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setWelcomeCloseAudioMode(true);
     });
     el.btnWelcomeClose?.addEventListener('click', () => closeWelcomePopup(false));
     el.btnWelcomeCloseX?.addEventListener('click', () => closeWelcomePopup(false));
@@ -7286,12 +8531,48 @@ import {
 
     el.btnCloseMessagesPage?.addEventListener('click', closeMessagesPage);
     el.btnOpenFriendsFromInbox?.addEventListener('click', openFriendsModal);
+    el.btnInboxTabPrimary?.addEventListener('click', () => setActiveInboxTab('primary'));
+    el.btnInboxTabRequests?.addEventListener('click', () => setActiveInboxTab('requests'));
     el.btnChatBackInbox?.addEventListener('click', backToMessagesInbox);
     el.chatPeerHeader?.addEventListener('click', () => {
       if (state.activeChatFriendUid) {
         openUserProfileModal(state.activeChatFriendUid);
       }
     });
+    el.btnChatAcceptRequest?.addEventListener('click', async () => {
+      if (!state.activeChatConvId) return;
+      try {
+        await acceptMessageRequestInCloud(state.activeChatConvId);
+        showToast('Đã chấp nhận cuộc trò chuyện.');
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể chấp nhận tin nhắn chờ.', true);
+      }
+    });
+    el.btnChatDeclineRequest?.addEventListener('click', async () => {
+      if (!state.activeChatConvId) return;
+      try {
+        await declineMessageRequestInCloud(state.activeChatConvId);
+        showToast('Đã từ chối tin nhắn chờ.');
+        backToMessagesInbox();
+      } catch (err) {
+        console.error(err);
+        showToast('Không thể từ chối tin nhắn chờ.', true);
+      }
+    });
+    el.btnAttachChatImage?.addEventListener('click', () => el.chatImageInput?.click());
+    el.btnAttachChatVideo?.addEventListener('click', () => el.chatVideoInput?.click());
+    el.chatImageInput?.addEventListener('change', (e) => {
+      handleSelectChatImage(e.target.files);
+      e.target.value = '';
+    });
+    el.chatVideoInput?.addEventListener('change', (e) => {
+      handleSelectChatVideo(e.target.files);
+      e.target.value = '';
+    });
+    el.btnAttachChatVoice?.addEventListener('click', toggleChatVoiceRecording);
+    el.btnChatCancelRecord?.addEventListener('click', cancelChatVoiceRecording);
+    el.btnChatFinishRecord?.addEventListener('click', finishChatVoiceRecording);
     el.btnAttachChatSticker?.addEventListener('click', () => openStickerPicker('chat'));
     el.formSendChatMessage?.addEventListener('submit', throttle(handleSendChatMessage, 250));
 
@@ -7365,8 +8646,12 @@ import {
   // BOOTSTRAP APP
   // ==========================================================================
   function bootstrap() {
+    state.appSettings = loadAppSettings();
+    applyAppSettings();
     initTheme();
     renderBrandLogoSystem(false);
+    initAppSettings();
+    initViewportKeyboardLock();
     initWelcomePopup();
     initUsersAndAuth();
     initThreadsCommunity();
