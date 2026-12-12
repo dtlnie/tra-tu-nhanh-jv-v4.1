@@ -376,6 +376,36 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAppAppearanceConfig(data) {
+      return data.keys().hasAll(['id', 'globalFont', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'globalFont', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.globalFont in [
+          'be_vietnam_pro',
+          'lora',
+          'plus_jakarta',
+          'quicksand',
+          'nunito',
+          'lexend',
+          'montserrat',
+          'space_grotesk',
+          'inter',
+          'merriweather',
+          'playfair',
+          'eb_garamond',
+          'comfortaa',
+          'baloo2',
+          'patrick_hand',
+          'chakra_petch',
+          'jetbrains_mono',
+          'oswald',
+          'philosopher',
+          'josefin_sans'
+        ] &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
     match /test/connection {
       allow get: if true;
@@ -411,6 +441,14 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(badgeKey) && isValidSystemBadgeOverride(incoming()) && incoming().id == badgeKey && incoming().updatedAt == request.time;
       allow update: if isAdmin() && isValidId(badgeKey) && isValidSystemBadgeOverride(incoming()) && incoming().id == existing().id && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(badgeKey);
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(configId) && configId == 'appearance' && isValidAppAppearanceConfig(incoming()) && incoming().id == configId && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && configId == 'appearance' && isValidAppAppearanceConfig(incoming()) && incoming().id == existing().id && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
     }
 
     match /users/{userId} {

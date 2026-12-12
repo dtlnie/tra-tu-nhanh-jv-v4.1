@@ -7,7 +7,7 @@
   <meta name="description" content="Trang quản trị riêng JraiFast: đồng bộ dữ liệu lên Firebase, quản lý Bảng Vàng, danh hiệu, từ vựng đóng góp và kiểm duyệt cộng đồng." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&family=Cinzel:wght@700;800&family=Fredoka:wght@600;700&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Press+Start+2P&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/src/admin.css" />
 </head>
 <body>
@@ -207,6 +207,14 @@
           <line x1="15" y1="9" x2="15.01" y2="9"/>
         </svg>
         <span>Nhãn dán <span id="admin-pending-stickers-badge" class="pending-count-pill">0</span></span>
+      </button>
+      <button class="admin-tab-btn" data-admin-tab="tab-appearance">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 7 4 4 20 4 20 7"/>
+          <line x1="9" y1="20" x2="15" y2="20"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+        </svg>
+        <span>Font chữ toàn web</span>
       </button>
     </nav>
 
@@ -511,6 +519,57 @@
           <button type="button" class="btn-word-filter" data-sticker-status="all">Tất cả</button>
         </div>
         <div id="admin-stickers-list" class="admin-stickers-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 7: FONT CHỮ TOÀN BỘ ỨNG DỤNG (ĐỒNG BỘ TẤT CẢ NGƯỜI DÙNG) -->
+    <section id="tab-appearance" class="admin-tab-panel">
+      <div class="admin-card">
+        <div class="admin-card-head" style="justify-content: space-between; gap: 10px;">
+          <div>
+            <h2 class="admin-card-title">Quản Lý Font Chữ Toàn Web</h2>
+            <p class="admin-card-desc">
+              Chọn một trong 20 bộ font hỗ trợ đầy đủ tiếng Việt &amp; ký tự Jrai. Khi bạn bấm <strong>Áp dụng cho toàn bộ người dùng</strong>, toàn bộ người dùng đang mở web sẽ tự động đổi theo font chữ này theo thời gian thực.
+            </p>
+          </div>
+          <span id="admin-active-font-pill" class="role-pill">Đang dùng: Be Vietnam Pro</span>
+        </div>
+
+        <div id="admin-font-live-preview" class="admin-font-preview-card">
+          <div class="afp-meta-row">
+            <span id="admin-font-preview-name" class="afp-name">Be Vietnam Pro (Mặc định)</span>
+            <span id="admin-font-preview-note" class="afp-note">Thanh lịch, chuẩn tiếng Việt + tiêu đề Lora</span>
+          </div>
+          <div class="afp-sample-title">Từ điển Việt – Jrai · Kơdơ̆ / Xin chào</div>
+          <p class="afp-sample-body">
+            Ứng dụng học từ vựng song ngữ, phát âm mẫu câu tự nhiên và kết nối cộng đồng JraiFast trên mọi thiết bị.
+          </p>
+          <div class="afp-sample-chips">
+            <span class="afp-chip">Danh từ · Hơđăp</span>
+            <span class="afp-chip">120 điểm đóng góp</span>
+            <span class="afp-chip">Bản đồ chữ Jrai</span>
+          </div>
+        </div>
+
+        <div class="toolbar-row" style="flex-wrap: wrap; gap: 8px; justify-content: space-between;">
+          <div id="admin-font-category-bar" class="admin-word-filter-pills">
+            <button type="button" class="btn-word-filter active" data-font-cat="all">Tất cả (20)</button>
+            <button type="button" class="btn-word-filter" data-font-cat="sans">Hiện đại</button>
+            <button type="button" class="btn-word-filter" data-font-cat="rounded">Bo tròn / Mềm</button>
+            <button type="button" class="btn-word-filter" data-font-cat="serif">Có chân (Serif)</button>
+            <button type="button" class="btn-word-filter" data-font-cat="special">Đặc biệt</button>
+          </div>
+          <input type="text" id="admin-font-search" class="search-box-input" placeholder="Tìm tên font chữ..." />
+        </div>
+
+        <div id="admin-global-fonts-grid" class="admin-fonts-grid"></div>
+
+        <div class="stepper-row" style="justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding-top: 6px;">
+          <button type="button" id="btn-admin-reset-global-font" class="btn-outline-sm">Khôi phục mặc định</button>
+          <button type="button" id="btn-admin-apply-global-font" class="btn-primary-admin" style="width: auto; padding: 0 18px;">
+            Áp dụng cho toàn bộ người dùng
+          </button>
+        </div>
       </div>
     </section>
   </main>

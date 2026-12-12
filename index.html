@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>JraiFast - Từ Điển & Dịch Thuật Việt - Jrai</title>
   <meta name="description" content="JraiFast - Ứng dụng tra cứu từ điển và dịch thuật hai chiều Tiếng Việt - Tiếng Jrai trên điện thoại. Hỗ trợ phát âm, học từ vựng 10 từ ngẫu nhiên và lưu từ mới." />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#F6F5F0" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@700&family=Cinzel:wght@700;800&family=Fredoka:wght@600;700&family=Oswald:wght@600;700&family=Pacifico&family=Playfair+Display:ital,wght@0,700;1,700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Press+Start+2P&family=Quicksand:wght@600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -37,7 +37,7 @@
       <div class="header-content">
         <div class="brand-group">
           <button id="btn-feed-drawer-open" class="header-menu-btn" type="button" aria-label="Mở mục lục và mục đã lưu" title="Mục lục">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
               <line x1="4" y1="8.5" x2="20" y2="8.5"/>
               <line x1="4" y1="15.5" x2="15" y2="15.5"/>
             </svg>
@@ -45,10 +45,7 @@
           <div class="brand-title-wrap">
             <span id="header-brand-logo" class="header-brand-logo" aria-hidden="true"></span>
             <span class="brand-title">JraiFast</span>
-            <span class="author-tag">by TungLam</span>
           </div>
-          <span class="brand-divider">/</span>
-          <span class="brand-subtitle" id="dictionary-stat-badge">Từ điển song ngữ</span>
         </div>
 
         <div class="header-actions">
@@ -65,22 +62,6 @@
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
             <span id="header-unread-dot" class="header-unread-dot hidden" aria-hidden="true"></span>
-          </button>
-
-          <button id="btn-header-auth" class="header-auth-btn" aria-label="Tài khoản" title="Tài khoản">
-            <span class="auth-btn-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-              </svg>
-            </span>
-            <span id="header-auth-label" class="auth-btn-label">Đăng nhập</span>
-            <span id="header-crown-badge" class="header-crown hidden" title="Quản trị viên">
-              <svg viewBox="0 0 32 32" width="16" height="16" aria-hidden="true">
-                <path d="M5 23L3.5 10.5L10.5 15L16 6L21.5 15L28.5 10.5L27 23H5Z" fill="#facc15" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>
-                <rect x="6" y="24.5" width="20" height="2.8" rx="1.4" fill="#d97706"/>
-                <circle cx="16" cy="17" r="1.8" fill="#dc2626"/>
-              </svg>
-            </span>
           </button>
 
           <button id="btn-theme-toggle" class="theme-toggle-btn celestial-toggle-btn" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
@@ -110,42 +91,6 @@
 
     <!-- MAIN VIEW CONTAINER -->
     <main class="main-content">
-      <!-- FESTIVE CHRISTMAS CHANDELIER / FAIRY LIGHTS GARLAND & STOCKINGS -->
-      <div class="noel-garland-bar" aria-hidden="true">
-        <svg class="noel-garland-svg" viewBox="0 0 540 46" preserveAspectRatio="none">
-          <!-- Garland Wire & Pine Swags -->
-          <path d="M0 4 Q 67 24 135 6 Q 202 24 270 6 Q 338 24 405 6 Q 473 24 540 4" fill="none" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
-          <path d="M0 6 Q 67 26 135 8 Q 202 26 270 8 Q 338 26 405 8 Q 473 26 540 6" fill="none" stroke="#22c55e" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.75"/>
-          <!-- Glowing Chandelier Fairy Bulbs -->
-          <g class="noel-bulb bulb-a"><line x1="36" y1="12" x2="36" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="36" cy="21" r="4.2" fill="#ef4444"/></g>
-          <g class="noel-bulb bulb-b"><line x1="72" y1="16" x2="72" y2="21" stroke="#334155" stroke-width="1.4"/><circle cx="72" cy="25" r="4.2" fill="#facc15"/></g>
-          <g class="noel-bulb bulb-a"><line x1="108" y1="11" x2="108" y2="16" stroke="#334155" stroke-width="1.4"/><circle cx="108" cy="20" r="4.2" fill="#38bdf8"/></g>
-          <g class="noel-bulb bulb-b"><line x1="168" y1="13" x2="168" y2="18" stroke="#334155" stroke-width="1.4"/><circle cx="168" cy="22" r="4.2" fill="#22c55e"/></g>
-          <g class="noel-bulb bulb-a"><line x1="204" y1="17" x2="204" y2="22" stroke="#334155" stroke-width="1.4"/><circle cx="204" cy="26" r="4.4" fill="#ef4444"/></g>
-          <g class="noel-bulb bulb-b"><line x1="240" y1="12" x2="240" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="240" cy="21" r="4.2" fill="#facc15"/></g>
-          <g class="noel-bulb bulb-a"><line x1="300" y1="12" x2="300" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="300" cy="21" r="4.2" fill="#38bdf8"/></g>
-          <g class="noel-bulb bulb-b"><line x1="336" y1="17" x2="336" y2="22" stroke="#334155" stroke-width="1.4"/><circle cx="336" cy="26" r="4.4" fill="#ef4444"/></g>
-          <g class="noel-bulb bulb-a"><line x1="372" y1="13" x2="372" y2="18" stroke="#334155" stroke-width="1.4"/><circle cx="372" cy="22" r="4.2" fill="#22c55e"/></g>
-          <g class="noel-bulb bulb-b"><line x1="432" y1="11" x2="432" y2="16" stroke="#334155" stroke-width="1.4"/><circle cx="432" cy="20" r="4.2" fill="#facc15"/></g>
-          <g class="noel-bulb bulb-a"><line x1="468" y1="16" x2="468" y2="21" stroke="#334155" stroke-width="1.4"/><circle cx="468" cy="25" r="4.2" fill="#38bdf8"/></g>
-          <g class="noel-bulb bulb-b"><line x1="504" y1="12" x2="504" y2="17" stroke="#334155" stroke-width="1.4"/><circle cx="504" cy="21" r="4.2" fill="#ef4444"/></g>
-          <!-- Center Chandelier Star & Holly -->
-          <polygon points="270,10 272.2,15.5 278,16 273.5,19.8 274.8,25.5 270,22.4 265.2,25.5 266.5,19.8 262,16 267.8,15.5" fill="#facc15" stroke="#d97706" stroke-width="0.9"/>
-          <!-- Left Gift Stocking -->
-          <g transform="translate(8, 6)">
-            <path d="M5 4H14V18C14 21 19 22 19 26C19 29 16 31 12 31C8 31 5 28 5 24V4Z" fill="#dc2626"/>
-            <rect x="4" y="2" width="11" height="4.5" rx="2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.7"/>
-            <circle cx="9.5" cy="14" r="1.4" fill="#facc15"/>
-          </g>
-          <!-- Right Gift Stocking -->
-          <g transform="translate(509, 6)">
-            <path d="M5 4H14V18C14 21 19 22 19 26C19 29 16 31 12 31C8 31 5 28 5 24V4Z" fill="#16a34a"/>
-            <rect x="4" y="2" width="11" height="4.5" rx="2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.7"/>
-            <circle cx="9.5" cy="14" r="1.4" fill="#facc15"/>
-          </g>
-        </svg>
-      </div>
-
       <!-- 1. TAB: TRA TỪ & DỊCH THUẬT (MẶC ĐỊNH) -->
       <section id="tab-translate" class="tab-panel active">
         <!-- DIRECTION SWITCHER -->
@@ -194,43 +139,12 @@
         <div id="result-wrapper" class="result-wrapper">
           <!-- EMPTY PLACEHOLDER -->
           <div id="result-placeholder" class="empty-state">
-            <div class="noel-ornament noel-corner-tr noel-scene-tr" aria-hidden="true">
-              <svg viewBox="0 0 112 56" width="96" height="48">
-                <!-- Pine Tree -->
-                <rect x="13" y="42" width="4" height="7" rx="1" fill="#78350f"/>
-                <path d="M15 11L7 25H11L6 34H10L4 43H26L20 34H24L19 25H23L15 11Z" fill="#15803d"/>
-                <polygon points="15,5 16.3,8.2 19.6,8.4 17,10.5 17.8,13.7 15,11.9 12.2,13.7 13,10.5 10.4,8.4 13.7,8.2" fill="#facc15"/>
-                <circle cx="12.5" cy="29" r="1.4" fill="#ef4444"/>
-                <circle cx="17.5" cy="36" r="1.4" fill="#fbbf24"/>
-                <!-- Santa Claus -->
-                <circle cx="48" cy="39" r="10.5" fill="#dc2626"/>
-                <rect x="37.5" y="38.5" width="21" height="3" rx="1" fill="#1e293b"/>
-                <rect x="45.5" y="38" width="5" height="4" rx="0.8" fill="#facc15"/>
-                <circle cx="48" cy="24" r="7" fill="#fed7aa"/>
-                <path d="M40.5 25C40.5 31 55.5 31 55.5 25C53 26.8 43 26.8 40.5 25Z" fill="#ffffff"/>
-                <circle cx="45.5" cy="22.8" r="0.9" fill="#0f172a"/>
-                <circle cx="50.5" cy="22.8" r="0.9" fill="#0f172a"/>
-                <circle cx="48" cy="24.5" r="1.3" fill="#ef4444"/>
-                <path d="M40.5 19.5C41 12 49 10 55 15L56.5 19.5H40.5Z" fill="#dc2626"/>
-                <rect x="39.5" y="18.2" width="17" height="3.2" rx="1.6" fill="#ffffff"/>
-                <circle cx="57" cy="15.5" r="2.1" fill="#ffffff"/>
-                <!-- Reindeer -->
-                <path d="M77 17L73 10M77 17L79 11M87 17L91 10M87 17L85 11" stroke="#78350f" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <ellipse cx="82" cy="36" rx="9" ry="8" fill="#92400e"/>
-                <circle cx="82" cy="24" r="6.8" fill="#b45309"/>
-                <ellipse cx="82" cy="26.5" rx="4.2" ry="3" fill="#fde68a"/>
-                <circle cx="79.5" cy="22.5" r="0.9" fill="#0f172a"/>
-                <circle cx="84.5" cy="22.5" r="0.9" fill="#0f172a"/>
-                <circle cx="82" cy="26" r="1.9" fill="#ef4444"/>
-                <path d="M76 30.5Q82 33 88 30.5" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-                <!-- Gift Stocking -->
-                <path d="M97 24H105V37C105 40 109 41 109 44.5C109 47.5 106.5 49 103 49C99.5 49 97 46.5 97 43V24Z" fill="#dc2626"/>
-                <rect x="96" y="21.5" width="10" height="4" rx="1.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
-              </svg>
-            </div>
             <div class="empty-text">
-              <h2 class="empty-title">Tra cứu hai chiều Việt — Jrai</h2>
-              <p class="empty-desc">Nhập từ vựng ở trên để xem bản dịch chính xác, phiên âm, từ loại và ví dụ ngữ cảnh.</p>
+              <div class="empty-head-row">
+                <h2 class="empty-title">Tra cứu hai chiều Việt — Jrai</h2>
+                <span class="dict-stat-meta" id="dictionary-stat-badge">Từ điển song ngữ</span>
+              </div>
+              <p class="empty-desc">Nhập từ vựng ở trên để xem bản dịch chính xác, từ loại và ví dụ ngữ cảnh.</p>
             </div>
             
             <div class="suggested-terms">
@@ -313,26 +227,16 @@
         <div class="community-container">
           <!-- COMMUNITY HEADER -->
           <div class="community-header-bar">
-            <div class="noel-ornament noel-comm-tr" aria-hidden="true">
-              <svg viewBox="0 0 64 40" width="58" height="36">
-                <!-- Santa Hat & Face -->
-                <circle cx="18" cy="24" r="7" fill="#fed7aa"/>
-                <path d="M11 25C11 31 25 31 25 25C22.5 26.8 13.5 26.8 11 25Z" fill="#ffffff"/>
-                <circle cx="15.8" cy="23" r="0.8" fill="#0f172a"/>
-                <circle cx="20.2" cy="23" r="0.8" fill="#0f172a"/>
-                <circle cx="18" cy="24.6" r="1.2" fill="#ef4444"/>
-                <path d="M11 19.5C12 12 19 10 24.5 14.5L26 19.5H11Z" fill="#dc2626"/>
-                <rect x="10" y="18.2" width="16" height="3" rx="1.5" fill="#ffffff"/>
-                <circle cx="26.5" cy="14.5" r="2" fill="#ffffff"/>
-                <!-- Gift Stocking -->
-                <path d="M39 10H48V24C48 27 53 28 53 31.5C53 34.5 50 36.5 46 36.5C42 36.5 39 33.5 39 29.5V10Z" fill="#dc2626"/>
-                <rect x="38" y="8" width="11" height="4.2" rx="2" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
-                <circle cx="43.5" cy="20" r="1.5" fill="#facc15"/>
-              </svg>
-            </div>
             <div class="comm-title-wrap">
-              <h2 class="comm-title">Thảo Luận JraiFast</h2>
-              <span class="comm-subtitle">Không gian chia sẻ, giải đáp ngữ nghĩa và giao lưu tiếng Jrai</span>
+              <h2 class="comm-title">Thảo Luận Cộng Đồng</h2>
+              <span class="comm-subtitle">Chia sẻ, giải đáp ngữ nghĩa và giao lưu tiếng Jrai</span>
+            </div>
+            <!-- FEED VIEW SWITCHER (DIRECTLY IN COMMUNITY) -->
+            <div id="comm-feed-tabs" class="comm-feed-tabs" role="tablist" aria-label="Chế độ bảng tin">
+              <button type="button" class="comm-feed-tab active" data-feed-view="all">Dành cho bạn</button>
+              <button type="button" class="comm-feed-tab" data-feed-view="following">Đang theo dõi</button>
+              <button type="button" class="comm-feed-tab" data-feed-view="liked">Đã thích</button>
+              <button type="button" class="comm-feed-tab" data-feed-view="saved">Đã lưu</button>
             </div>
             <!-- FILTER TAGS -->
             <div class="comm-tags-scroll" id="comm-tag-filter-list">
@@ -445,30 +349,15 @@
         </div>
       </section>
 
-      <!-- 3. TAB: BẢNG XẾP HẠNG ĐÓNG GÓP (GLASSMORPHISM LEADERBOARD) -->
+      <!-- 3. TAB: BẢNG VÀNG ĐÓNG GÓP -->
       <section id="tab-leaderboard" class="tab-panel">
         <div class="leaderboard-glass-container">
-          <!-- GLASS HEADER BANNER -->
+          <!-- LEADERBOARD HEADER & PODIUM -->
           <div class="lb-glass-banner">
-            <div class="noel-ornament noel-lb-corner" aria-hidden="true">
-              <svg viewBox="0 0 64 38" width="56" height="33">
-                <!-- Reindeer Head -->
-                <path d="M17 11L13 4M17 11L19 5M27 11L31 4M27 11L25 5" stroke="#a16207" stroke-width="1.8" stroke-linecap="round" fill="none"/>
-                <circle cx="22" cy="19" r="7" fill="#b45309"/>
-                <ellipse cx="22" cy="21.5" rx="4.2" ry="3" fill="#fde68a"/>
-                <circle cx="19.5" cy="17.5" r="0.9" fill="#0f172a"/>
-                <circle cx="24.5" cy="17.5" r="0.9" fill="#0f172a"/>
-                <circle cx="22" cy="21" r="1.8" fill="#ef4444"/>
-                <!-- Gift Stocking -->
-                <path d="M40 8H49V21C49 24 54 25 54 28.5C54 31.5 51 33.5 47 33.5C43 33.5 40 30.5 40 26.5V8Z" fill="#16a34a"/>
-                <rect x="39" y="6" width="11" height="4" rx="1.8" fill="#ffffff"/>
-                <circle cx="44.5" cy="17" r="1.4" fill="#facc15"/>
-              </svg>
-            </div>
             <div class="lb-glass-header-top">
               <div class="lb-title-block">
-                <span class="lb-kicker-text">JRAIFAST RANKINGS</span>
-                <h2 class="lb-glass-title">LEADERBOARD</h2>
+                <h2 class="lb-glass-title">Bảng Vàng Đóng Góp</h2>
+                <span class="lb-kicker-text">Ghi nhận thành viên đóng góp từ vựng tích cực</span>
               </div>
               
               <!-- ADMIN EDIT SHORTCUT BUTTON (VISIBLE FOR ADMIN) -->
@@ -480,28 +369,23 @@
               </button>
             </div>
 
-            <!-- LEADERBOARD PERIOD SWITCHER PILLS -->
+            <!-- LEADERBOARD PERIOD SWITCHER -->
             <div class="lb-glass-tabs">
               <button class="lb-glass-tab-btn active" id="btn-lb-monthly" data-period="month">
-                <span>Hàng tháng (<span id="lb-current-month-display">09/2026</span>)</span>
+                <span>Tháng <span id="lb-current-month-display">12/2026</span></span>
               </button>
               <button class="lb-glass-tab-btn" id="btn-lb-alltime" data-period="all">
-                <span>Vĩnh viễn (Toàn thời gian)</span>
+                <span>Toàn thời gian</span>
               </button>
             </div>
 
-            <!-- TOP 3 PODIUM GLASS CARDS (#1, #2, #3 TROPHIES) -->
+            <!-- TOP 3 PODIUM (#2, #1, #3) -->
             <div class="lb-glass-podium-row" id="lb-podium-root">
-              <!-- Rendered by app.js: #2, #1, #3 glass trophy blocks -->
+              <!-- Rendered by app.js: #2, #1, #3 blocks -->
             </div>
           </div>
 
-          <!-- BEST PLAYER HERO HIGHLIGHT CARD (AS SEEN IN USER IMAGE) -->
-          <div class="lb-best-player-card" id="lb-best-player-card">
-            <!-- Dynamic Best Player Showcase rendered by app.js -->
-          </div>
-
-          <!-- USER CURRENT RANK STICKY CARD -->
+          <!-- USER CURRENT RANK STRIP -->
           <div class="user-my-rank-banner" id="user-my-rank-banner">
             <div class="my-rank-info">
               <span class="my-rank-badge" id="my-rank-number">#--</span>
@@ -515,12 +399,12 @@
             </button>
           </div>
 
-          <!-- GLASS RANK LIST TABLE (RANK, NAME, POINTS - FROM IMAGE) -->
+          <!-- RANK LIST TABLE -->
           <div class="lb-glass-table-wrapper">
             <div class="lb-glass-table-head">
-              <span class="col-rank">RANK</span>
-              <span class="col-name">NAME</span>
-              <span class="col-points">POINTS</span>
+              <span class="col-rank">Hạng</span>
+              <span class="col-name">Thành viên</span>
+              <span class="col-points">Điểm</span>
             </div>
             <div id="lb-rank-list-items" class="lb-glass-table-body">
               <!-- Dynamically populated rows: 01, 02, 03... -->
@@ -693,20 +577,14 @@
       <!-- 5. TAB: TÀI KHOẢN, ADMIN & ĐÓNG GÓP TỪ -->
       <section id="tab-account" class="tab-panel">
         <div class="account-container">
+          <!-- GUEST SUBNAV (CHƯA ĐĂNG NHẬP) -->
+          <div id="guest-subnav" class="learn-subnav account-subnav" role="tablist" aria-label="Tài khoản khách">
+            <button type="button" class="learn-sub-tab active" data-guest-sub="auth">Đăng nhập / Đăng ký</button>
+            <button type="button" class="learn-sub-tab" data-guest-sub="about">Dự án &amp; Logo</button>
+          </div>
+
           <!-- SECTION 5A: KHI CHƯA ĐĂNG NHẬP -->
           <div id="account-guest-view" class="account-card account-guest-card">
-            <div class="noel-ornament noel-corner-tr" aria-hidden="true">
-              <svg viewBox="0 0 56 38" width="48" height="32">
-                <path d="M9 9H18V22C18 25 23 26 23 29.5C23 32.5 20 34.5 16 34.5C12 34.5 9 31.5 9 27.5V9Z" fill="#dc2626"/>
-                <rect x="8" y="7" width="11" height="4" rx="1.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.7"/>
-                <circle cx="38" cy="24" r="6.8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
-                <circle cx="38" cy="14.5" r="4.8" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9"/>
-                <path d="M34 17.5Q38 19.2 42 17.5" stroke="#16a34a" stroke-width="2" stroke-linecap="round" fill="none"/>
-                <circle cx="36.2" cy="13.5" r="0.8" fill="#0f172a"/>
-                <circle cx="39.8" cy="13.5" r="0.8" fill="#0f172a"/>
-                <polygon points="38,14.5 41.2,15 38,15.5" fill="#f97316"/>
-              </svg>
-            </div>
             <div class="auth-google-box">
               <div class="auth-google-head">
                 <h2 class="panel-title">Đăng Nhập / Đăng Ký JraiFast</h2>
@@ -853,6 +731,15 @@
               </div>
             </div>
 
+            <!-- ACCOUNT WORKSPACE SUB-NAVIGATION -->
+            <div id="account-subnav" class="learn-subnav account-subnav-3" role="tablist" aria-label="Chức năng tài khoản">
+              <button type="button" class="learn-sub-tab active" data-account-sub="profile">Hồ sơ &amp; Bảo mật</button>
+              <button type="button" class="learn-sub-tab" data-account-sub="contribute">Đóng góp từ</button>
+              <button type="button" class="learn-sub-tab" data-account-sub="about">Dự án &amp; Logo</button>
+            </div>
+
+            <!-- SUB-VIEW 1: HỒ SƠ & BẢO MẬT -->
+            <div id="account-sub-profile" class="account-subpanel">
             <!-- CONTACT LINKING & GOOGLE CONNECT CARD -->
             <div id="contact-link-card" class="contact-link-card">
               <div class="contact-link-head">
@@ -944,7 +831,11 @@
                 </label>
               </div>
             </div>
+            </div>
+            <!-- END SUB-VIEW 1: HỒ SƠ & BẢO MẬT -->
 
+            <!-- SUB-VIEW 2: ĐÓNG GÓP TỪ MỚI -->
+            <div id="account-sub-contribute" class="account-subpanel hidden">
             <!-- ADD WORD SECTION (CONTRIBUTE TO EARN +1 POINT) -->
             <div class="contribute-word-card">
               <div class="panel-header">
@@ -1010,14 +901,17 @@
                 </div>
               </div>
             </div>
+            </div>
+            <!-- END SUB-VIEW 2: ĐÓNG GÓP TỪ MỚI -->
           </div>
           <!-- END SECTION 5B: KHI ĐÃ ĐĂNG NHẬP -->
 
-          <!-- 5C. THÔNG TIN LIÊN HỆ & VỀ DỰ ÁN (CỐ ĐỊNH CHO TẤT CẢ NGƯỜI DÙNG) -->
+          <!-- 5C. DỰ ÁN & LOGO (CHIA SẺ CHO CẢ KHÁCH VÀ THÀNH VIÊN) -->
+          <div id="account-about-panel" class="account-about-panel hidden">
           <div class="project-info-card">
             <div class="info-card-header">
               <h3 class="info-card-title">Về dự án JraiFast</h3>
-              <span class="info-author-badge">by TungLam</span>
+              <span class="info-author-badge">Phát triển bởi TungLam</span>
             </div>
             <p class="info-card-text">
               Dự án JraiFast phát triển bởi TungLam, hướng đến việc số hóa, tra cứu siêu tốc, bảo tồn và phổ biến ngôn ngữ đồng bào Jrai tại Tây Nguyên. Toàn bộ từ vựng được đối chiếu chuẩn ngữ nghĩa, phục vụ học tập, nghiên cứu và giao tiếp cộng đồng.
@@ -1096,12 +990,13 @@
             </div>
 
             <div class="info-meta-row">
-              <span>Phiên bản: 3.17.1</span>
+              <span>Phiên bản: 4.1</span>
               <span class="dot-sep">·</span>
               <span>Tác giả: TungLam</span>
               <span class="dot-sep">·</span>
               <span>2026</span>
             </div>
+          </div>
           </div>
         </div>
       </section>
@@ -1254,9 +1149,10 @@
         </button>
       </div>
 
+      <div class="feed-drawer-section-label">Bộ sưu tập đã lưu</div>
       <div class="feed-drawer-quick-grid">
         <button type="button" id="btn-drawer-liked" class="feed-drawer-quick-card">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
           </svg>
           <span class="fd-quick-label">Đã thích</span>
@@ -1264,7 +1160,7 @@
         </button>
 
         <button type="button" id="btn-drawer-saved" class="feed-drawer-quick-card">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
           </svg>
           <span class="fd-quick-label">Đã lưu</span>
@@ -1273,28 +1169,23 @@
       </div>
 
       <div class="feed-drawer-menu-group">
-        <button type="button" id="btn-drawer-for-you" class="feed-drawer-menu-item active" data-feed-view="all">
-          <span class="fd-menu-label">Dành cho bạn</span>
-          <span class="fd-menu-right">
-            <svg class="fd-check-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
-          </span>
-        </button>
-
-        <button type="button" id="btn-drawer-following-feed" class="feed-drawer-menu-item" data-feed-view="following">
-          <span class="fd-menu-label">Đang theo dõi</span>
-          <span class="fd-menu-right">
-            <svg class="fd-check-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
-          </span>
-        </button>
-
         <button type="button" id="btn-drawer-saved-words" class="feed-drawer-menu-item">
           <span class="fd-menu-label">Từ vựng đã lưu</span>
           <span class="fd-menu-right">
             <span id="drawer-words-count" class="fd-pill-count">0</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </span>
+        </button>
+      </div>
+
+      <div class="feed-drawer-section-label">Kết nối &amp; Hoạt động</div>
+      <div class="feed-drawer-menu-group">
+        <button type="button" id="btn-drawer-friends" class="feed-drawer-menu-item">
+          <span class="fd-menu-label">Bạn bè</span>
+          <span class="fd-menu-right">
+            <span id="drawer-friends-count" class="fd-pill-count">0</span>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -1311,10 +1202,10 @@
           </span>
         </button>
 
-        <button type="button" id="btn-drawer-friends" class="feed-drawer-menu-item">
-          <span class="fd-menu-label">Bạn bè</span>
+        <button type="button" id="btn-drawer-messages" class="feed-drawer-menu-item">
+          <span class="fd-menu-label">Tin nhắn</span>
           <span class="fd-menu-right">
-            <span id="drawer-friends-count" class="fd-pill-count">0</span>
+            <span id="drawer-unread-count" class="fd-pill-count">0</span>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -1325,16 +1216,6 @@
           <span class="fd-menu-label">Thông báo</span>
           <span class="fd-menu-right">
             <span id="drawer-notif-count" class="fd-pill-count">0</span>
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="9 18 15 12 9 6"/>
-            </svg>
-          </span>
-        </button>
-
-        <button type="button" id="btn-drawer-messages" class="feed-drawer-menu-item">
-          <span class="fd-menu-label">Tin nhắn</span>
-          <span class="fd-menu-right">
-            <span id="drawer-unread-count" class="fd-pill-count">0</span>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -1627,6 +1508,79 @@
           </label>
         </section>
 
+        <!-- 1B. FULL-WEB INTERFACE COLOR CUSTOMIZER -->
+        <section id="settings-ui-theme-card" class="settings-card">
+          <div class="settings-card-head">
+            <h4 class="settings-card-title">Màu sắc giao diện web</h4>
+            <span id="ui-theme-mode-badge" class="settings-value-badge">Mặc định</span>
+          </div>
+
+          <div id="ui-theme-live-preview" class="ui-theme-live-preview">
+            <div class="ui-preview-card-mini">
+              <span class="ui-preview-kicker">Xem trước giao diện</span>
+              <strong class="ui-preview-title">Kơdơ̆ · Xin chào JraiFast</strong>
+              <div class="ui-preview-actions-mini">
+                <span class="ui-preview-pill-btn">Nút chính</span>
+                <span class="ui-preview-chip-soft">Thẻ nổi bật</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="ui-theme-mode-grid" class="ui-theme-mode-grid">
+            <button type="button" class="ui-theme-mode-btn active" data-ui-mode="default">
+              <span class="ui-mode-swatch is-default"></span>
+              <span>Mặc định</span>
+            </button>
+            <button type="button" class="ui-theme-mode-btn" data-ui-mode="accent">
+              <span class="ui-mode-swatch is-accent"></span>
+              <span>Màu nhấn</span>
+            </button>
+            <button type="button" class="ui-theme-mode-btn" data-ui-mode="full">
+              <span class="ui-mode-swatch is-full"></span>
+              <span>Toàn giao diện</span>
+            </button>
+            <button type="button" class="ui-theme-mode-btn" data-ui-mode="gradient">
+              <span class="ui-mode-swatch is-gradient"></span>
+              <span>Chuyển màu</span>
+            </button>
+          </div>
+
+          <div id="ui-theme-hsv-section" class="cust-hsv-section hidden">
+            <div class="cust-hsv-header">
+              <div id="ui-theme-slot-tabs" class="cust-hsv-slot-tabs">
+                <button type="button" id="ui-slot-bg" class="cust-hsv-slot-btn" data-ui-slot="bg">
+                  <span class="cust-slot-dot"></span>
+                  <span>Màu nền</span>
+                </button>
+                <button type="button" id="ui-slot-grad-to" class="cust-hsv-slot-btn hidden" data-ui-slot="gradTo">
+                  <span class="cust-slot-dot"></span>
+                  <span>Nền 2</span>
+                </button>
+                <button type="button" id="ui-slot-accent" class="cust-hsv-slot-btn active" data-ui-slot="accent">
+                  <span class="cust-slot-dot"></span>
+                  <span>Màu nhấn</span>
+                </button>
+              </div>
+              <span id="ui-hsv-hex-badge" class="cust-hsv-hex-badge">#1E40AF</span>
+            </div>
+
+            <div class="cust-hsv-sv-wrap">
+              <canvas id="ui-hsv-sv-canvas" class="cust-hsv-sv-canvas" width="280" height="176"></canvas>
+              <span id="ui-hsv-sv-thumb" class="cust-hsv-sv-thumb" aria-hidden="true"></span>
+            </div>
+            <div class="cust-hsv-hue-wrap">
+              <canvas id="ui-hsv-hue-canvas" class="cust-hsv-hue-canvas" width="280" height="26"></canvas>
+              <span id="ui-hsv-hue-thumb" class="cust-hsv-hue-thumb" aria-hidden="true"></span>
+            </div>
+
+            <div id="ui-theme-presets" class="cust-grad-presets"></div>
+          </div>
+
+          <button type="button" id="btn-reset-ui-theme" class="btn-secondary-full hidden">
+            Khôi phục màu giao diện mặc định
+          </button>
+        </section>
+
         <!-- 2. AUDIO & SPEECH -->
         <section class="settings-card">
           <div class="settings-card-head">
@@ -1662,7 +1616,7 @@
           </button>
 
           <button type="button" id="btn-reopen-welcome-from-settings" class="btn-secondary-full">
-            Mở lại bảng chào mừng v3.17.1 &amp; nghe nhạc Noel
+            Mở lại bảng chào mừng v4.1 &amp; nghe nhạc Noel
           </button>
         </section>
 
@@ -1701,29 +1655,16 @@
           </label>
         </section>
 
-        <!-- 4. ACCOUNT SHORTCUTS -->
-        <section class="settings-card">
-          <div class="settings-card-head">
-            <h4 class="settings-card-title">Lối tắt &amp; Dữ liệu</h4>
-          </div>
-          <div class="settings-shortcut-grid">
-            <button type="button" id="btn-settings-open-notifs" class="btn-secondary-sm">Xem thông báo</button>
-            <button type="button" id="btn-settings-open-cust" class="btn-secondary-sm">Tùy chỉnh hồ sơ</button>
-            <button type="button" id="btn-settings-open-msgs" class="btn-secondary-sm">Hộp thư &amp; Tin chờ</button>
-            <a href="/admin.html" id="btn-settings-open-admin" class="btn-secondary-sm hidden" style="text-decoration:none;justify-content:center;">Cổng Quản trị</a>
-          </div>
-          <button type="button" id="btn-reset-app-settings" class="btn-secondary-full" style="margin-top:4px;">
-            Khôi phục cài đặt mặc định
-          </button>
-        </section>
-
-        <!-- 5. VERSION CHANGELOG HISTORY -->
+        <!-- 4. VERSION CHANGELOG HISTORY & RESET -->
         <section class="settings-card">
           <div class="settings-card-head">
             <h4 class="settings-card-title">Lịch sử thay đổi từng phiên bản</h4>
-            <span class="settings-value-badge">v3.17.1</span>
+            <span class="settings-value-badge">v4.1</span>
           </div>
           <div id="settings-changelog-list" class="settings-changelog-list"></div>
+          <button type="button" id="btn-reset-app-settings" class="btn-secondary-full" style="margin-top:6px;">
+            Khôi phục cài đặt mặc định
+          </button>
         </section>
       </div>
     </div>
@@ -2200,7 +2141,7 @@
     </div>
   </div>
 
-  <!-- WELCOME NOEL V3.17.1 POPUP -->
+  <!-- WELCOME NOEL V4.1 POPUP -->
   <div id="welcome-noel-modal" class="welcome-noel-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-noel-heading">
     <div class="welcome-noel-card">
       <div class="welcome-noel-header">
@@ -2211,7 +2152,7 @@
           </svg>
           <span>JraiFast</span>
           <span aria-hidden="true">·</span>
-          <span>Phiên bản 3.17.1</span>
+          <span>Phiên bản 4.1</span>
         </div>
         <div class="welcome-header-controls">
           <button type="button" id="btn-welcome-close-x" class="sheet-close-btn" aria-label="Đóng thông báo">
@@ -2231,11 +2172,10 @@
         <div class="welcome-noel-divider"></div>
 
         <div class="welcome-noel-section">
-          <p class="welcome-noel-section-label">Có gì mới trong 3.17.1 · Giáng Sinh</p>
+          <p class="welcome-noel-section-label">Có gì mới trong phiên bản 4.1</p>
           <ul class="welcome-noel-release-list">
-            <li>Vẽ lại logo <strong>Chữ J Sấm Sét</strong> liền một khối chuẩn dáng chữ J với tia sét đánh xuống bên trái.</li>
-            <li>Đổi tùy chọn nhạc trên pop-up thành <strong>Tắt âm khi tắt pop-up</strong> hoặc <strong>Giữ nguyên âm thanh dù tắt pop-up</strong>.</li>
-            <li>Gỡ bớt mục Cài đặt trong Mục lục để giữ duy nhất một trung tâm Cài đặt trong tab <strong>Tài khoản</strong>.</li>
+            <li>Khôi phục thanh công cụ điều hướng phía dưới về dạng <strong>lơ lửng bo góc</strong> mềm mại trên điện thoại.</li>
+            <li>Thêm bộ <strong>tùy chỉnh màu sắc toàn bộ giao diện web</strong> trong <strong>Cài đặt</strong> (đổi màu nhấn, màu nền toàn trang và nền chuyển sắc 2 màu với bảng chọn HSV trực quan).</li>
           </ul>
         </div>
 

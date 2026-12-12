@@ -297,6 +297,42 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "recipientUid", "senderUid", "senderName", "type", "previewText", "isRead", "createdAt"]
+    },
+    "AppAppearanceConfig": {
+      "title": "AppAppearanceConfig",
+      "description": "Global application appearance settings managed by administrators and synced live to all users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "globalFont": {
+          "type": "string",
+          "enum": [
+            "be_vietnam_pro",
+            "lora",
+            "plus_jakarta",
+            "quicksand",
+            "nunito",
+            "lexend",
+            "montserrat",
+            "space_grotesk",
+            "inter",
+            "merriweather",
+            "playfair",
+            "eb_garamond",
+            "comfortaa",
+            "baloo2",
+            "patrick_hand",
+            "chakra_petch",
+            "jetbrains_mono",
+            "oswald",
+            "philosopher",
+            "josefin_sans"
+          ]
+        },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "globalFont", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -315,6 +351,10 @@
     "/system_badge_overrides/{badgeKey}": {
       "schema": { "$ref": "#/entities/SystemBadgeOverride" },
       "description": "Admin customizations for default automatic system badges."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppAppearanceConfig" },
+      "description": "Global site-wide font and appearance configuration controlled by administrators."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

@@ -61,7 +61,13 @@ import {
   rejectStickerInCloud,
   deleteStickerInCloud,
   migrateLegacyDataToCloud,
-  tryAutoMigrateLegacyOnAdminLogin
+  tryAutoMigrateLegacyOnAdminLogin,
+  type GlobalAppFontKey,
+  GLOBAL_APP_FONTS,
+  sanitizeGlobalAppFont,
+  getGlobalAppFontConfig,
+  subscribeGlobalAppAppearance,
+  saveGlobalAppFontInCloud
 } from './firebase-client';
 import type { Unsubscribe } from 'firebase/firestore';
 
@@ -93,6 +99,9 @@ interface AdminState {
   selectedUserUids: Set<string>;
   bulkSelectedEmblem: string;
   bulkImageUrl: string;
+  liveGlobalFont: GlobalAppFontKey;
+  draftGlobalFont: GlobalAppFontKey;
+  fontCatFilter: 'all' | 'sans' | 'rounded' | 'serif' | 'special';
   unsubs: Unsubscribe[];
 }
 
@@ -124,6 +133,9 @@ const state: AdminState = {
   selectedUserUids: new Set<string>(),
   bulkSelectedEmblem: 'star',
   bulkImageUrl: '',
+  liveGlobalFont: 'be_vietnam_pro',
+  draftGlobalFont: 'be_vietnam_pro',
+  fontCatFilter: 'all',
   unsubs: []
 };
 
@@ -1590,8 +1602,73 @@ function startAdminSubscriptions(): void {
     subscribeStickers(stickers => {
       state.stickers = stickers;
       renderAdminStickersList();
+    }),
+    subscribeGlobalAppAppearance(config => {
+      const nextFont = sanitizeGlobalAppFont(config.globalFont);
+      const changed = state.liveGlobalFont !== nextFont;
+      state.liveGlobalFont = nextFont;
+      if (changed || state.draftGlobalFont === 'be_vietnam_pro') {
+        state.draftGlobalFont = nextFont;
+      }
+      renderGlobalFontManager();
     })
   );
+}
+
+function renderGlobalFontManager(): void {
+  const liveCfg = getGlobalAppFontConfig(state.liveGlobalFont);
+  const draftCfg = getGlobalAppFontConfig(state.draftGlobalFont);
+
+  const pill = getEl('admin-active-font-pill');
+  if (pill) pill.textContent = `Đang áp dụng: ${liveCfg.label}`;
+
+  const previewBox = getEl('admin-font-live-preview');
+  if (previewBox) {
+    previewBox.style.fontFamily = draftCfg.fontFamily;
+    const titleEl = previewBox.querySelector<HTMLElement>('.afp-sample-title');
+    if (titleEl) titleEl.style.fontFamily = draftCfg.headingFamily;
+  }
+  const pName = getEl('admin-font-preview-name');
+  if (pName) pName.textContent = draftCfg.label;
+  const pNote = getEl('admin-font-preview-note');
+  if (pNote) pNote.textContent = draftCfg.note;
+
+  const grid = getEl('admin-global-fonts-grid');
+  if (!grid) return;
+
+  const q = (getEl<HTMLInputElement>('admin-font-search')?.value || '').trim().toLowerCase();
+  const filtered = GLOBAL_APP_FONTS.filter(f => {
+    const matchCat = state.fontCatFilter === 'all' || f.category === state.fontCatFilter;
+    const matchQ = !q || f.label.toLowerCase().includes(q) || f.note.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
+  grid.innerHTML = '';
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="empty-inline">Không tìm thấy font chữ phù hợp.</div>';
+    return;
+  }
+
+  filtered.forEach(fontOpt => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    const isSelected = state.draftGlobalFont === fontOpt.key;
+    const isLive = state.liveGlobalFont === fontOpt.key;
+    card.className = `admin-font-card ${isSelected ? 'is-selected' : ''}`;
+    card.innerHTML = `
+      <div class="admin-font-card-head">
+        <span class="admin-font-card-name">${escapeHtml(fontOpt.label)}</span>
+        ${isLive ? '<span class="admin-font-live-tag">Đang dùng</span>' : ''}
+      </div>
+      <div class="admin-font-card-sample" style="font-family: ${fontOpt.fontFamily};">Kơdơ̆ · Xin chào JraiFast</div>
+      <div class="admin-font-card-note">${escapeHtml(fontOpt.note)}</div>
+    `;
+    card.addEventListener('click', () => {
+      state.draftGlobalFont = fontOpt.key;
+      renderGlobalFontManager();
+    });
+    grid.appendChild(card);
+  });
 }
 
 function initTabs(): void {
@@ -1955,6 +2032,58 @@ function bindEvents(): void {
       btn.classList.add('active');
       renderAdminStickersList();
     });
+  });
+
+  // Global Web Font Tab Events
+  renderGlobalFontManager();
+  getEl('admin-font-search')?.addEventListener('input', renderGlobalFontManager);
+  document.querySelectorAll<HTMLButtonElement>('#admin-font-category-bar [data-font-cat]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = btn.getAttribute('data-font-cat') as AdminState['fontCatFilter'] | null;
+      if (!cat) return;
+      state.fontCatFilter = cat;
+      document.querySelectorAll('#admin-font-category-bar [data-font-cat]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderGlobalFontManager();
+    });
+  });
+
+  getEl('btn-admin-apply-global-font')?.addEventListener('click', async () => {
+    if (!state.currentAdminUid) return;
+    const applyBtn = getEl<HTMLButtonElement>('btn-admin-apply-global-font');
+    if (applyBtn) {
+      applyBtn.disabled = true;
+      applyBtn.textContent = 'Đang đồng bộ...';
+    }
+    try {
+      await saveGlobalAppFontInCloud(state.draftGlobalFont, state.currentAdminUid);
+      state.liveGlobalFont = state.draftGlobalFont;
+      renderGlobalFontManager();
+      const cfg = getGlobalAppFontConfig(state.liveGlobalFont);
+      showToast(`Đã đổi font toàn bộ ứng dụng sang "${cfg.label}" cho tất cả người dùng!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể cập nhật font toàn web lên Firebase.', true);
+    } finally {
+      if (applyBtn) {
+        applyBtn.disabled = false;
+        applyBtn.textContent = 'Áp dụng cho toàn bộ người dùng';
+      }
+    }
+  });
+
+  getEl('btn-admin-reset-global-font')?.addEventListener('click', async () => {
+    if (!state.currentAdminUid) return;
+    try {
+      state.draftGlobalFont = 'be_vietnam_pro';
+      await saveGlobalAppFontInCloud('be_vietnam_pro', state.currentAdminUid);
+      state.liveGlobalFont = 'be_vietnam_pro';
+      renderGlobalFontManager();
+      showToast('Đã khôi phục font mặc định cho toàn bộ người dùng.');
+    } catch (err) {
+      console.error(err);
+      showToast('Không thể khôi phục font mặc định.', true);
+    }
   });
 
   // Badge Studio Events

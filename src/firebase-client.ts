@@ -5007,4 +5007,257 @@ export async function markAllNotificationsReadInCloud(items: NotificationItem[])
   }
 }
 
+// ============================================================================
+// GLOBAL SITE-WIDE APPEARANCE / FONT CONFIGURATION (ADMIN -> ALL USERS)
+// ============================================================================
+export type GlobalAppFontKey =
+  | 'be_vietnam_pro'
+  | 'lora'
+  | 'plus_jakarta'
+  | 'quicksand'
+  | 'nunito'
+  | 'lexend'
+  | 'montserrat'
+  | 'space_grotesk'
+  | 'inter'
+  | 'merriweather'
+  | 'playfair'
+  | 'eb_garamond'
+  | 'comfortaa'
+  | 'baloo2'
+  | 'patrick_hand'
+  | 'chakra_petch'
+  | 'jetbrains_mono'
+  | 'oswald'
+  | 'philosopher'
+  | 'josefin_sans';
 
+export interface GlobalAppFontOption {
+  key: GlobalAppFontKey;
+  label: string;
+  category: 'sans' | 'serif' | 'rounded' | 'special';
+  fontFamily: string;
+  headingFamily: string;
+  note: string;
+}
+
+export const GLOBAL_APP_FONTS: GlobalAppFontOption[] = [
+  {
+    key: 'be_vietnam_pro',
+    label: 'Be Vietnam Pro (Mặc định)',
+    category: 'sans',
+    fontFamily: "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    headingFamily: "'Lora', Georgia, serif",
+    note: 'Thanh lịch, chuẩn tiếng Việt + tiêu đề Lora'
+  },
+  {
+    key: 'plus_jakarta',
+    label: 'Plus Jakarta Sans',
+    category: 'sans',
+    fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif",
+    headingFamily: "'Plus Jakarta Sans', -apple-system, sans-serif",
+    note: 'Hiện đại, tròn gọn, sắc nét trên mobile'
+  },
+  {
+    key: 'inter',
+    label: 'Inter',
+    category: 'sans',
+    fontFamily: "'Inter', -apple-system, sans-serif",
+    headingFamily: "'Inter', -apple-system, sans-serif",
+    note: 'Tối giản, khoảng chữ thoáng dễ đọc'
+  },
+  {
+    key: 'lexend',
+    label: 'Lexend',
+    category: 'sans',
+    fontFamily: "'Lexend', -apple-system, sans-serif",
+    headingFamily: "'Lexend', -apple-system, sans-serif",
+    note: 'Tối ưu đọc nhanh và tra cứu từ điển'
+  },
+  {
+    key: 'montserrat',
+    label: 'Montserrat',
+    category: 'sans',
+    fontFamily: "'Montserrat', -apple-system, sans-serif",
+    headingFamily: "'Montserrat', -apple-system, sans-serif",
+    note: 'Hình học hiện đại, đường nét dứt khoát'
+  },
+  {
+    key: 'space_grotesk',
+    label: 'Space Grotesk',
+    category: 'sans',
+    fontFamily: "'Space Grotesk', -apple-system, sans-serif",
+    headingFamily: "'Space Grotesk', -apple-system, sans-serif",
+    note: 'Cá tính, công nghệ, nổi bật hiện đại'
+  },
+  {
+    key: 'josefin_sans',
+    label: 'Josefin Sans',
+    category: 'sans',
+    fontFamily: "'Josefin Sans', -apple-system, sans-serif",
+    headingFamily: "'Josefin Sans', -apple-system, sans-serif",
+    note: 'Thanh mảnh, cổ điển kiểu tạp chí'
+  },
+  {
+    key: 'quicksand',
+    label: 'Quicksand',
+    category: 'rounded',
+    fontFamily: "'Quicksand', -apple-system, sans-serif",
+    headingFamily: "'Quicksand', -apple-system, sans-serif",
+    note: 'Mềm mại, bo tròn thân thiện'
+  },
+  {
+    key: 'nunito',
+    label: 'Nunito',
+    category: 'rounded',
+    fontFamily: "'Nunito', -apple-system, sans-serif",
+    headingFamily: "'Nunito', -apple-system, sans-serif",
+    note: 'Bo tròn cân bằng, ấm áp dễ nhìn'
+  },
+  {
+    key: 'comfortaa',
+    label: 'Comfortaa',
+    category: 'rounded',
+    fontFamily: "'Comfortaa', -apple-system, sans-serif",
+    headingFamily: "'Comfortaa', -apple-system, sans-serif",
+    note: 'Tròn trịa, nhẹ nhàng, trẻ trung'
+  },
+  {
+    key: 'baloo2',
+    label: 'Baloo 2',
+    category: 'rounded',
+    fontFamily: "'Baloo 2', -apple-system, sans-serif",
+    headingFamily: "'Baloo 2', -apple-system, sans-serif",
+    note: 'Bo tròn đậm đà, vui tươi sinh động'
+  },
+  {
+    key: 'lora',
+    label: 'Lora',
+    category: 'serif',
+    fontFamily: "'Lora', Georgia, serif",
+    headingFamily: "'Lora', Georgia, serif",
+    note: 'Có chân biên tập, cổ điển tinh tế'
+  },
+  {
+    key: 'merriweather',
+    label: 'Merriweather',
+    category: 'serif',
+    fontFamily: "'Merriweather', Georgia, serif",
+    headingFamily: "'Merriweather', Georgia, serif",
+    note: 'Đậm chất sách báo, dễ đọc đoạn dài'
+  },
+  {
+    key: 'playfair',
+    label: 'Playfair Display',
+    category: 'serif',
+    fontFamily: "'Playfair Display', Georgia, serif",
+    headingFamily: "'Playfair Display', Georgia, serif",
+    note: 'Sang trọng, tương phản nét đậm thanh'
+  },
+  {
+    key: 'eb_garamond',
+    label: 'EB Garamond',
+    category: 'serif',
+    fontFamily: "'EB Garamond', Georgia, serif",
+    headingFamily: "'EB Garamond', Georgia, serif",
+    note: 'Học thuật từ điển truyền thống'
+  },
+  {
+    key: 'philosopher',
+    label: 'Philosopher',
+    category: 'serif',
+    fontFamily: "'Philosopher', Georgia, serif",
+    headingFamily: "'Philosopher', Georgia, serif",
+    note: 'Thanh thoát, nét uốn nghệ thuật'
+  },
+  {
+    key: 'patrick_hand',
+    label: 'Patrick Hand',
+    category: 'special',
+    fontFamily: "'Patrick Hand', cursive, sans-serif",
+    headingFamily: "'Patrick Hand', cursive, sans-serif",
+    note: 'Chữ viết tay tự nhiên, gần gũi'
+  },
+  {
+    key: 'chakra_petch',
+    label: 'Chakra Petch',
+    category: 'special',
+    fontFamily: "'Chakra Petch', -apple-system, sans-serif",
+    headingFamily: "'Chakra Petch', -apple-system, sans-serif",
+    note: 'Góc cạnh kỹ thuật số, hiện đại'
+  },
+  {
+    key: 'oswald',
+    label: 'Oswald',
+    category: 'special',
+    fontFamily: "'Oswald', -apple-system, sans-serif",
+    headingFamily: "'Oswald', -apple-system, sans-serif",
+    note: 'Cô đọng, cao nét, mạnh mẽ'
+  },
+  {
+    key: 'jetbrains_mono',
+    label: 'JetBrains Mono',
+    category: 'special',
+    fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+    headingFamily: "'JetBrains Mono', ui-monospace, monospace",
+    note: 'Đơn cách kỹ thuật, đều nét'
+  }
+];
+
+export const GOOGLE_FONTS_ALL_STYLESHEET_URL =
+  'https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&family=VT323&display=swap';
+
+export function sanitizeGlobalAppFont(val: unknown): GlobalAppFontKey {
+  const found = GLOBAL_APP_FONTS.find(f => f.key === val);
+  return found ? found.key : 'be_vietnam_pro';
+}
+
+export function getGlobalAppFontConfig(key: unknown): GlobalAppFontOption {
+  const safeKey = sanitizeGlobalAppFont(key);
+  return GLOBAL_APP_FONTS.find(f => f.key === safeKey) || GLOBAL_APP_FONTS[0];
+}
+
+export function subscribeGlobalAppAppearance(
+  onUpdate: (config: { globalFont: GlobalAppFontKey; updatedAt?: number; updatedBy?: string }) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const ref = doc(db, 'app_config', 'appearance');
+  return onSnapshot(
+    ref,
+    snap => {
+      if (!snap.exists()) {
+        onUpdate({ globalFont: 'be_vietnam_pro' });
+        return;
+      }
+      const data = snap.data();
+      onUpdate({
+        globalFont: sanitizeGlobalAppFont(data?.globalFont),
+        updatedAt: timestampToMillis(data?.updatedAt),
+        updatedBy: typeof data?.updatedBy === 'string' ? data.updatedBy : undefined
+      });
+    },
+    error => {
+      console.warn('subscribeGlobalAppAppearance error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function saveGlobalAppFontInCloud(
+  globalFont: GlobalAppFontKey,
+  adminUid: string
+): Promise<void> {
+  const safeFont = sanitizeGlobalAppFont(globalFont);
+  const cleanAdminUid = sanitizeId(adminUid || auth.currentUser?.uid || '', 'adm');
+  const path = 'app_config/appearance';
+  try {
+    await setDoc(doc(db, 'app_config', 'appearance'), {
+      id: 'appearance',
+      globalFont: safeFont,
+      updatedBy: cleanAdminUid,
+      updatedAt: serverTimestamp()
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}

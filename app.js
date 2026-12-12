@@ -111,7 +111,10 @@ import {
   upsertActivityNotificationInCloud,
   notifyFollowersNewPostInCloud,
   markNotificationReadInCloud,
-  markAllNotificationsReadInCloud
+  markAllNotificationsReadInCloud,
+  subscribeGlobalAppAppearance,
+  sanitizeGlobalAppFont,
+  getGlobalAppFontConfig
 } from './src/firebase-client.ts';
 
 (() => {
@@ -332,6 +335,29 @@ import {
   // CÀI ĐẶT ỨNG DỤNG, CỠ CHỮ & LỊCH SỬ PHIÊN BẢN
   // ==========================================================================
   const APP_SETTINGS_KEY = 'jraifast_app_settings_v1';
+  const GLOBAL_FONT_STORAGE_KEY = 'jraifast_global_font_v1';
+  const DEFAULT_UI_THEME = {
+    mode: 'default', // 'default' | 'accent' | 'full' | 'gradient'
+    accentHex: '#1E40AF',
+    bgHex: '#F6F5F0',
+    gradToHex: '#EDE9FE'
+  };
+  const UI_THEME_MODES = {
+    default: 'Mặc định',
+    accent: 'Màu nhấn',
+    full: 'Toàn giao diện',
+    gradient: 'Chuyển màu'
+  };
+  const UI_THEME_PRESETS = [
+    { label: 'Giấy ấm', mode: 'full', bgHex: '#F6F5F0', gradToHex: '#EEECE5', accentHex: '#1E40AF' },
+    { label: 'Rừng xanh', mode: 'full', bgHex: '#F0FDF4', gradToHex: '#DCFCE7', accentHex: '#047857' },
+    { label: 'Hoàng hôn', mode: 'gradient', bgHex: '#FFF1F2', gradToHex: '#FEF3C7', accentHex: '#BE123C' },
+    { label: 'Oải hương', mode: 'gradient', bgHex: '#F5F3FF', gradToHex: '#E0E7FF', accentHex: '#6D28D9' },
+    { label: 'Biển sáng', mode: 'gradient', bgHex: '#EFF6FF', gradToHex: '#E0F2FE', accentHex: '#0369A1' },
+    { label: 'Đêm xanh', mode: 'full', bgHex: '#0B1120', gradToHex: '#1E293B', accentHex: '#38BDF8' },
+    { label: 'Ngân hà', mode: 'gradient', bgHex: '#130F26', gradToHex: '#1E1B4B', accentHex: '#A78BFA' },
+    { label: 'Hổ phách', mode: 'full', bgHex: '#141210', gradToHex: '#1F1B16', accentHex: '#F59E0B' }
+  ];
   const DEFAULT_APP_SETTINGS = {
     fontSize: 14.4,
     snowfall: true,
@@ -343,13 +369,32 @@ import {
     notifFollowPost: true,
     notifEngagement: true,
     notifFollowUser: true,
-    allowStrangerRequests: true
+    allowStrangerRequests: true,
+    uiTheme: { ...DEFAULT_UI_THEME }
   };
 
   const CHANGELOG_VERSIONS = [
     {
+      version: 'v4.1',
+      date: 'Cập nhật giao diện · Hiện tại',
+      items: [
+        'Khôi phục thanh công cụ điều hướng phía dưới về dạng viên nang lơ lửng, bo góc mềm mại trên điện thoại.',
+        'Thêm bộ tùy chỉnh màu sắc toàn bộ giao diện web trong Cài đặt: hỗ trợ đổi màu nhấn, màu nền toàn trang, nền chuyển sắc 2 màu và bảng chọn HSV trực quan.'
+      ]
+    },
+    {
+      version: 'v4.0',
+      date: 'Cải tổ toàn diện',
+      items: [
+        'Sắp xếp lại toàn bộ bố cục và chức năng: đưa chuyển chế độ bảng tin trực tiếp vào tab Cộng đồng, gom Tài khoản thành Hồ sơ & Bảo mật, Đóng góp từ, Dự án & Logo và tinh gọn Mục lục cùng Cài đặt.',
+        'Thiết kế lại hoàn toàn giao diện theo phong cách biên tập sạch sẽ (chữ Be Vietnam Pro kết hợp Lora & JetBrains Mono), bảng màu giấy ấm hài hòa trên cả Sáng/Tối.',
+        'Loại bỏ các khung viền phụ rườm rà, thẻ trang trí rối mắt và bảng xếp hạng tiếng Anh trùng lặp; đồng bộ hoàn toàn sang Tiếng Việt.',
+        'Bổ sung thanh điều hướng cạnh trái trên màn hình máy tính/máy tính bảng rộng và thanh điều hướng gọn gàng trên điện thoại.'
+      ]
+    },
+    {
       version: 'v3.17.1',
-      date: 'Giáng Sinh · Hiện tại',
+      date: 'Giáng Sinh',
       items: [
         'Vẽ lại logo Chữ J Sấm Sét liền một khối chuẩn dáng chữ J với tia sét đánh xuống bên trái.',
         'Đổi tùy chọn nhạc trên pop-up thành Tắt âm khi tắt pop-up hoặc Giữ nguyên âm thanh dù tắt pop-up.',
@@ -440,10 +485,165 @@ import {
     return Math.min(1.4, Math.max(0.65, Math.round(num * 100) / 100));
   }
 
+  function sanitizeUiTheme(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const mode = ['default', 'accent', 'full', 'gradient'].includes(src.mode)
+      ? src.mode
+      : DEFAULT_UI_THEME.mode;
+    return {
+      mode,
+      accentHex: sanitizeHexColor(src.accentHex, DEFAULT_UI_THEME.accentHex),
+      bgHex: sanitizeHexColor(src.bgHex, DEFAULT_UI_THEME.bgHex),
+      gradToHex: sanitizeHexColor(src.gradToHex, DEFAULT_UI_THEME.gradToHex)
+    };
+  }
+
+  function hexToRgbObj(hex) {
+    const clean = sanitizeHexColor(hex, '#1E40AF').slice(1);
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+  }
+
+  function mixHexColors(hexA, hexB, ratio = 0.5) {
+    const a = hexToRgbObj(hexA);
+    const b = hexToRgbObj(hexB);
+    const t = Math.max(0, Math.min(1, Number(ratio) || 0));
+    return rgbToHex(
+      a.r + (b.r - a.r) * t,
+      a.g + (b.g - a.g) * t,
+      a.b + (b.b - a.b) * t
+    );
+  }
+
+  function rgbaFromHex(hex, alpha = 0.12) {
+    const { r, g, b } = hexToRgbObj(hex);
+    return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+  }
+
+  function getColorLuminance(hex) {
+    const { r, g, b } = hexToRgbObj(hex);
+    const channel = c => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  }
+
+  function getContrastingFg(hex) {
+    return getColorLuminance(hex) > 0.42 ? '#0F172A' : '#FFFFFF';
+  }
+
+  function applyGlobalAppFont(fontKey, persistCache = true) {
+    const safeKey = sanitizeGlobalAppFont(fontKey);
+    const cfg = getGlobalAppFontConfig(safeKey);
+    const root = document.documentElement;
+    root.style.setProperty('--font-family', cfg.fontFamily);
+    root.style.setProperty(
+      '--font-serif',
+      safeKey === 'be_vietnam_pro' ? "'Lora', Georgia, serif" : (cfg.headingFamily || cfg.fontFamily)
+    );
+    if (persistCache) {
+      try {
+        localStorage.setItem(GLOBAL_FONT_STORAGE_KEY, safeKey);
+      } catch {}
+    }
+  }
+
+  function applyUiThemeToRoot() {
+    const root = document.documentElement;
+    const customVars = [
+      '--bg-canvas', '--bg-surface', '--bg-subtle', '--bg-hover',
+      '--text-primary', '--text-secondary', '--text-muted',
+      '--border-hairline', '--border-strong', '--border-focus',
+      '--accent', '--accent-hover', '--accent-soft', '--accent-fg',
+      '--app-bg-gradient'
+    ];
+    customVars.forEach(v => root.style.removeProperty(v));
+
+    const ui = sanitizeUiTheme(state.appSettings?.uiTheme);
+    const isDarkTheme = state.theme === 'dark';
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+
+    if (ui.mode === 'default') {
+      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#0D1017' : '#F6F5F0');
+      return;
+    }
+
+    const accent = ui.accentHex;
+    const accentFg = getContrastingFg(accent);
+
+    if (ui.mode === 'accent') {
+      const accentHover = isDarkTheme ? mixHexColors(accent, '#FFFFFF', 0.18) : mixHexColors(accent, '#000000', 0.16);
+      const accentSoft = rgbaFromHex(accent, isDarkTheme ? 0.18 : 0.11);
+      root.style.setProperty('--accent', accent);
+      root.style.setProperty('--accent-hover', accentHover);
+      root.style.setProperty('--accent-soft', accentSoft);
+      root.style.setProperty('--accent-fg', accentFg);
+      root.style.setProperty('--border-focus', accent);
+      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#0D1017' : '#F6F5F0');
+      return;
+    }
+
+    const avgLum = ui.mode === 'gradient'
+      ? (getColorLuminance(ui.bgHex) + getColorLuminance(ui.gradToHex)) / 2
+      : getColorLuminance(ui.bgHex);
+    const isDarkBg = avgLum < 0.36;
+
+    const surface = isDarkBg
+      ? mixHexColors(ui.bgHex, '#FFFFFF', 0.085)
+      : mixHexColors(ui.bgHex, '#FFFFFF', 0.74);
+    const subtle = isDarkBg
+      ? mixHexColors(ui.bgHex, '#FFFFFF', 0.14)
+      : mixHexColors(ui.bgHex, '#0F172A', 0.055);
+    const hover = isDarkBg
+      ? mixHexColors(ui.bgHex, '#FFFFFF', 0.2)
+      : mixHexColors(ui.bgHex, '#0F172A', 0.1);
+    const borderHair = isDarkBg
+      ? mixHexColors(ui.bgHex, '#FFFFFF', 0.16)
+      : mixHexColors(ui.bgHex, '#0F172A', 0.11);
+    const borderStrong = isDarkBg
+      ? mixHexColors(ui.bgHex, '#FFFFFF', 0.26)
+      : mixHexColors(ui.bgHex, '#0F172A', 0.22);
+
+    const accentHover = isDarkBg ? mixHexColors(accent, '#FFFFFF', 0.18) : mixHexColors(accent, '#000000', 0.16);
+    const accentSoft = rgbaFromHex(accent, isDarkBg ? 0.18 : 0.11);
+
+    root.style.setProperty('--bg-canvas', ui.bgHex);
+    root.style.setProperty(
+      '--app-bg-gradient',
+      ui.mode === 'gradient' ? `linear-gradient(155deg, ${ui.bgHex} 0%, ${ui.gradToHex} 100%)` : 'none'
+    );
+    root.style.setProperty('--bg-surface', surface);
+    root.style.setProperty('--bg-subtle', subtle);
+    root.style.setProperty('--bg-hover', hover);
+    root.style.setProperty('--border-hairline', borderHair);
+    root.style.setProperty('--border-strong', borderStrong);
+    root.style.setProperty('--border-focus', accent);
+    root.style.setProperty('--text-primary', isDarkBg ? '#F8FAFC' : '#111827');
+    root.style.setProperty('--text-secondary', isDarkBg ? '#CBD5E1' : '#374151');
+    root.style.setProperty('--text-muted', isDarkBg ? '#94A3B8' : '#6B7280');
+    root.style.setProperty('--accent', accent);
+    root.style.setProperty('--accent-hover', accentHover);
+    root.style.setProperty('--accent-soft', accentSoft);
+    root.style.setProperty('--accent-fg', accentFg);
+
+    if (metaTheme) metaTheme.setAttribute('content', ui.bgHex);
+  }
+
   function loadAppSettings() {
     try {
       const raw = JSON.parse(localStorage.getItem(APP_SETTINGS_KEY) || '{}');
-      if (!raw || typeof raw !== 'object') return { ...DEFAULT_APP_SETTINGS };
+      if (!raw || typeof raw !== 'object') {
+        return { ...DEFAULT_APP_SETTINGS, uiTheme: { ...DEFAULT_UI_THEME } };
+      }
       return {
         fontSize: sanitizeFontSize(raw.fontSize ?? DEFAULT_APP_SETTINGS.fontSize),
         snowfall: typeof raw.snowfall === 'boolean' ? raw.snowfall : DEFAULT_APP_SETTINGS.snowfall,
@@ -455,10 +655,11 @@ import {
         notifFollowPost: typeof raw.notifFollowPost === 'boolean' ? raw.notifFollowPost : DEFAULT_APP_SETTINGS.notifFollowPost,
         notifEngagement: typeof raw.notifEngagement === 'boolean' ? raw.notifEngagement : DEFAULT_APP_SETTINGS.notifEngagement,
         notifFollowUser: typeof raw.notifFollowUser === 'boolean' ? raw.notifFollowUser : DEFAULT_APP_SETTINGS.notifFollowUser,
-        allowStrangerRequests: typeof raw.allowStrangerRequests === 'boolean' ? raw.allowStrangerRequests : DEFAULT_APP_SETTINGS.allowStrangerRequests
+        allowStrangerRequests: typeof raw.allowStrangerRequests === 'boolean' ? raw.allowStrangerRequests : DEFAULT_APP_SETTINGS.allowStrangerRequests,
+        uiTheme: sanitizeUiTheme(raw.uiTheme)
       };
     } catch {
-      return { ...DEFAULT_APP_SETTINGS };
+      return { ...DEFAULT_APP_SETTINGS, uiTheme: { ...DEFAULT_UI_THEME } };
     }
   }
 
@@ -474,6 +675,7 @@ import {
     root.style.setProperty('--app-font-size', `${sanitizeFontSize(s.fontSize)}px`);
     root.setAttribute('data-snowfall', s.snowfall ? 'on' : 'off');
     root.setAttribute('data-reduced-motion', s.reducedMotion ? 'on' : 'off');
+    applyUiThemeToRoot();
   }
 
   // ==========================================================================
@@ -569,8 +771,10 @@ import {
     // Leaderboard
     activeLbPeriod: 'month', // 'month' hoặc 'all'
 
-    // Sub-view Learn
+    // Sub-view Learn & Account
     activeLearnSub: 'browse', // 'browse' hoặc 'quiz'
+    activeAccountSub: 'profile', // 'profile' | 'contribute' | 'about'
+    activeGuestSub: 'auth', // 'auth' | 'about'
 
     // Profile & Admin Edit Modals
     activeViewingUserId: null,
@@ -601,6 +805,12 @@ import {
       h: 170,
       s: 0.79,
       v: 0.83
+    },
+    uiHsv: {
+      activeSlot: 'accent', // 'bg' | 'gradTo' | 'accent'
+      h: 224,
+      s: 0.83,
+      v: 0.69
     }
   };
 
@@ -618,9 +828,6 @@ import {
     headerNotifDot: document.getElementById('header-notif-dot'),
     btnHeaderMessages: document.getElementById('btn-header-messages'),
     headerUnreadDot: document.getElementById('header-unread-dot'),
-    btnHeaderAuth: document.getElementById('btn-header-auth'),
-    headerAuthLabel: document.getElementById('header-auth-label'),
-    headerCrownBadge: document.getElementById('header-crown-badge'),
 
     // Tab 1: Translation
     sourceLangLabel: document.getElementById('source-lang-label'),
@@ -651,6 +858,7 @@ import {
     quickTagsContainer: document.getElementById('quick-tags-container'),
 
     // Tab 2: Cộng đồng (Mục lục thảo luận)
+    commFeedTabs: document.getElementById('comm-feed-tabs'),
     commTagFilterList: document.getElementById('comm-tag-filter-list'),
     feedViewBanner: document.getElementById('feed-view-banner'),
     feedViewBannerTitle: document.getElementById('feed-view-banner-title'),
@@ -676,7 +884,6 @@ import {
     btnLbMonthly: document.getElementById('btn-lb-monthly'),
     btnLbAlltime: document.getElementById('btn-lb-alltime'),
     lbPodiumRoot: document.getElementById('lb-podium-root'),
-    lbBestPlayerCard: document.getElementById('lb-best-player-card'),
     userMyRankBanner: document.getElementById('user-my-rank-banner'),
     myRankNumber: document.getElementById('my-rank-number'),
     myRankName: document.getElementById('my-rank-name'),
@@ -714,8 +921,13 @@ import {
     btnQuizRestart: document.getElementById('btn-quiz-restart'),
 
     // Tab 5: Account & Admin
+    guestSubnav: document.getElementById('guest-subnav'),
     accountGuestView: document.getElementById('account-guest-view'),
     accountLoggedView: document.getElementById('account-logged-view'),
+    accountSubnav: document.getElementById('account-subnav'),
+    accountSubProfile: document.getElementById('account-sub-profile'),
+    accountSubContribute: document.getElementById('account-sub-contribute'),
+    accountAboutPanel: document.getElementById('account-about-panel'),
     authPanelUsername: document.getElementById('auth-panel-username'),
     btnUserModeLogin: document.getElementById('btn-user-mode-login'),
     btnUserModeRegister: document.getElementById('btn-user-mode-register'),
@@ -803,8 +1015,6 @@ import {
     drawerLikedCount: document.getElementById('drawer-liked-count'),
     btnDrawerSaved: document.getElementById('btn-drawer-saved'),
     drawerSavedCount: document.getElementById('drawer-saved-count'),
-    btnDrawerForYou: document.getElementById('btn-drawer-for-you'),
-    btnDrawerFollowingFeed: document.getElementById('btn-drawer-following-feed'),
     btnDrawerSavedWords: document.getElementById('btn-drawer-saved-words'),
     drawerWordsCount: document.getElementById('drawer-words-count'),
     btnDrawerFollowingAccounts: document.getElementById('btn-drawer-following-accounts'),
@@ -920,12 +1130,22 @@ import {
     toggleNotifEngagement: document.getElementById('toggle-notif-engagement'),
     toggleNotifFollowUser: document.getElementById('toggle-notif-follow-user'),
     toggleSettingStrangerRequests: document.getElementById('toggle-setting-stranger-requests'),
-    btnSettingsOpenNotifs: document.getElementById('btn-settings-open-notifs'),
-    btnSettingsOpenCust: document.getElementById('btn-settings-open-cust'),
-    btnSettingsOpenMsgs: document.getElementById('btn-settings-open-msgs'),
-    btnSettingsOpenAdmin: document.getElementById('btn-settings-open-admin'),
     btnResetAppSettings: document.getElementById('btn-reset-app-settings'),
     settingsChangelogList: document.getElementById('settings-changelog-list'),
+
+    uiThemeModeBadge: document.getElementById('ui-theme-mode-badge'),
+    uiThemeModeGrid: document.getElementById('ui-theme-mode-grid'),
+    uiThemeHsvSection: document.getElementById('ui-theme-hsv-section'),
+    uiSlotBg: document.getElementById('ui-slot-bg'),
+    uiSlotGradTo: document.getElementById('ui-slot-grad-to'),
+    uiSlotAccent: document.getElementById('ui-slot-accent'),
+    uiHsvHexBadge: document.getElementById('ui-hsv-hex-badge'),
+    uiHsvSvCanvas: document.getElementById('ui-hsv-sv-canvas'),
+    uiHsvSvThumb: document.getElementById('ui-hsv-sv-thumb'),
+    uiHsvHueCanvas: document.getElementById('ui-hsv-hue-canvas'),
+    uiHsvHueThumb: document.getElementById('ui-hsv-hue-thumb'),
+    uiThemePresets: document.getElementById('ui-theme-presets'),
+    btnResetUiTheme: document.getElementById('btn-reset-ui-theme'),
 
     upFriendBadge: document.getElementById('up-friend-badge'),
     btnMessageUser: document.getElementById('btn-message-user'),
@@ -1046,6 +1266,7 @@ import {
     state.theme = theme;
     el.html.setAttribute('data-theme', theme);
     localStorage.setItem('app_theme', theme);
+    applyUiThemeToRoot();
   }
 
   function initTheme() {
@@ -1059,6 +1280,13 @@ import {
         el.btnTheme.classList.add('is-switching');
         if (themeAnimTimer) clearTimeout(themeAnimTimer);
         themeAnimTimer = setTimeout(() => el.btnTheme?.classList.remove('is-switching'), 560);
+      }
+      const ui = sanitizeUiTheme(state.appSettings?.uiTheme);
+      if (ui.mode === 'full' || ui.mode === 'gradient') {
+        state.appSettings.uiTheme = { ...ui, mode: 'accent' };
+        saveAppSettings();
+        syncUiThemeSettingsUI();
+        showToast('Đã chuyển sang giao diện Sáng/Tối (giữ màu nhấn tùy chỉnh).');
       }
       applyTheme(nextTheme);
     });
@@ -1385,6 +1613,13 @@ import {
       }
     });
 
+    subscribeGlobalAppAppearance(
+      cfg => {
+        applyGlobalAppFont(cfg.globalFont, true);
+      },
+      () => {}
+    );
+
     updateAuthUI();
   }
 
@@ -1604,29 +1839,63 @@ import {
     }
   }
 
+  function syncAccountSubViews() {
+    const isLogged = Boolean(state.currentUser);
+    if (isLogged) {
+      const sub = ['profile', 'contribute', 'about'].includes(state.activeAccountSub)
+        ? state.activeAccountSub
+        : 'profile';
+      state.activeAccountSub = sub;
+      el.guestSubnav?.classList.add('hidden');
+      el.accountGuestView?.classList.add('hidden');
+      el.accountLoggedView?.classList.remove('hidden');
+
+      el.accountSubnav?.querySelectorAll('[data-account-sub]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-account-sub') === sub);
+      });
+      el.accountSubProfile?.classList.toggle('hidden', sub !== 'profile');
+      el.accountSubContribute?.classList.toggle('hidden', sub !== 'contribute');
+      el.accountAboutPanel?.classList.toggle('hidden', sub !== 'about');
+    } else {
+      const sub = ['auth', 'about'].includes(state.activeGuestSub) ? state.activeGuestSub : 'auth';
+      state.activeGuestSub = sub;
+      el.guestSubnav?.classList.remove('hidden');
+      el.accountLoggedView?.classList.add('hidden');
+
+      el.guestSubnav?.querySelectorAll('[data-guest-sub]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-guest-sub') === sub);
+      });
+      el.accountGuestView?.classList.toggle('hidden', sub !== 'auth');
+      el.accountAboutPanel?.classList.toggle('hidden', sub !== 'about');
+    }
+  }
+
+  function switchAccountSubView(sub, options = {}) {
+    const allowed = ['profile', 'contribute', 'about'];
+    const nextSub = allowed.includes(sub) ? sub : 'profile';
+    const recordHistory = options.recordHistory !== false;
+    if (recordHistory && state.activeTab === 'tab-account' && state.currentUser && state.activeAccountSub !== nextSub) {
+      pushNavHistory({ type: 'accountSub', prevSub: state.activeAccountSub });
+    }
+    state.activeAccountSub = nextSub;
+    syncAccountSubViews();
+  }
+
+  function switchGuestSubView(sub, options = {}) {
+    const allowed = ['auth', 'about'];
+    const nextSub = allowed.includes(sub) ? sub : 'auth';
+    const recordHistory = options.recordHistory !== false;
+    if (recordHistory && state.activeTab === 'tab-account' && !state.currentUser && state.activeGuestSub !== nextSub) {
+      pushNavHistory({ type: 'guestSub', prevSub: state.activeGuestSub });
+    }
+    state.activeGuestSub = nextSub;
+    syncAccountSubViews();
+  }
+
   function updateAuthUI() {
     const user = state.currentUser;
     const isLogged = !!user;
     const isAdmin = isLogged && user.role === 'admin';
-
-    // 1. Header Auth Button
-    if (el.btnHeaderAuth) {
-      el.btnHeaderAuth.classList.toggle('is-guest', !isLogged);
-    }
-    if (el.headerAuthLabel) {
-      if (isLogged) {
-        const rawLast = (user.name || '').trim().split(/\s+/).slice(-1)[0] || 'Tài khoản';
-        el.headerAuthLabel.textContent = rawLast.length > 14 ? `${rawLast.slice(0, 12)}…` : rawLast;
-      } else {
-        el.headerAuthLabel.textContent = 'Đăng nhập';
-      }
-    }
-    if (el.headerCrownBadge) {
-      el.headerCrownBadge.classList.toggle('hidden', !isAdmin);
-    }
-    if (el.btnSettingsOpenAdmin) {
-      el.btnSettingsOpenAdmin.classList.toggle('hidden', !isAdmin);
-    }
 
     // Community Composer Avatar & Detail Reply Bar Avatar
     if (el.composerAvatar) {
@@ -1636,9 +1905,8 @@ import {
       el.detailReplyAvatar.innerHTML = renderUserAvatarHtml(user, 32);
     }
 
-    // 2. Tab Account: Guest vs Logged
-    if (el.accountGuestView) el.accountGuestView.classList.toggle('hidden', isLogged);
-    if (el.accountLoggedView) el.accountLoggedView.classList.toggle('hidden', !isLogged);
+    // Tab Account: Guest vs Logged + Sub-views
+    syncAccountSubViews();
 
     if (isLogged) {
       if (el.profileAvatarBig) {
@@ -2395,7 +2663,7 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_3_17_1_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_4_1_snooze_until';
   let welcomeAudioUnlockCleanup = null;
   let welcomeAudioStateBound = false;
 
@@ -3712,6 +3980,170 @@ import {
     });
   }
 
+  function getUiSlotEffectiveHex(slot) {
+    const ui = sanitizeUiTheme(state.appSettings?.uiTheme);
+    if (slot === 'bg') return ui.bgHex;
+    if (slot === 'gradTo') return ui.gradToHex;
+    return ui.accentHex;
+  }
+
+  function syncUiHsvFromActiveHex() {
+    const hex = getUiSlotEffectiveHex(state.uiHsv.activeSlot);
+    const { h, s, v } = hexToHsv(hex);
+    state.uiHsv.h = h;
+    state.uiHsv.s = s;
+    state.uiHsv.v = v;
+  }
+
+  function drawUiHsvSvCanvas() {
+    const canvas = el.uiHsvSvCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = hsvToHex(state.uiHsv.h, 1, 1);
+    ctx.fillRect(0, 0, w, h);
+
+    const whiteGrad = ctx.createLinearGradient(0, 0, w, 0);
+    whiteGrad.addColorStop(0, '#ffffff');
+    whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = whiteGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    const blackGrad = ctx.createLinearGradient(0, 0, 0, h);
+    blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    blackGrad.addColorStop(1, '#000000');
+    ctx.fillStyle = blackGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (el.uiHsvSvThumb) {
+      el.uiHsvSvThumb.style.left = `${Math.max(0, Math.min(100, state.uiHsv.s * 100))}%`;
+      el.uiHsvSvThumb.style.top = `${Math.max(0, Math.min(100, (1 - state.uiHsv.v) * 100))}%`;
+      el.uiHsvSvThumb.style.background = hsvToHex(state.uiHsv.h, state.uiHsv.s, state.uiHsv.v);
+    }
+  }
+
+  function drawUiHsvHueCanvas() {
+    const canvas = el.uiHsvHueCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, '#ff0000');
+    grad.addColorStop(1 / 6, '#ffff00');
+    grad.addColorStop(2 / 6, '#00ff00');
+    grad.addColorStop(3 / 6, '#00ffff');
+    grad.addColorStop(4 / 6, '#0000ff');
+    grad.addColorStop(5 / 6, '#ff00ff');
+    grad.addColorStop(1, '#ff0000');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    if (el.uiHsvHueThumb) {
+      el.uiHsvHueThumb.style.left = `${Math.max(0, Math.min(100, (state.uiHsv.h / 360) * 100))}%`;
+      el.uiHsvHueThumb.style.background = hsvToHex(state.uiHsv.h, 1, 1);
+    }
+  }
+
+  function renderUiThemePresets() {
+    if (!el.uiThemePresets) return;
+    el.uiThemePresets.innerHTML = '';
+    UI_THEME_PRESETS.forEach(preset => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cust-grad-preset-btn';
+      const dotBg = preset.mode === 'gradient'
+        ? `linear-gradient(135deg, ${preset.bgHex}, ${preset.gradToHex})`
+        : `linear-gradient(135deg, ${preset.bgHex} 55%, ${preset.accentHex} 55%)`;
+      btn.innerHTML = `<span class="swatch-dot" style="background:${dotBg};"></span><span>${escapeHTML(preset.label)}</span>`;
+      btn.addEventListener('click', () => {
+        if (!state.appSettings) state.appSettings = loadAppSettings();
+        state.appSettings.uiTheme = sanitizeUiTheme({
+          mode: preset.mode,
+          bgHex: preset.bgHex,
+          gradToHex: preset.gradToHex,
+          accentHex: preset.accentHex
+        });
+        saveAppSettings();
+        applyAppSettings();
+        syncUiHsvFromActiveHex();
+        syncUiThemeSettingsUI();
+      });
+      el.uiThemePresets.appendChild(btn);
+    });
+  }
+
+  function syncUiThemeSettingsUI() {
+    const ui = sanitizeUiTheme(state.appSettings?.uiTheme);
+    if (el.uiThemeModeBadge) {
+      el.uiThemeModeBadge.textContent = UI_THEME_MODES[ui.mode] || 'Mặc định';
+    }
+    el.uiThemeModeGrid?.querySelectorAll('[data-ui-mode]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-ui-mode') === ui.mode);
+    });
+
+    const isDefault = ui.mode === 'default';
+    el.uiThemeHsvSection?.classList.toggle('hidden', isDefault);
+    el.btnResetUiTheme?.classList.toggle('hidden', isDefault);
+    if (isDefault) return;
+
+    const showBg = ui.mode === 'full' || ui.mode === 'gradient';
+    const showGradTo = ui.mode === 'gradient';
+    if (!showBg && state.uiHsv.activeSlot !== 'accent') {
+      state.uiHsv.activeSlot = 'accent';
+      syncUiHsvFromActiveHex();
+    } else if (!showGradTo && state.uiHsv.activeSlot === 'gradTo') {
+      state.uiHsv.activeSlot = 'bg';
+      syncUiHsvFromActiveHex();
+    }
+
+    el.uiSlotBg?.classList.toggle('hidden', !showBg);
+    el.uiSlotGradTo?.classList.toggle('hidden', !showGradTo);
+
+    if (el.uiSlotBg) {
+      el.uiSlotBg.classList.toggle('active', state.uiHsv.activeSlot === 'bg');
+      const dot = el.uiSlotBg.querySelector('.cust-slot-dot');
+      if (dot) dot.style.background = ui.bgHex;
+    }
+    if (el.uiSlotGradTo) {
+      el.uiSlotGradTo.classList.toggle('active', state.uiHsv.activeSlot === 'gradTo');
+      const dot = el.uiSlotGradTo.querySelector('.cust-slot-dot');
+      if (dot) dot.style.background = ui.gradToHex;
+    }
+    if (el.uiSlotAccent) {
+      el.uiSlotAccent.classList.toggle('active', state.uiHsv.activeSlot === 'accent');
+      const dot = el.uiSlotAccent.querySelector('.cust-slot-dot');
+      if (dot) dot.style.background = ui.accentHex;
+    }
+
+    if (el.uiHsvHexBadge) {
+      el.uiHsvHexBadge.textContent = getUiSlotEffectiveHex(state.uiHsv.activeSlot).toUpperCase();
+    }
+    drawUiHsvSvCanvas();
+    drawUiHsvHueCanvas();
+  }
+
+  function applyUiHsvSelection() {
+    if (!state.appSettings) state.appSettings = loadAppSettings();
+    const ui = sanitizeUiTheme(state.appSettings.uiTheme);
+    const chosenHex = hsvToHex(state.uiHsv.h, state.uiHsv.s, state.uiHsv.v);
+    if (ui.mode === 'default') ui.mode = 'accent';
+    if (state.uiHsv.activeSlot === 'bg') {
+      ui.bgHex = chosenHex;
+    } else if (state.uiHsv.activeSlot === 'gradTo') {
+      ui.gradToHex = chosenHex;
+    } else {
+      ui.accentHex = chosenHex;
+    }
+    state.appSettings.uiTheme = ui;
+    saveAppSettings();
+    applyAppSettings();
+    syncUiThemeSettingsUI();
+  }
+
   function syncSettingsModalUI() {
     const s = state.appSettings || DEFAULT_APP_SETTINGS;
     const fontVal = sanitizeFontSize(s.fontSize);
@@ -3738,15 +4170,15 @@ import {
       btn.classList.toggle('active', Math.abs(target - ttsRate) < 0.04);
     });
 
-    const isAdmin = state.currentUser && state.currentUser.role === 'admin';
-    el.btnSettingsOpenAdmin?.classList.toggle('hidden', !isAdmin);
     syncWelcomeAudioButton();
+    syncUiThemeSettingsUI();
   }
 
   function openSettingsModal() {
     if (isOverlayVisible(el.feedDrawerModal)) {
       closeFeedDrawer();
     }
+    syncUiHsvFromActiveHex();
     syncSettingsModalUI();
     renderSettingsChangelog();
     showOverlay(el.settingsModal);
@@ -3768,7 +4200,58 @@ import {
 
   function initAppSettings() {
     renderSettingsChangelog();
+    renderUiThemePresets();
+    syncUiHsvFromActiveHex();
     syncSettingsModalUI();
+
+    el.uiThemeModeGrid?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ui-mode]');
+      if (!btn) return;
+      const nextMode = btn.getAttribute('data-ui-mode') || 'default';
+      if (!state.appSettings) state.appSettings = loadAppSettings();
+      const ui = sanitizeUiTheme(state.appSettings.uiTheme);
+      ui.mode = ['default', 'accent', 'full', 'gradient'].includes(nextMode) ? nextMode : 'default';
+      if (ui.mode === 'full' || ui.mode === 'gradient') {
+        state.uiHsv.activeSlot = 'bg';
+      } else {
+        state.uiHsv.activeSlot = 'accent';
+      }
+      state.appSettings.uiTheme = ui;
+      saveAppSettings();
+      applyAppSettings();
+      syncUiHsvFromActiveHex();
+      syncUiThemeSettingsUI();
+    });
+
+    [el.uiSlotBg, el.uiSlotGradTo, el.uiSlotAccent].forEach(slotBtn => {
+      slotBtn?.addEventListener('click', () => {
+        const slot = slotBtn.getAttribute('data-ui-slot') || 'accent';
+        state.uiHsv.activeSlot = slot;
+        syncUiHsvFromActiveHex();
+        syncUiThemeSettingsUI();
+      });
+    });
+
+    bindHsvCanvasDrag(el.uiHsvSvCanvas, (nx, ny) => {
+      state.uiHsv.s = nx;
+      state.uiHsv.v = 1 - ny;
+      applyUiHsvSelection();
+    });
+    bindHsvCanvasDrag(el.uiHsvHueCanvas, (nx) => {
+      state.uiHsv.h = Math.min(359.9, Math.max(0, nx * 360));
+      applyUiHsvSelection();
+    });
+
+    el.btnResetUiTheme?.addEventListener('click', () => {
+      if (!state.appSettings) state.appSettings = loadAppSettings();
+      state.appSettings.uiTheme = { ...DEFAULT_UI_THEME };
+      state.uiHsv.activeSlot = 'accent';
+      saveAppSettings();
+      applyAppSettings();
+      syncUiHsvFromActiveHex();
+      syncUiThemeSettingsUI();
+      showToast('Đã khôi phục màu giao diện mặc định.');
+    });
 
     el.inputSettingFontSize?.addEventListener('input', (e) => {
       updateSettingField('fontSize', sanitizeFontSize(e.target.value));
@@ -3822,27 +4305,12 @@ import {
       showToast('Đã tắt nhạc nền Noel.');
     });
     el.btnReopenWelcomeFromSettings?.addEventListener('click', reopenWelcomePopupFromSettings);
-    el.btnSettingsOpenNotifs?.addEventListener('click', () => {
-      closeSettingsModal();
-      openNotificationsModal();
-    });
-    el.btnSettingsOpenCust?.addEventListener('click', () => {
-      closeSettingsModal();
-      if (!state.currentUser) {
-        showToast('Vui lòng đăng nhập tài khoản để tùy chỉnh hồ sơ!');
-        switchTab('tab-account');
-        return;
-      }
-      openProfileCustomizeModal();
-    });
-    el.btnSettingsOpenMsgs?.addEventListener('click', () => {
-      closeSettingsModal();
-      openMessagesPage();
-    });
     el.btnResetAppSettings?.addEventListener('click', () => {
-      state.appSettings = { ...DEFAULT_APP_SETTINGS };
+      state.appSettings = { ...DEFAULT_APP_SETTINGS, uiTheme: { ...DEFAULT_UI_THEME } };
+      state.uiHsv.activeSlot = 'accent';
       saveAppSettings();
       applyAppSettings();
+      syncUiHsvFromActiveHex();
       syncSettingsModalUI();
       updateNotificationsUI();
       updateHeaderUnreadIndicators();
@@ -3932,8 +4400,9 @@ import {
     if (el.drawerFriendsCount) el.drawerFriendsCount.textContent = String(friendsCount);
     if (el.drawerUnreadCount) el.drawerUnreadCount.textContent = String(unreadCount);
 
-    el.btnDrawerForYou?.classList.toggle('active', state.activeFeedView === 'all');
-    el.btnDrawerFollowingFeed?.classList.toggle('active', state.activeFeedView === 'following');
+    el.commFeedTabs?.querySelectorAll('[data-feed-view]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-feed-view') === state.activeFeedView);
+    });
     el.btnDrawerLiked?.classList.toggle('active', state.activeFeedView === 'liked');
     el.btnDrawerSaved?.classList.toggle('active', state.activeFeedView === 'saved');
     updateHeaderUnreadIndicators();
@@ -4016,7 +4485,7 @@ import {
               <span class="activity-account-name ${nameAttrs.className}"${nameAttrs.styleAttr}>${renderStyledNameHtml(displayName, userObj)}</span>
               ${badgesHtml}
             </div>
-            <span class="activity-account-sub">${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} pts` : 'Thành viên'}</span>
+            <span class="activity-account-sub">${userObj ? `${userObj.wordsAdded || 0} từ · ${userObj.pointsAll || 0} điểm` : 'Thành viên'}</span>
           </div>
         </div>
         ${!isSelf ? `
@@ -5498,9 +5967,14 @@ import {
 
     el.btnGotoAddWord?.addEventListener('click', () => {
       switchTab('tab-account');
-      setTimeout(() => {
-        el.inputNewVi?.focus();
-      }, 300);
+      if (state.currentUser) {
+        switchAccountSubView('contribute', { recordHistory: false });
+        setTimeout(() => {
+          el.inputNewVi?.focus();
+        }, 300);
+      } else {
+        switchGuestSubView('auth', { recordHistory: false });
+      }
     });
 
     // Admin Quick Edit Shortcut Button on Leaderboard Header
@@ -5553,7 +6027,7 @@ import {
               <span class="lb-podium-user-name">Chưa có</span>
             </div>
             <div class="lb-podium-badges-row"></div>
-            <span class="lb-podium-points-pill">0 pts</span>
+            <span class="lb-podium-points-pill">0 điểm</span>
             <span class="lb-podium-words-label">0 từ</span>
           </div>
         `;
@@ -5576,7 +6050,7 @@ import {
               <span class="lb-podium-user-name ${podiumNameAttrs.className}"${podiumNameAttrs.styleAttr}>${renderStyledNameHtml(user.name, user)}</span>
             </div>
             <div class="lb-podium-badges-row">${badgesHtml}</div>
-            <span class="lb-podium-points-pill">${score} pts</span>
+            <span class="lb-podium-points-pill">${score} điểm</span>
             <span class="lb-podium-words-label">${words} từ đóng góp</span>
           </div>
         `;
@@ -5587,38 +6061,6 @@ import {
         ${createPodiumBlock(top1, 1, 'rank-1')}
         ${createPodiumBlock(top3, 3, 'rank-3')}
       `;
-    }
-
-    // 2. RENDER BEST PLAYER SHOWCASE CARD
-    if (el.lbBestPlayerCard) {
-      if (top1) {
-        const top1Score = Number(top1[scoreKey]) || 0;
-        const top1Badges = getUserBadges(top1, true, getUserBadgeStats(top1.id), state.systemOverrides);
-        const top1BadgesHtml = renderBadgesWithCapHtml(top1Badges, 4, 'sm');
-        const top1NameAttrs = getStyledNameAttrs(top1);
-
-        el.lbBestPlayerCard.innerHTML = `
-          <div class="bp-left-col" data-user-id="${top1.id}" title="Xem hồ sơ người dẫn đầu" style="cursor: pointer;">
-            <div class="bp-trophy-emblem">
-              ${getBestPlayerTrophySvg()}
-            </div>
-            <div class="bp-text-meta">
-              <span class="bp-headline">NGƯỜI XUẤT SẮC NHẤT</span>
-              <span class="bp-points-label">ĐIỂM CỐNG HIẾN: <strong class="bp-points-numeral">${top1Score} PTS</strong></span>
-            </div>
-          </div>
-          <div class="bp-name-pill" data-user-id="${top1.id}" title="Bấm xem hồ sơ" style="cursor: pointer;">
-            <div style="width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: flex; flex-shrink: 0;">
-              ${renderUserAvatarHtml(top1, 24)}
-            </div>
-            <span class="bp-name-text ${top1NameAttrs.className}"${top1NameAttrs.styleAttr}>${renderStyledNameHtml(top1.name, top1)}</span>
-            <span class="lb-row-badges">${top1BadgesHtml}</span>
-          </div>
-        `;
-        el.lbBestPlayerCard.classList.remove('hidden');
-      } else {
-        el.lbBestPlayerCard.classList.add('hidden');
-      }
     }
 
     // 3. RENDER USER CURRENT STICKY RANK BAR
@@ -5683,7 +6125,7 @@ import {
               <span class="lb-row-badges">${badgesHtml}</span>
             </div>
           </div>
-          <span class="lb-row-points">${Number(u[scoreKey]) || 0} pts</span>
+          <span class="lb-row-points">${Number(u[scoreKey]) || 0} điểm</span>
         `;
 
         el.lbRankListItems.appendChild(row);
@@ -8163,6 +8605,20 @@ import {
       }
       return true;
     }
+    if (entry.type === 'accountSub' && entry.prevSub) {
+      switchAccountSubView(entry.prevSub, { recordHistory: false });
+      if (state.activeTab !== 'tab-account') {
+        switchTab('tab-account', { recordHistory: false });
+      }
+      return true;
+    }
+    if (entry.type === 'guestSub' && entry.prevSub) {
+      switchGuestSubView(entry.prevSub, { recordHistory: false });
+      if (state.activeTab !== 'tab-account') {
+        switchTab('tab-account', { recordHistory: false });
+      }
+      return true;
+    }
     if (entry.type === 'tab' && entry.prevTab) {
       switchTab(entry.prevTab, { recordHistory: false });
       return true;
@@ -8247,10 +8703,9 @@ import {
   // EVENT LISTENERS INITIALIZATION
   // ==========================================================================
   function initEventListeners() {
-    // 1. Header Notifications, Messages & Auth Shortcut
+    // 1. Header Notifications & Messages
     el.btnHeaderNotifications?.addEventListener('click', openNotificationsModal);
     el.btnHeaderMessages?.addEventListener('click', () => openMessagesPage());
-    el.btnHeaderAuth?.addEventListener('click', () => switchTab('tab-account'));
 
     // 2. Search & Translate Tab
     el.searchInput?.addEventListener('input', (e) => {
@@ -8337,8 +8792,12 @@ import {
     el.feedDrawerModal?.addEventListener('click', (e) => {
       if (e.target === el.feedDrawerModal) closeFeedDrawer();
     });
-    el.btnDrawerForYou?.addEventListener('click', () => setActiveFeedView('all'));
-    el.btnDrawerFollowingFeed?.addEventListener('click', () => setActiveFeedView('following'));
+    el.commFeedTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-feed-view]');
+      if (!btn) return;
+      const view = btn.getAttribute('data-feed-view') || 'all';
+      setActiveFeedView(view);
+    });
     el.btnDrawerLiked?.addEventListener('click', () => setActiveFeedView('liked'));
     el.btnDrawerSaved?.addEventListener('click', () => setActiveFeedView('saved'));
     el.btnDrawerSavedWords?.addEventListener('click', openSavedWordsModal);
@@ -8594,7 +9053,20 @@ import {
     el.btnQuizRetrySame?.addEventListener('click', startRecallTest);
     el.btnQuizRestart?.addEventListener('click', startStudyQuiz);
 
-    // 5. Account, Username Auth, Google Link & Contact Info
+    // 5. Account, Sub-Navigation, Username Auth, Google Link & Contact Info
+    el.accountSubnav?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-account-sub]');
+      if (!btn) return;
+      const sub = btn.getAttribute('data-account-sub');
+      if (sub) switchAccountSubView(sub);
+    });
+    el.guestSubnav?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-guest-sub]');
+      if (!btn) return;
+      const sub = btn.getAttribute('data-guest-sub');
+      if (sub) switchGuestSubView(sub);
+    });
+
     document.querySelectorAll('[data-logo-choice]').forEach(btn => {
       btn.addEventListener('click', () => {
         const choice = btn.getAttribute('data-logo-choice');
@@ -8646,6 +9118,9 @@ import {
   // BOOTSTRAP APP
   // ==========================================================================
   function bootstrap() {
+    try {
+      applyGlobalAppFont(localStorage.getItem(GLOBAL_FONT_STORAGE_KEY) || 'be_vietnam_pro', false);
+    } catch {}
     state.appSettings = loadAppSettings();
     applyAppSettings();
     initTheme();
