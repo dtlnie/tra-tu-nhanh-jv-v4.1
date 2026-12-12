@@ -41,11 +41,9 @@ import {
 } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import logoJLightningUrl from './assets/images/logo_j_lightning_1796906847959.jpg';
-import logoJraiFastCrestUrl from './assets/images/logo_jraifast_crest_1796906846912.jpg';
 
 export const BRAND_LOGO_URLS = {
-  'j-lightning': logoJLightningUrl,
-  'jraifast-crest': logoJraiFastCrestUrl
+  'j-lightning': logoJLightningUrl
 } as const;
 
 const app = initializeApp(firebaseConfig);
@@ -139,6 +137,10 @@ export type NameFontKey =
   | 'tech'
   | 'gothic'
   | 'script'
+  | 'editor'
+  | 'poster'
+  | 'deco'
+  | 'squeeze'
   | 'ginto'
   | 'sakura'
   | 'mint'
@@ -168,8 +170,12 @@ export type NameColorKey =
 
 export const NAME_FONTS: { key: NameFontKey; label: string; sample: string; note: string }[] = [
   { key: 'default', label: 'Mặc định', sample: 'Gg', note: 'Chuẩn hệ thống' },
+  { key: 'editor', label: 'Editor', sample: 'Gg', note: 'Máy đánh chữ' },
+  { key: 'poster', label: 'Poster', sample: 'Gg', note: 'Serif đậm bo mềm' },
+  { key: 'bubble', label: 'Bubble', sample: 'Gg', note: 'Bong bóng tròn mũm' },
+  { key: 'deco', label: 'Deco', sample: 'Gg', note: 'Nét thanh hình học' },
+  { key: 'squeeze', label: 'SQUEEZE', sample: 'GG', note: 'Nén cao siêu đậm' },
   { key: 'modern', label: 'Hiện đại', sample: 'Gg', note: 'Nét gọn thanh lịch' },
-  { key: 'bubble', label: 'Bong bóng', sample: 'Gg', note: 'Bo tròn vui tươi' },
   { key: 'condensed', label: 'Mạnh mẽ', sample: 'Gg', note: 'Nét cao nổi bật' },
   { key: 'soft', label: 'Mềm mại', sample: 'Gg', note: 'Tròn dịu thân thiện' },
   { key: 'pixel_serif', label: 'Pixel Cổ', sample: 'Gg', note: 'Retro cổ điển' },
@@ -498,7 +504,11 @@ export function sanitizeNameFont(val: unknown): NameFontKey {
     'bold_sans',
     'tech',
     'gothic',
-    'script'
+    'script',
+    'editor',
+    'poster',
+    'deco',
+    'squeeze'
   ];
   return valid.includes(val as NameFontKey) ? (val as NameFontKey) : 'default';
 }
@@ -763,11 +773,14 @@ export async function compressThreadImageToDataUrl(
   if (!file || !file.type.startsWith('image/')) {
     throw new Error('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP, GIF).');
   }
-  if (file.type === 'image/gif' && file.size <= 510 * 1024) {
-    const rawGif = await readFileAsDataUrl(file);
-    if (rawGif.length <= maxChars) {
-      const safeGif = sanitizeThreadMediaUrl('image', rawGif);
-      if (safeGif) return safeGif;
+  if (
+    /^image\/(png|jpeg|webp|gif)$/.test(file.type) &&
+    file.size <= Math.floor(maxChars * 0.72)
+  ) {
+    const rawDirect = await readFileAsDataUrl(file);
+    if (rawDirect.length <= maxChars) {
+      const safeDirect = sanitizeThreadMediaUrl('image', rawDirect);
+      if (safeDirect) return safeDirect;
     }
   }
   const objectUrl = URL.createObjectURL(file);
@@ -779,14 +792,31 @@ export async function compressThreadImageToDataUrl(
       el.src = objectUrl;
     });
 
-    const scaleSteps = [maxEdge, 1280, 960, 720, 540];
-    const qualitySteps = [0.92, 0.85, 0.76, 0.65, 0.52];
+    const natMax = Math.max(img.width || 1, img.height || 1);
+    const tierCandidates: Array<[number, number]> = [
+      [maxEdge, 0.92],
+      [Math.min(maxEdge, 1920), 0.9],
+      [Math.min(maxEdge, 1600), 0.9],
+      [Math.min(maxEdge, 1440), 0.88],
+      [Math.min(maxEdge, 1280), 0.88],
+      [Math.min(maxEdge, 1600), 0.82],
+      [Math.min(maxEdge, 1280), 0.82],
+      [Math.min(maxEdge, 1080), 0.8],
+      [Math.min(maxEdge, 960), 0.76],
+      [Math.min(maxEdge, 800), 0.72],
+      [Math.min(maxEdge, 640), 0.65],
+      [Math.min(maxEdge, 512), 0.56]
+    ];
 
-    for (const edgeLimit of scaleSteps) {
-      const ratio = Math.min(1, edgeLimit / Math.max(img.width || 1, img.height || 1));
+    const seenTiers = new Set<string>();
+    const canvasCache = new Map<number, HTMLCanvasElement>();
+    const getCanvasForEdge = (edgeLimit: number) => {
+      const clampedEdge = Math.min(natMax, edgeLimit);
+      const cached = canvasCache.get(clampedEdge);
+      if (cached) return cached;
+      const ratio = Math.min(1, clampedEdge / natMax);
       const targetW = Math.max(1, Math.round((img.width || 1) * ratio));
       const targetH = Math.max(1, Math.round((img.height || 1) * ratio));
-
       const canvas = document.createElement('canvas');
       canvas.width = targetW;
       canvas.height = targetH;
@@ -795,18 +825,35 @@ export async function compressThreadImageToDataUrl(
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, targetW, targetH);
+      canvasCache.set(clampedEdge, canvas);
+      return canvas;
+    };
 
-      for (const q of qualitySteps) {
-        const webpOut = canvas.toDataURL('image/webp', q);
-        if (webpOut.startsWith('data:image/webp') && webpOut.length <= maxChars) {
-          const safe = sanitizeThreadMediaUrl('image', webpOut);
-          if (safe) return safe;
-        }
-        const jpgOut = canvas.toDataURL('image/jpeg', q);
-        if (jpgOut.length <= maxChars) {
-          const safeJpg = sanitizeThreadMediaUrl('image', jpgOut);
-          if (safeJpg) return safeJpg;
-        }
+    if (file.type === 'image/png') {
+      const pngCanvas = getCanvasForEdge(Math.min(maxEdge, 1440));
+      const pngOut = pngCanvas.toDataURL('image/png');
+      if (pngOut.length <= maxChars) {
+        const safePng = sanitizeThreadMediaUrl('image', pngOut);
+        if (safePng) return safePng;
+      }
+    }
+
+    for (const [edgeLimit, q] of tierCandidates) {
+      const clampedEdge = Math.min(natMax, edgeLimit);
+      const tierKey = `${clampedEdge}_${q}`;
+      if (seenTiers.has(tierKey)) continue;
+      seenTiers.add(tierKey);
+
+      const canvas = getCanvasForEdge(clampedEdge);
+      const webpOut = canvas.toDataURL('image/webp', q);
+      if (webpOut.startsWith('data:image/webp') && webpOut.length <= maxChars) {
+        const safe = sanitizeThreadMediaUrl('image', webpOut);
+        if (safe) return safe;
+      }
+      const jpgOut = canvas.toDataURL('image/jpeg', q);
+      if (jpgOut.length <= maxChars) {
+        const safeJpg = sanitizeThreadMediaUrl('image', jpgOut);
+        if (safeJpg) return safeJpg;
       }
     }
     throw new Error('Ảnh quá lớn sau khi nén, vui lòng chọn ảnh nhẹ hơn.');
@@ -1402,11 +1449,16 @@ export async function uploadChatMediaAttachment(
     const file = entry.file instanceof File
       ? entry.file
       : new File([entry.file], `chat_${Date.now()}.webp`, { type: entry.file.type || 'image/webp' });
-    const highResBlob = await compressThreadImageToBlob(file, 1600, 0.9);
+    if (/^image\/(png|jpeg|webp|gif)$/.test(file.type) && file.size <= 515 * 1024) {
+      const rawUrl = await readFileAsDataUrl(file);
+      const safeDirect = sanitizeChatMediaUrl('image', rawUrl);
+      if (safeDirect) return { type: 'image', url: safeDirect };
+    }
+    const highResBlob = await compressThreadImageToBlob(file, 2048, 0.94);
     const ext = file.type === 'image/gif' ? 'gif' : 'webp';
-    const cloudUrl = await tryUploadBlobToFirebaseStorage(`chats/${cleanUid}/${Date.now()}.${ext}`, highResBlob, 9000);
+    const cloudUrl = await tryUploadBlobToFirebaseStorage(`chats/${cleanUid}/${Date.now()}.${ext}`, highResBlob, 4500);
     if (cloudUrl) return { type: 'image', url: cloudUrl };
-    const dataUrl = await compressThreadImageToDataUrl(file, 1600, 560000);
+    const dataUrl = await compressThreadImageToDataUrl(file, 2048, 705000);
     return { type: 'image', url: dataUrl };
   }
 
@@ -5030,7 +5082,12 @@ export type GlobalAppFontKey =
   | 'jetbrains_mono'
   | 'oswald'
   | 'philosopher'
-  | 'josefin_sans';
+  | 'josefin_sans'
+  | 'editor'
+  | 'poster'
+  | 'bubble'
+  | 'deco'
+  | 'squeeze';
 
 export interface GlobalAppFontOption {
   key: GlobalAppFontKey;
@@ -5047,8 +5104,48 @@ export const GLOBAL_APP_FONTS: GlobalAppFontOption[] = [
     label: 'Be Vietnam Pro (Mặc định)',
     category: 'sans',
     fontFamily: "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    headingFamily: "'Lora', Georgia, serif",
-    note: 'Thanh lịch, chuẩn tiếng Việt + tiêu đề Lora'
+    headingFamily: "'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    note: 'Đồng nhất toàn web, sắc nét và chuẩn tiếng Việt'
+  },
+  {
+    key: 'editor',
+    label: 'Editor',
+    category: 'special',
+    fontFamily: "'Space Mono', 'JetBrains Mono', ui-monospace, monospace",
+    headingFamily: "'Space Mono', 'JetBrains Mono', ui-monospace, monospace",
+    note: 'Phong cách máy đánh chữ biên tập rõ nét'
+  },
+  {
+    key: 'poster',
+    label: 'Poster',
+    category: 'serif',
+    fontFamily: "'Fraunces', 'Lora', Georgia, serif",
+    headingFamily: "'Fraunces', 'Lora', Georgia, serif",
+    note: 'Chữ có chân bo tròn đậm nổi bật kiểu Poster'
+  },
+  {
+    key: 'bubble',
+    label: 'Bubble',
+    category: 'rounded',
+    fontFamily: "'DynaPuff', 'Baloo 2', 'Fredoka', -apple-system, sans-serif",
+    headingFamily: "'DynaPuff', 'Baloo 2', 'Fredoka', -apple-system, sans-serif",
+    note: 'Bong bóng tròn mũm vui tươi sinh động'
+  },
+  {
+    key: 'deco',
+    label: 'Deco',
+    category: 'rounded',
+    fontFamily: "'Comfortaa', 'Quicksand', -apple-system, sans-serif",
+    headingFamily: "'Comfortaa', 'Quicksand', -apple-system, sans-serif",
+    note: 'Nét thanh hình học tối giản thoáng mắt'
+  },
+  {
+    key: 'squeeze',
+    label: 'SQUEEZE',
+    category: 'special',
+    fontFamily: "'Anton', 'Oswald', -apple-system, sans-serif",
+    headingFamily: "'Anton', 'Oswald', -apple-system, sans-serif",
+    note: 'Nén cao siêu đậm gây ấn tượng mạnh'
   },
   {
     key: 'plus_jakarta',
@@ -5205,7 +5302,7 @@ export const GLOBAL_APP_FONTS: GlobalAppFontOption[] = [
 ];
 
 export const GOOGLE_FONTS_ALL_STYLESHEET_URL =
-  'https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&family=VT323&display=swap';
+  'https://fonts.googleapis.com/css2?family=Anton&family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@400;500;600;700&family=DynaPuff:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@700;800&family=VT323&display=swap';
 
 export function sanitizeGlobalAppFont(val: unknown): GlobalAppFontKey {
   const found = GLOBAL_APP_FONTS.find(f => f.key === val);

@@ -1281,8 +1281,12 @@ html, body {
 
 /* 12 USER NAME FONTS & 7 COLOR EFFECTS */
 .uname-font-default { font-family: inherit; }
+.uname-font-editor { font-family: "Space Mono", "JetBrains Mono", ui-monospace, monospace; font-weight: 700; letter-spacing: 0.01em; }
+.uname-font-poster { font-family: "Fraunces", "Lora", Georgia, serif; font-weight: 800; letter-spacing: -0.01em; }
+.uname-font-bubble { font-family: "DynaPuff", "Baloo 2", "Fredoka", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
+.uname-font-deco { font-family: "Comfortaa", "Quicksand", system-ui, sans-serif; font-weight: 500; letter-spacing: 0.02em; }
+.uname-font-squeeze { font-family: "Anton", "Oswald", system-ui, sans-serif; font-weight: 400; letter-spacing: 0.03em; text-transform: uppercase; }
 .uname-font-modern { font-family: "Plus Jakarta Sans", system-ui, sans-serif; font-weight: 700; }
-.uname-font-bubble { font-family: "Fredoka", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }
 .uname-font-condensed { font-family: "Oswald", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.02em; }
 .uname-font-soft,
 .uname-font-mint { font-family: "Quicksand", system-ui, sans-serif; font-weight: 700; letter-spacing: 0.01em; }

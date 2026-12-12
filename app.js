@@ -96,7 +96,6 @@ import {
   subscribeStickers,
   submitStickerInCloud,
   sanitizeStickerUrl,
-  BRAND_LOGO_URLS,
   getConversationId,
   uploadChatMediaAttachment,
   subscribeUserConversations,
@@ -221,13 +220,22 @@ import {
     `;
   }
 
-  // Helper tạo 2 mẫu Logo JraiFast (1: Chữ J đuôi sấm sét liền khối SVG, 2: Cánh Én Nhà Rông)
+  // Logo chính thức JraiFast: Chữ J đuôi sấm sét liền khối SVG
   const BRAND_LOGO_KEY = 'jraifast_brand_logo';
   const BRAND_LOGO_LABELS = {
-    'j-lightning': 'Chữ J Sấm Sét',
-    'jraifast-crest': 'Cánh Én Nhà Rông'
+    'j-lightning': 'Chữ J Sấm Sét'
   };
   let brandLogoSvgSeq = 0;
+
+  function restartAnimClass(node, className) {
+    if (!node) return;
+    node.classList.remove(className);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (node.isConnected) node.classList.add(className);
+      });
+    });
+  }
 
   function buildConnectedJLightningSvg(forFavicon = false) {
     const uid = `jfjb_${++brandLogoSvgSeq}`;
@@ -266,67 +274,46 @@ import {
     `.trim();
   }
 
-  function getBrandLogoImgHtml(variant = 'j-lightning') {
-    const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
-    if (key === 'j-lightning') {
-      return buildConnectedJLightningSvg(false);
-    }
-    const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
-    const alt = BRAND_LOGO_LABELS[key] || 'JraiFast Logo';
-    return `<img src="${escapeHTML(src)}" alt="${escapeHTML(alt)}" referrerpolicy="no-referrer" />`;
+  function getBrandLogoImgHtml() {
+    return buildConnectedJLightningSvg(false);
   }
 
-  function applyBrandLogoFavicon(variant) {
+  function applyBrandLogoFavicon() {
     try {
-      const key = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
       let link = document.querySelector('link[rel="icon"]');
       if (!link) {
         link = document.createElement('link');
         link.rel = 'icon';
         document.head.appendChild(link);
       }
-      if (key === 'j-lightning') {
-        const svgMarkup = buildConnectedJLightningSvg(true).replace(/\s+/g, ' ');
-        link.type = 'image/svg+xml';
-        link.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
-      } else {
-        const src = BRAND_LOGO_URLS[key] || BRAND_LOGO_URLS['j-lightning'];
-        link.type = 'image/jpeg';
-        link.href = src;
-      }
+      const svgMarkup = buildConnectedJLightningSvg(true).replace(/\s+/g, ' ');
+      link.type = 'image/svg+xml';
+      link.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`;
     } catch {}
   }
 
   function renderBrandLogoSystem(animateHeader = false) {
-    const variant = state.brandLogo === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
+    const variant = 'j-lightning';
+    state.brandLogo = variant;
     if (el.headerBrandLogo) {
-      el.headerBrandLogo.innerHTML = getBrandLogoImgHtml(variant);
+      el.headerBrandLogo.innerHTML = getBrandLogoImgHtml();
       if (animateHeader) {
-        el.headerBrandLogo.classList.remove('is-logo-switching');
-        void el.headerBrandLogo.offsetWidth;
-        el.headerBrandLogo.classList.add('is-logo-switching');
+        restartAnimClass(el.headerBrandLogo, 'is-logo-switching');
       }
     }
     if (el.brandLogoActiveLabel) {
-      el.brandLogoActiveLabel.textContent = BRAND_LOGO_LABELS[variant] || 'Chữ J Sấm Sét';
+      el.brandLogoActiveLabel.textContent = BRAND_LOGO_LABELS[variant];
     }
     document.querySelectorAll('[data-logo-preview]').forEach(box => {
-      const key = box.getAttribute('data-logo-preview');
-      if (key) {
-        box.innerHTML = getBrandLogoImgHtml(key);
-      }
+      box.innerHTML = getBrandLogoImgHtml();
     });
-    document.querySelectorAll('[data-logo-choice]').forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-logo-choice') === variant);
-    });
-    applyBrandLogoFavicon(variant);
+    applyBrandLogoFavicon();
   }
 
-  function setBrandLogoVariant(variant) {
-    const next = variant === 'jraifast-crest' ? 'jraifast-crest' : 'j-lightning';
-    state.brandLogo = next;
+  function setBrandLogoVariant() {
+    state.brandLogo = 'j-lightning';
     try {
-      localStorage.setItem(BRAND_LOGO_KEY, next);
+      localStorage.setItem(BRAND_LOGO_KEY, 'j-lightning');
     } catch {}
     renderBrandLogoSystem(true);
   }
@@ -340,7 +327,7 @@ import {
     mode: 'default', // 'default' | 'accent' | 'full' | 'gradient'
     accentHex: '#1E40AF',
     bgHex: '#F6F5F0',
-    gradToHex: '#EDE9FE'
+    gradToHex: '#ECEAE1'
   };
   const UI_THEME_MODES = {
     default: 'Mặc định',
@@ -349,12 +336,12 @@ import {
     gradient: 'Chuyển màu'
   };
   const UI_THEME_PRESETS = [
-    { label: 'Giấy ấm', mode: 'full', bgHex: '#F6F5F0', gradToHex: '#EEECE5', accentHex: '#1E40AF' },
+    { label: 'Giấy ấm', mode: 'full', bgHex: '#F6F5F0', gradToHex: '#ECEAE1', accentHex: '#1E40AF' },
     { label: 'Rừng xanh', mode: 'full', bgHex: '#F0FDF4', gradToHex: '#DCFCE7', accentHex: '#047857' },
     { label: 'Hoàng hôn', mode: 'gradient', bgHex: '#FFF1F2', gradToHex: '#FEF3C7', accentHex: '#BE123C' },
     { label: 'Oải hương', mode: 'gradient', bgHex: '#F5F3FF', gradToHex: '#E0E7FF', accentHex: '#6D28D9' },
     { label: 'Biển sáng', mode: 'gradient', bgHex: '#EFF6FF', gradToHex: '#E0F2FE', accentHex: '#0369A1' },
-    { label: 'Đêm xanh', mode: 'full', bgHex: '#0B1120', gradToHex: '#1E293B', accentHex: '#38BDF8' },
+    { label: 'Đêm xanh', mode: 'full', bgHex: '#080D18', gradToHex: '#111B30', accentHex: '#60A5FA' },
     { label: 'Ngân hà', mode: 'gradient', bgHex: '#130F26', gradToHex: '#1E1B4B', accentHex: '#A78BFA' },
     { label: 'Hổ phách', mode: 'full', bgHex: '#141210', gradToHex: '#1F1B16', accentHex: '#F59E0B' }
   ];
@@ -370,105 +357,140 @@ import {
     notifEngagement: true,
     notifFollowUser: true,
     allowStrangerRequests: true,
+    navStyle: 'notch',
     uiTheme: { ...DEFAULT_UI_THEME }
   };
 
   const CHANGELOG_VERSIONS = [
     {
-      version: 'v4.1',
-      date: 'Cập nhật giao diện · Hiện tại',
+      version: 'v4.5',
+      date: 'Tính năng mới · Hiện tại',
       items: [
-        'Khôi phục thanh công cụ điều hướng phía dưới về dạng viên nang lơ lửng, bo góc mềm mại trên điện thoại.',
-        'Thêm bộ tùy chỉnh màu sắc toàn bộ giao diện web trong Cài đặt: hỗ trợ đổi màu nhấn, màu nền toàn trang, nền chuyển sắc 2 màu và bảng chọn HSV trực quan.'
+        'Nâng cấp thanh công cụ bên dưới với 2 phong cách để lựa chọn trong Cài đặt: Khuyết nổi tròn đồng bộ màu giao diện và Lơ lửng trượt kính (giữ khung cũ, thêm hiệu ứng kéo ánh sáng mượt).',
+        'Mở rộng Bàn phím tiếng Jrai đầy đủ: bổ sung nguyên âm ghép ngắn (â̆, ê̆, ô̆, ơ̆, ư̆, ô̌), bảng chữ cái A-Z, hàng số 0-9 và bộ dấu thanh đầy đủ.',
+        'Điều chỉnh hiệu ứng tuyết rơi chậm rãi, êm dịu và giữ bố cục nổi gọn gàng trên mọi kích thước màn hình.'
+      ]
+    },
+    {
+      version: 'v4.4',
+      date: 'Tìm kiếm toàn màn hình & Ảnh HD',
+      items: [
+        'Ra mắt Trang tìm kiếm toàn màn hình mới: bấm ô tìm kiếm để khám phá gợi ý "Bạn có thể thích", nội dung thịnh hành, gợi ý nhanh khi gõ và các thẻ kết quả Top, Bài đăng, Video, Ảnh, Người dùng, Từ vựng.',
+        'Cải thiện rõ rệt chất lượng gửi ảnh trong Tin nhắn: giữ nguyên tỉ lệ gốc và độ phân giải cao khi trao đổi hình ảnh.'
+      ]
+    },
+    {
+      version: 'v4.3',
+      date: 'Bàn phím Jrai & Giao diện #F6F5F0',
+      items: [
+        'Bổ sung Bàn phím tiếng Jrai chuyên dụng hỗ trợ nhập nhanh ký tự và dấu đặc trưng (ƀ, č, đ, ñ, ă, ĕ, ĭ, ŏ, ŭ, ◌̆, ◌̌) khi tra từ, thảo luận và đóng góp từ.',
+        'Ra mắt Tìm kiếm thông minh trong Cộng đồng: tìm kiếm đồng thời bài viết, #tag và thành viên (@tên), kèm bộ lọc và sắp xếp theo độ liên quan, mới nhất hoặc nổi bật nhất.',
+        'Khôi phục nền sáng #F6F5F0 dịu mắt kết hợp bông tuyết viền đen nổi bật, làm mới cây thông cùng hộp quà chào mừng và đặt nút Cài đặt nổi bật dễ tìm.'
+      ]
+    },
+    {
+      version: 'v4.2',
+      date: 'Phông chữ & Tương phản',
+      items: [
+        'Bổ sung 5 kiểu chữ nghệ thuật mới cho tên hồ sơ: Editor, Poster, Bubble, Deco và SQUEEZE.',
+        'Đồng bộ chung một kiểu chữ thống nhất từ Tra từ, Học tập, Cộng đồng đến Tài khoản.',
+        'Thiết kế nền mặc định Sáng / Tối tương phản cao giúp hiệu ứng bông tuyết rơi nổi bật hơn.',
+        'Khôi phục kênh liên hệ Discord chính thức trong mục Thông tin & Liên hệ.'
+      ]
+    },
+    {
+      version: 'v4.1',
+      date: 'Tùy biến giao diện',
+      items: [
+        'Ra mắt bộ tùy chỉnh màu sắc toàn bộ giao diện web trong Cài đặt: đổi màu nhấn, màu nền, nền chuyển sắc 2 màu và bảng chọn màu HSV.',
+        'Trang bị thanh điều hướng phía dưới dạng viên nang lơ lửng bo góc mềm mại trên điện thoại.'
       ]
     },
     {
       version: 'v4.0',
-      date: 'Cải tổ toàn diện',
+      date: 'Trải nghiệm & Bố cục mới',
       items: [
-        'Sắp xếp lại toàn bộ bố cục và chức năng: đưa chuyển chế độ bảng tin trực tiếp vào tab Cộng đồng, gom Tài khoản thành Hồ sơ & Bảo mật, Đóng góp từ, Dự án & Logo và tinh gọn Mục lục cùng Cài đặt.',
-        'Thiết kế lại hoàn toàn giao diện theo phong cách biên tập sạch sẽ (chữ Be Vietnam Pro kết hợp Lora & JetBrains Mono), bảng màu giấy ấm hài hòa trên cả Sáng/Tối.',
-        'Loại bỏ các khung viền phụ rườm rà, thẻ trang trí rối mắt và bảng xếp hạng tiếng Anh trùng lặp; đồng bộ hoàn toàn sang Tiếng Việt.',
-        'Bổ sung thanh điều hướng cạnh trái trên màn hình máy tính/máy tính bảng rộng và thanh điều hướng gọn gàng trên điện thoại.'
+        'Tích hợp bộ chuyển nhanh bảng tin (Tất cả, Đang theo dõi, Đã thích, Đã lưu) ngay tại tab Cộng đồng.',
+        'Phân chia khu vực Tài khoản thành các mục gọn gàng: Hồ sơ & Bảo mật, Đóng góp từ, Dự án & Logo và Cài đặt.',
+        'Hỗ trợ thanh điều hướng cạnh trái trên màn hình máy tính và máy tính bảng rộng.'
       ]
     },
     {
       version: 'v3.17.1',
-      date: 'Giáng Sinh',
+      date: 'Cá nhân hóa',
       items: [
-        'Vẽ lại logo Chữ J Sấm Sét liền một khối chuẩn dáng chữ J với tia sét đánh xuống bên trái.',
-        'Đổi tùy chọn nhạc trên pop-up thành Tắt âm khi tắt pop-up hoặc Giữ nguyên âm thanh dù tắt pop-up.',
-        'Gỡ bớt mục Cài đặt khỏi Mục lục, gom gọn vào duy nhất tab Tài khoản.'
+        'Ra mắt logo chính thức Chữ J Sấm Sét liền khối đại diện cho tốc độ của JraiFast.',
+        'Thêm tùy chọn tắt âm khi đóng thông báo chào mừng hoặc giữ nguyên nhạc nền dù đã tắt pop-up.'
       ]
     },
     {
       version: 'v3.17',
-      date: 'Giáng Sinh',
+      date: 'Nhắn tin & Thông báo mới',
       items: [
-        'Sửa lỗi gửi tin nhắn giữa các thành viên, thêm mục Tin nhắn chờ cho người lạ (Chấp nhận / Từ chối) và gửi ảnh, video dưới 30s, ghi âm giọng nói.',
-        'Thêm chuông Thông báo theo thời gian thực khi người đang theo dõi đăng bài, có lượt thích, bình luận hoặc người theo dõi mới.',
-        'Thêm trung tâm Cài đặt trong Tài khoản: tùy chỉnh kích cỡ chữ toàn ứng dụng, âm thanh, thông báo và lịch sử các phiên bản.',
-        'Cân chỉnh lại thanh tiêu đề cho màn hình hẹp (320px–420px) và giữ khung nhìn ổn định khi bật bàn phím điện thoại.'
+        'Ra mắt hộp thư Tin nhắn chờ cho người lạ với thao tác Chấp nhận hoặc Từ chối.',
+        'Hỗ trợ gửi ảnh, video dưới 30 giây và ghi âm giọng nói trực tiếp trong khung chat.',
+        'Thêm chuông Thông báo theo thời gian thực khi tài khoản theo dõi đăng bài, có lượt thích, bình luận hoặc người theo dõi mới.',
+        'Ra mắt trung tâm Cài đặt trong Tài khoản: tùy chỉnh cỡ chữ toàn ứng dụng, tốc độ phát âm, thông báo và nhật ký tính năng qua các phiên bản.'
       ]
     },
     {
       version: 'v3.16',
-      date: 'Giáng Sinh',
+      date: 'Bạn bè & Nhắn tin',
       items: [
-        'Bổ sung 2 mẫu logo chính thức JraiFast (Chữ J Sấm Sét & Cánh Én Nhà Rông).',
-        'Thêm hệ thống kết bạn khi theo dõi lẫn nhau và nhắn tin trực tiếp với bạn bè.',
-        'Cập nhật màn hình đăng nhập/đăng ký bằng tên tài khoản và liên kết Google.'
+        'Ra mắt tính năng Kết bạn tự động khi hai người theo dõi lẫn nhau.',
+        'Thêm chức năng Nhắn tin trực tiếp 1-1 giữa các thành viên.',
+        'Hỗ trợ đăng nhập và đăng ký bằng Tên tài khoản riêng cùng tùy chọn liên kết Google.'
       ]
     },
     {
       version: 'v3.15',
-      date: 'Mùa đông',
+      date: 'Điều hướng & Hiệu ứng',
       items: [
-        'Nâng cấp nút quay lại (Back) lưu tối đa 5 thao tác gần nhất trong ứng dụng.',
-        'Tối ưu hiệu ứng animation lưu, thả tim, theo dõi và sửa lỗi lệch tag trong bài viết.'
+        'Bổ sung nút Quay lại (Back) thông minh ghi nhớ lịch sử thao tác trong ứng dụng.',
+        'Thêm hiệu ứng động tương tác khi thả tim, lưu bài viết, lưu từ vựng và theo dõi thành viên.'
       ]
     },
     {
       version: 'v3.14',
-      date: 'Mùa đông',
+      date: 'Chào mừng lễ hội',
       items: [
-        'Làm mới hộp thoại chào mừng đồng bộ giao diện ứng dụng và thêm nhạc nền Giáng Sinh nhẹ nhàng.'
+        'Ra mắt hộp thoại chào mừng phiên bản mới đi kèm nhạc nền Giáng Sinh nhẹ nhàng.'
       ]
     },
     {
       version: 'v3.13',
-      date: 'Cập nhật kho nhãn dán',
+      date: 'Kho nhãn dán mới',
       items: [
-        'Mở rộng kho nhãn dán BugCat Capoo, Thỏ Bun, Tonton, Mèo Cute, Giáng Sinh cùng tìm kiếm nhanh.'
+        'Mở rộng kho nhãn dán BugCat Capoo, Thỏ Bun, Tonton, Mèo Cute, Giáng Sinh cùng công cụ tìm kiếm nhanh.'
       ]
     },
     {
       version: 'v3.12',
-      date: 'Cập nhật cộng đồng',
+      date: 'Bình luận đa phương tiện',
       items: [
-        'Cho phép đính kèm ảnh, video ngắn dưới 10 giây và nhãn dán trong bình luận.',
-        'Thêm hiệu ứng tuyết rơi Giáng Sinh và cho phép thành viên gửi nhãn dán chờ duyệt.'
+        'Cho phép đính kèm ảnh, video ngắn dưới 10 giây và nhãn dán ngay trong bình luận.',
+        'Thêm hiệu ứng tuyết rơi mùa đông và cho phép thành viên đóng góp nhãn dán mới.'
       ]
     },
     {
       version: 'v3.0',
-      date: 'Nền tảng đám mây',
+      date: 'Đồng bộ đám mây',
       items: [
-        'Chuyển đổi sang Firebase Firestore đồng bộ tài khoản, Bảng Vàng, kiểm duyệt AI và Mục lục cộng đồng.'
+        'Đồng bộ trực tuyến tài khoản, Bảng Vàng và Cộng đồng theo thời gian thực.'
       ]
     },
     {
       version: 'v2.0',
-      date: 'Luyện tập & BXH',
+      date: 'Học tập & BXH',
       items: [
-        'Ra mắt chế độ học từ vựng 10 từ ngẫu nhiên, từ đã lưu và bảng xếp hạng đóng góp hàng tháng.'
+        'Ra mắt chế độ học từ vựng 10 từ ngẫu nhiên, mục Từ đã lưu và Bảng Xếp Hạng đóng góp hàng tháng.'
       ]
     },
     {
       version: 'v1.0',
       date: 'Khởi đầu',
       items: [
-        'Phiên bản đầu tiên của từ điển song ngữ Việt – Jrai JraiFast hỗ trợ phát âm.'
+        'Ra mắt từ điển song ngữ Việt – Jrai JraiFast hỗ trợ tra cứu nhanh và phát âm từng từ.'
       ]
     }
   ];
@@ -545,11 +567,9 @@ import {
     const safeKey = sanitizeGlobalAppFont(fontKey);
     const cfg = getGlobalAppFontConfig(safeKey);
     const root = document.documentElement;
-    root.style.setProperty('--font-family', cfg.fontFamily);
-    root.style.setProperty(
-      '--font-serif',
-      safeKey === 'be_vietnam_pro' ? "'Lora', Georgia, serif" : (cfg.headingFamily || cfg.fontFamily)
-    );
+    const unifiedFamily = cfg.fontFamily;
+    root.style.setProperty('--font-family', unifiedFamily);
+    root.style.setProperty('--font-serif', cfg.headingFamily || unifiedFamily);
     if (persistCache) {
       try {
         localStorage.setItem(GLOBAL_FONT_STORAGE_KEY, safeKey);
@@ -573,7 +593,7 @@ import {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
 
     if (ui.mode === 'default') {
-      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#0D1017' : '#F6F5F0');
+      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#080D18' : '#F6F5F0');
       return;
     }
 
@@ -588,7 +608,7 @@ import {
       root.style.setProperty('--accent-soft', accentSoft);
       root.style.setProperty('--accent-fg', accentFg);
       root.style.setProperty('--border-focus', accent);
-      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#0D1017' : '#F6F5F0');
+      if (metaTheme) metaTheme.setAttribute('content', isDarkTheme ? '#080D18' : '#F6F5F0');
       return;
     }
 
@@ -656,6 +676,7 @@ import {
         notifEngagement: typeof raw.notifEngagement === 'boolean' ? raw.notifEngagement : DEFAULT_APP_SETTINGS.notifEngagement,
         notifFollowUser: typeof raw.notifFollowUser === 'boolean' ? raw.notifFollowUser : DEFAULT_APP_SETTINGS.notifFollowUser,
         allowStrangerRequests: typeof raw.allowStrangerRequests === 'boolean' ? raw.allowStrangerRequests : DEFAULT_APP_SETTINGS.allowStrangerRequests,
+        navStyle: raw.navStyle === 'glass' ? 'glass' : 'notch',
         uiTheme: sanitizeUiTheme(raw.uiTheme)
       };
     } catch {
@@ -676,6 +697,16 @@ import {
     root.setAttribute('data-snowfall', s.snowfall ? 'on' : 'off');
     root.setAttribute('data-reduced-motion', s.reducedMotion ? 'on' : 'off');
     applyUiThemeToRoot();
+
+    const navEl = el?.bottomNav || document.getElementById('bottom-nav');
+    if (navEl) {
+      const styleMode = s.navStyle === 'glass' ? 'glass' : 'notch';
+      navEl.setAttribute('data-nav-style', styleMode);
+      navEl.classList.remove('is-dragging-glass');
+      if (typeof syncBottomNavGeometry === 'function') {
+        syncBottomNavGeometry(true);
+      }
+    }
   }
 
   // ==========================================================================
@@ -688,7 +719,7 @@ import {
     direction: 'vi-jrai', // 'vi-jrai' hoặc 'jrai-vi'
     currentMatchedWord: null,
     theme: localStorage.getItem('app_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
-    brandLogo: localStorage.getItem('jraifast_brand_logo') || 'j-lightning',
+    brandLogo: 'j-lightning',
 
     // 2-Phase 10-word recall practice
     quiz: {
@@ -740,6 +771,17 @@ import {
     stickers: [],
     activeTagFilter: 'all',
     activeFeedView: 'all', // 'all' | 'following' | 'liked' | 'saved'
+    commSearchQuery: '',
+    commSearchViewMode: 'discovery', // 'discovery' | 'autocomplete' | 'results'
+    commSearchResultTab: 'top', // 'top' | 'posts' | 'videos' | 'photos' | 'users' | 'words'
+    commSearchTrendingTab: 'topics', // 'topics' | 'creators'
+    commSearchSort: 'relevance', // 'relevance' | 'newest' | 'top'
+    commSuggestShuffleSeed: 0,
+    commRecentSearches: [],
+    jraiKbOpen: false,
+    jraiKbShift: false,
+    jraiKbMode: 'abc',
+    jraiKbTargetEl: null,
     activeDetailThreadId: null,
     detailReplySort: 'top', // 'top' | 'newest'
     pendingThreadMedia: [], // Array<{ id, type, file, previewUrl }>
@@ -858,6 +900,27 @@ import {
     quickTagsContainer: document.getElementById('quick-tags-container'),
 
     // Tab 2: Cộng đồng (Mục lục thảo luận)
+    btnOpenCommunitySearch: document.getElementById('btn-open-community-search'),
+    commSearchTriggerText: document.getElementById('comm-search-trigger-text'),
+    communitySearchPage: document.getElementById('community-search-page'),
+    btnCloseCommunitySearch: document.getElementById('btn-close-community-search'),
+    commSearchInput: document.getElementById('comm-search-input'),
+    btnClearCommSearch: document.getElementById('btn-clear-comm-search'),
+    btnSubmitCommSearch: document.getElementById('btn-submit-comm-search'),
+    commSpMoreWrap: document.getElementById('comm-sp-more-wrap'),
+    btnCommSearchMore: document.getElementById('btn-comm-search-more'),
+    commSearchSortPopover: document.getElementById('comm-search-sort-popover'),
+    commSearchDiscoveryView: document.getElementById('comm-search-discovery-view'),
+    commSpRecentWrap: document.getElementById('comm-sp-recent-wrap'),
+    btnRefreshCommSuggestions: document.getElementById('btn-refresh-comm-suggestions'),
+    commSpYouMayLikeList: document.getElementById('comm-sp-you-may-like-list'),
+    commSpTrendingTabs: document.getElementById('comm-sp-trending-tabs'),
+    commSpTrendingList: document.getElementById('comm-sp-trending-list'),
+    commSearchAutocompleteView: document.getElementById('comm-search-autocomplete-view'),
+    commSpAutocompleteList: document.getElementById('comm-sp-autocomplete-list'),
+    commSearchResultsView: document.getElementById('comm-search-results-view'),
+    commSearchResultTabs: document.getElementById('comm-search-result-tabs'),
+    commSearchResultsBody: document.getElementById('comm-search-results-body'),
     commFeedTabs: document.getElementById('comm-feed-tabs'),
     commTagFilterList: document.getElementById('comm-tag-filter-list'),
     feedViewBanner: document.getElementById('feed-view-banner'),
@@ -984,6 +1047,8 @@ import {
     btnClearUserWords: document.getElementById('btn-clear-user-words'),
 
     // Navigation
+    bottomNav: document.getElementById('bottom-nav'),
+    navGlassOrb: document.getElementById('nav-glass-orb'),
     navItems: document.querySelectorAll('.nav-item'),
     navAdminPendingDot: document.getElementById('nav-admin-pending-dot'),
     tabPanels: document.querySelectorAll('.tab-panel'),
@@ -1130,6 +1195,8 @@ import {
     toggleNotifEngagement: document.getElementById('toggle-notif-engagement'),
     toggleNotifFollowUser: document.getElementById('toggle-notif-follow-user'),
     toggleSettingStrangerRequests: document.getElementById('toggle-setting-stranger-requests'),
+    navStyleActiveBadge: document.getElementById('nav-style-active-badge'),
+    settingsNavStyleGrid: document.getElementById('settings-nav-style-grid'),
     btnResetAppSettings: document.getElementById('btn-reset-app-settings'),
     settingsChangelogList: document.getElementById('settings-changelog-list'),
 
@@ -1235,7 +1302,13 @@ import {
     custBadgeGradFrom: document.getElementById('cust-badge-grad-from'),
     custBadgeGradTo: document.getElementById('cust-badge-grad-to'),
     btnResetMilestoneColors: document.getElementById('btn-reset-milestone-colors'),
-    btnCancelCust: document.getElementById('btn-cancel-cust')
+    btnCancelCust: document.getElementById('btn-cancel-cust'),
+
+    // Jrai Virtual Keyboard Dock
+    jraiKeyboardDock: document.getElementById('jrai-keyboard-dock'),
+    jraiKbTargetHint: document.getElementById('jrai-kb-target-hint'),
+    jraiKbRows: document.getElementById('jrai-kb-rows'),
+    btnCloseJraiKb: document.getElementById('btn-close-jrai-kb')
   };
 
   // ==========================================================================
@@ -1275,9 +1348,7 @@ import {
     el.btnTheme?.addEventListener('click', () => {
       const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
       if (el.btnTheme) {
-        el.btnTheme.classList.remove('is-switching');
-        void el.btnTheme.offsetWidth;
-        el.btnTheme.classList.add('is-switching');
+        restartAnimClass(el.btnTheme, 'is-switching');
         if (themeAnimTimer) clearTimeout(themeAnimTimer);
         themeAnimTimer = setTimeout(() => el.btnTheme?.classList.remove('is-switching'), 560);
       }
@@ -1438,6 +1509,7 @@ import {
           state.savedThreadIds = Array.isArray(savedIds) ? savedIds : [];
           updateFeedDrawerCounts();
           renderThreadsFeed();
+          if (typeof renderCommSearchPageIfOpen === 'function') renderCommSearchPageIfOpen();
           if (state.activeDetailThreadId) {
             renderThreadDetailPage();
           }
@@ -1542,6 +1614,7 @@ import {
         }
         renderLeaderboard();
         renderThreadsFeed();
+        if (typeof renderCommSearchPageIfOpen === 'function') renderCommSearchPageIfOpen();
         if (state.activeDetailThreadId) {
           renderThreadDetailPage();
         }
@@ -1593,6 +1666,7 @@ import {
       if (state.activeFeedView === 'following') {
         renderThreadsFeed();
       }
+      if (typeof renderCommSearchPageIfOpen === 'function') renderCommSearchPageIfOpen();
       if (state.activeDetailThreadId) {
         renderThreadDetailPage();
       }
@@ -2050,6 +2124,7 @@ import {
         }
       }
       renderThreadsFeed();
+      if (typeof renderCommSearchPageIfOpen === 'function') renderCommSearchPageIfOpen();
       if (state.activeDetailThreadId) {
         const activeThread = state.threads.find(t => t.id === state.activeDetailThreadId);
         if (activeThread) {
@@ -2310,9 +2385,7 @@ import {
 
   function applyPulseToButtons(selector, animClass) {
     document.querySelectorAll(selector).forEach(btn => {
-      btn.classList.remove(animClass);
-      void btn.offsetWidth;
-      btn.classList.add(animClass);
+      restartAnimClass(btn, animClass);
     });
   }
 
@@ -2371,9 +2444,7 @@ import {
     state.recentlyAnimatedFavWordId = wordId || null;
     if (state.favAnimTimer) clearTimeout(state.favAnimTimer);
     if (el.btnFavTarget) {
-      el.btnFavTarget.classList.remove('is-animating-save');
-      void el.btnFavTarget.offsetWidth;
-      el.btnFavTarget.classList.add('is-animating-save');
+      restartAnimClass(el.btnFavTarget, 'is-animating-save');
     }
     if (wordId) {
       applyPulseToButtons(`[data-browse-fav-id="${wordId}"]`, 'is-animating-save');
@@ -2663,7 +2734,7 @@ import {
     }
   }
 
-  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_4_1_snooze_until';
+  const WELCOME_SNOOZE_KEY = 'jraifast_welcome_4_5_snooze_until';
   let welcomeAudioUnlockCleanup = null;
   let welcomeAudioStateBound = false;
 
@@ -3281,6 +3352,14 @@ import {
     }
   }
 
+  function syncDetailPageBodyLock() {
+    const anyFullPageOpen =
+      isOverlayVisible(el.threadDetailPage) ||
+      isOverlayVisible(el.messagesPage) ||
+      isOverlayVisible(el.communitySearchPage);
+    document.body.classList.toggle('detail-page-open', Boolean(anyFullPageOpen));
+  }
+
   // ==========================================================================
   // TRANG CHI TIẾT BÀI VIẾT & BÌNH LUẬN
   // ==========================================================================
@@ -3296,7 +3375,7 @@ import {
 
     if (el.threadDetailPage) {
       showOverlay(el.threadDetailPage);
-      document.body.classList.add('detail-page-open');
+      syncDetailPageBodyLock();
     }
     if (el.detailReplyAvatar) {
       el.detailReplyAvatar.innerHTML = renderUserAvatarHtml(state.currentUser, 32);
@@ -3315,7 +3394,7 @@ import {
     state.editingThreadId = null;
     clearPendingReplyAttachments();
     animateHideOverlay(el.threadDetailPage, () => {
-      document.body.classList.remove('detail-page-open');
+      syncDetailPageBodyLock();
     }, 185);
   }
 
@@ -4170,6 +4249,14 @@ import {
       btn.classList.toggle('active', Math.abs(target - ttsRate) < 0.04);
     });
 
+    const navStyleMode = s.navStyle === 'glass' ? 'glass' : 'notch';
+    if (el.navStyleActiveBadge) {
+      el.navStyleActiveBadge.textContent = navStyleMode === 'glass' ? 'Dạng 2' : 'Dạng 1';
+    }
+    el.settingsNavStyleGrid?.querySelectorAll('[data-nav-style-choice]').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-nav-style-choice') === navStyleMode);
+    });
+
     syncWelcomeAudioButton();
     syncUiThemeSettingsUI();
   }
@@ -4298,6 +4385,14 @@ import {
       updateSettingField('allowStrangerRequests', Boolean(e.target.checked));
       updateHeaderUnreadIndicators();
       updateFeedDrawerCounts();
+    });
+
+    el.settingsNavStyleGrid?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-nav-style-choice]');
+      if (!btn) return;
+      const choice = btn.getAttribute('data-nav-style-choice') === 'glass' ? 'glass' : 'notch';
+      updateSettingField('navStyle', choice);
+      showToast(choice === 'glass' ? 'Đã chọn thanh công cụ Lơ lửng trượt kính.' : 'Đã chọn thanh công cụ Khuyết nổi tròn.');
     });
 
     el.btnSettingsStopBgm?.addEventListener('click', () => {
@@ -5407,7 +5502,7 @@ import {
       return;
     }
     showOverlay(el.messagesPage);
-    document.body.classList.add('detail-page-open');
+    syncDetailPageBodyLock();
     if (targetFriendUid) {
       openChatWithFriend(targetFriendUid);
     } else {
@@ -5426,7 +5521,7 @@ import {
     state.activeChatConvId = null;
     state.activeChatMessages = [];
     animateHideOverlay(el.messagesPage, () => {
-      document.body.classList.remove('detail-page-open');
+      syncDetailPageBodyLock();
     }, 185);
   }
 
@@ -5534,6 +5629,1128 @@ import {
     }, 160);
   }
 
+  // ==========================================================================
+  // DEDICATED COMMUNITY SEARCH PAGE & SMART RANKING ENGINE
+  // ==========================================================================
+  const COMM_RECENT_SEARCHES_KEY = 'jraifast_comm_recent_searches_v1';
+
+  function loadCommRecentSearches() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(COMM_RECENT_SEARCHES_KEY) || '[]');
+      return Array.isArray(parsed)
+        ? parsed.map(x => String(x || '').trim()).filter(Boolean).slice(0, 8)
+        : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persistCommRecentSearches(list) {
+    try {
+      localStorage.setItem(COMM_RECENT_SEARCHES_KEY, JSON.stringify((list || []).slice(0, 8)));
+    } catch {}
+  }
+
+  function saveCommRecentSearch(rawQuery) {
+    const cleaned = String(rawQuery || '').trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 1) return;
+    const norm = normalizeCommSearchText(cleaned);
+    const next = [cleaned, ...(state.commRecentSearches || []).filter(item => normalizeCommSearchText(item) !== norm)].slice(0, 8);
+    state.commRecentSearches = next;
+    persistCommRecentSearches(next);
+  }
+
+  function clearCommRecentSearches() {
+    state.commRecentSearches = [];
+    persistCommRecentSearches([]);
+    if (state.commSearchViewMode === 'discovery') {
+      renderCommSearchDiscovery();
+    }
+  }
+
+  function normalizeCommChar(ch) {
+    if (!ch) return '';
+    if (ch === 'đ' || ch === 'Đ') return 'd';
+    if (ch === 'ƀ' || ch === 'Ƀ' || ch === 'ᵬ' || ch === 'Ᵽ') return 'b';
+    if (ch === 'ӑ' || ch === 'Ӑ') return 'a';
+    return ch
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function normalizeCommSearchText(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[ƀɃᵬⱣ]/g, 'b')
+      .replace(/[ӑӐ]/g, 'a')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function tokenizeCommSearch(rawQuery) {
+    const clean = String(rawQuery || '').trim();
+    if (!clean) return [];
+    return clean
+      .split(/\s+/)
+      .map(tok => tok.replace(/^[@#]+/, ''))
+      .map(normalizeCommSearchText)
+      .filter(Boolean);
+  }
+
+  function highlightMatchedTerms(rawText, rawQuery) {
+    const text = String(rawText || '');
+    const query = String(rawQuery || '').trim();
+    if (!text) return '';
+    if (!query) return escapeHTML(text);
+
+    const tokens = Array.from(new Set(tokenizeCommSearch(query))).filter(t => t.length >= 1);
+    if (tokens.length === 0) return escapeHTML(text);
+
+    let normStr = '';
+    const normToOrigStart = [];
+    const normToOrigEnd = [];
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      const folded = normalizeCommChar(ch);
+      for (let k = 0; k < folded.length; k++) {
+        normStr += folded[k];
+        normToOrigStart.push(i);
+        normToOrigEnd.push(i + 1);
+      }
+    }
+    if (!normStr) return escapeHTML(text);
+
+    const ranges = [];
+    tokens.forEach(tok => {
+      let from = 0;
+      while (from < normStr.length) {
+        const hitIdx = normStr.indexOf(tok, from);
+        if (hitIdx === -1) break;
+        const startOrig = normToOrigStart[hitIdx];
+        const endOrig = normToOrigEnd[hitIdx + tok.length - 1];
+        if (typeof startOrig === 'number' && typeof endOrig === 'number' && endOrig > startOrig) {
+          ranges.push([startOrig, endOrig]);
+        }
+        from = hitIdx + tok.length;
+      }
+    });
+
+    if (ranges.length === 0) return escapeHTML(text);
+    ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [ranges[0]];
+    for (let i = 1; i < ranges.length; i++) {
+      const prev = merged[merged.length - 1];
+      const cur = ranges[i];
+      if (cur[0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], cur[1]);
+      } else {
+        merged.push(cur);
+      }
+    }
+
+    let out = '';
+    let cursor = 0;
+    merged.forEach(([start, end]) => {
+      if (start > cursor) out += escapeHTML(text.slice(cursor, start));
+      out += `<mark class="comm-search-highlight">${escapeHTML(text.slice(start, end))}</mark>`;
+      cursor = end;
+    });
+    if (cursor < text.length) out += escapeHTML(text.slice(cursor));
+    return out;
+  }
+
+  function getUserFollowerCount(uid) {
+    if (!uid) return 0;
+    return state.followEdges.filter(e => e.targetUid === uid).length;
+  }
+
+  function scoreAndRankUsers(usersList, rawQuery, sortMode = 'relevance') {
+    const trimmed = String(rawQuery || '').trim();
+    const isAtQuery = trimmed.startsWith('@');
+    const cleanRawLower = trimmed.replace(/^@+/, '').toLowerCase();
+    const normFull = normalizeCommSearchText(trimmed.replace(/^@+/, ''));
+    const tokens = tokenizeCommSearch(trimmed);
+    const myUid = state.currentUser?.id || '';
+
+    const ranked = [];
+    (usersList || []).forEach(user => {
+      if (!user || !user.id) return;
+      const displayName = String(user.name || '');
+      const username = String(user.username || '');
+      const normName = normalizeCommSearchText(displayName);
+      const normUser = normalizeCommSearchText(username);
+      const lowerName = displayName.toLowerCase();
+      const lowerUser = username.toLowerCase();
+      const followersCount = getUserFollowerCount(user.id);
+      const postsCount = getUserPostsCount(user.id);
+      const pointsAll = Number(user.pointsAll || 0);
+      const wordsAdded = Number(user.wordsAdded || 0);
+      const authorityBoost = Math.log1p(followersCount * 3 + pointsAll * 1.2 + wordsAdded * 2 + postsCount * 2) * 4;
+      const followingBoost = myUid && isFollowingUid(myUid, user.id) ? 14 : 0;
+
+      let textScore = 0;
+      if (normFull) {
+        if (normUser && normUser === normFull) textScore += 160;
+        else if (normName === normFull) textScore += 145;
+        else if (normUser && normUser.startsWith(normFull)) textScore += 110;
+        else if (normName.startsWith(normFull)) textScore += 98;
+        else if (normName.includes(` ${normFull}`)) textScore += 74;
+        else if ((normUser && normUser.includes(normFull)) || normName.includes(normFull)) textScore += 52;
+
+        if (lowerUser && lowerUser === cleanRawLower) textScore += 28;
+        else if (lowerName === cleanRawLower) textScore += 24;
+        else if (lowerName.includes(cleanRawLower) || (lowerUser && lowerUser.includes(cleanRawLower))) textScore += 12;
+
+        if (tokens.length > 0) {
+          const hay = `${normName} ${normUser}`.trim();
+          let matchedTokens = 0;
+          tokens.forEach(tok => {
+            if (hay.includes(tok)) {
+              matchedTokens += 1;
+              if (normName.split(' ').some(w => w.startsWith(tok)) || (normUser && normUser.startsWith(tok))) {
+                textScore += 22;
+              } else {
+                textScore += 12;
+              }
+            }
+          });
+          if (matchedTokens === 0 && textScore === 0) return;
+          textScore += (matchedTokens / tokens.length) * 35;
+        }
+        if (isAtQuery && normUser && normUser.includes(normFull)) {
+          textScore += 30;
+        }
+        if (textScore <= 0) return;
+      }
+
+      const finalScore =
+        sortMode === 'top'
+          ? authorityBoost * 4 + textScore * 0.4 + followersCount * 2 + pointsAll
+          : sortMode === 'newest'
+            ? Number(user.createdAt || 0)
+            : textScore + authorityBoost + followingBoost;
+
+      ranked.push({
+        user,
+        followersCount,
+        postsCount,
+        pointsAll,
+        score: finalScore
+      });
+    });
+
+    ranked.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.followersCount !== a.followersCount) return b.followersCount - a.followersCount;
+      return b.pointsAll - a.pointsAll;
+    });
+
+    return ranked;
+  }
+
+  function scoreThreadSearch(thread, rawQuery, sortMode = 'relevance') {
+    const trimmed = String(rawQuery || '').trim();
+    const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+    const repliesList = Array.isArray(thread.replies) ? thread.replies : [];
+    const repliesCount = repliesList.length;
+    const ageHours = Math.max(0, (Date.now() - Number(thread.createdAt || Date.now())) / 3600000);
+    const gravityScore = ((likesCount * 2.2 + repliesCount * 3.1 + (thread.isPinned ? 2 : 0)) + 1) / Math.pow(ageHours + 2, 1.12);
+
+    if (!trimmed) {
+      if (sortMode === 'top') return gravityScore * 100 + likesCount * 3 + repliesCount * 4;
+      return Number(thread.createdAt || 0);
+    }
+
+    const isTagQuery = trimmed.startsWith('#');
+    const isAtQuery = trimmed.startsWith('@');
+    const cleanLower = trimmed.replace(/^[@#]+/, '').toLowerCase();
+    const normFull = normalizeCommSearchText(trimmed.replace(/^[@#]+/, ''));
+    const tokens = tokenizeCommSearch(trimmed);
+
+    const authorUser = state.users.find(
+      u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName
+    );
+    const normContent = normalizeCommSearchText(thread.content || '');
+    const normTag = normalizeCommSearchText(thread.tag || '');
+    const normAuthor = normalizeCommSearchText(authorUser ? authorUser.name : (thread.authorName || ''));
+    const normAuthorUsername = normalizeCommSearchText(authorUser?.username || '');
+    const normReplies = normalizeCommSearchText(repliesList.map(r => `${r.authorName || ''} ${r.text || ''}`).join(' '));
+
+    let textScore = 0;
+    if (normFull) {
+      if (normTag && normTag === normFull) textScore += 130;
+      else if (normTag && normTag.includes(normFull)) textScore += 75;
+
+      if (normContent === normFull) textScore += 140;
+      else if (normContent.startsWith(normFull)) textScore += 88;
+      else if (normContent.includes(` ${normFull}`)) textScore += 68;
+      else if (normContent.includes(normFull)) textScore += 54;
+
+      if (normAuthor === normFull || (normAuthorUsername && normAuthorUsername === normFull)) textScore += 96;
+      else if (normAuthor.includes(normFull) || (normAuthorUsername && normAuthorUsername.includes(normFull))) textScore += 50;
+
+      if (normReplies && normReplies.includes(normFull)) textScore += 22;
+
+      if ((thread.content || '').toLowerCase().includes(cleanLower)) textScore += 16;
+    }
+
+    if (tokens.length > 0) {
+      const combined = `${normContent} ${normTag} ${normAuthor} ${normAuthorUsername} ${normReplies}`;
+      let matched = 0;
+      tokens.forEach(tok => {
+        if (normTag.includes(tok)) {
+          textScore += 28;
+          matched += 1;
+        } else if (normContent.includes(tok)) {
+          textScore += 22;
+          matched += 1;
+        } else if (normAuthor.includes(tok) || (normAuthorUsername && normAuthorUsername.includes(tok))) {
+          textScore += 18;
+          matched += 1;
+        } else if (normReplies.includes(tok)) {
+          textScore += 10;
+          matched += 1;
+        } else if (combined.includes(tok)) {
+          matched += 1;
+          textScore += 8;
+        }
+      });
+      if (matched === 0 && textScore === 0) return -1;
+      textScore += (matched / tokens.length) * 32;
+    }
+
+    if (isTagQuery && normTag.includes(normFull)) textScore += 40;
+    if (isAtQuery && (normAuthorUsername.includes(normFull) || normAuthor.includes(normFull))) textScore += 40;
+
+    if (textScore <= 0) return -1;
+
+    if (sortMode === 'newest') return Number(thread.createdAt || 0);
+    if (sortMode === 'top') return gravityScore * 120 + likesCount * 4 + repliesCount * 5 + textScore * 0.25;
+    return textScore + Math.min(35, gravityScore * 8) + Math.max(0, 12 - ageHours * 0.08);
+  }
+
+  function scoreDictionaryWordMatch(item, rawQuery) {
+    const trimmed = String(rawQuery || '').trim();
+    if (!trimmed) return 1;
+    const normQ = normalizeCommSearchText(trimmed.replace(/^[@#]+/, ''));
+    const tokens = tokenizeCommSearch(trimmed);
+    const jrai = normalizeCommSearchText(item.tiengJrai || '');
+    const viet = normalizeCommSearchText(item.tiengViet || '');
+    const pos = normalizeCommSearchText(item.loaiTu || '');
+    const exJrai = normalizeCommSearchText(item.viDuJrai || '');
+    const exViet = normalizeCommSearchText(item.viDuViet || '');
+
+    let sc = 0;
+    if (normQ) {
+      if (jrai === normQ || viet === normQ) sc += 150;
+      else if (jrai.startsWith(normQ) || viet.startsWith(normQ)) sc += 95;
+      else if (jrai.includes(` ${normQ}`) || viet.includes(` ${normQ}`)) sc += 70;
+      else if (jrai.includes(normQ) || viet.includes(normQ)) sc += 52;
+      else if (exJrai.includes(normQ) || exViet.includes(normQ) || pos.includes(normQ)) sc += 24;
+    }
+    if (tokens.length > 0) {
+      const hay = `${jrai} ${viet} ${pos} ${exJrai} ${exViet}`;
+      let hits = 0;
+      tokens.forEach(tok => {
+        if (jrai.includes(tok) || viet.includes(tok)) {
+          sc += 24;
+          hits += 1;
+        } else if (hay.includes(tok)) {
+          sc += 10;
+          hits += 1;
+        }
+      });
+      if (hits === 0 && sc === 0) return -1;
+      sc += (hits / tokens.length) * 28;
+    }
+    return sc > 0 ? sc : -1;
+  }
+
+  function renderSearchUserCardHtml(entry, rawQuery = '') {
+    const { user, followersCount, postsCount, pointsAll } = entry;
+    const myUid = state.currentUser?.id || '';
+    const attrs = getStyledNameAttrs(user);
+    const badges = getUserBadges(user, false, getUserBadgeStats(user.id), state.systemOverrides);
+    const badgesHtml = badges.slice(0, 3).map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+    const isMe = Boolean(myUid && myUid === user.id);
+    const following = Boolean(myUid && !isMe && isFollowingUid(myUid, user.id));
+    const mutual = Boolean(myUid && !isMe && isMutualFriend(myUid, user.id));
+    const handleHtml = user.username
+      ? `@${rawQuery ? highlightMatchedTerms(user.username, rawQuery) : escapeHTML(user.username)}`
+      : '';
+    const subParts = [
+      handleHtml,
+      `${followersCount} theo dõi`,
+      `${postsCount} bài đăng`,
+      `${pointsAll} điểm`
+    ].filter(Boolean);
+
+    return `
+      <div class="comm-user-search-card" data-search-user-id="${escapeHTML(user.id)}">
+        <div class="comm-user-search-main">
+          ${renderUserAvatarHtml(user, 42)}
+          <div class="comm-user-search-meta">
+            <div class="comm-user-search-name-row">
+              <span class="comm-user-search-name ${attrs.className}"${attrs.styleAttr}>${
+                rawQuery
+                  ? highlightMatchedTerms(user.name || 'Thành viên', rawQuery)
+                  : renderStyledNameHtml(user.name || 'Thành viên', user)
+              }</span>
+              ${badgesHtml}
+            </div>
+            <div class="comm-user-search-sub">${subParts.join(' · ')}</div>
+          </div>
+        </div>
+        ${isMe
+          ? `<span class="badge-chip-label">Bạn</span>`
+          : `<button type="button" class="btn-follow-inline ${following ? 'following' : ''}" data-search-follow-uid="${escapeHTML(user.id)}">${
+              mutual ? 'Bạn bè' : following ? 'Đang theo dõi' : '+ Theo dõi'
+            }</button>`}
+      </div>
+    `;
+  }
+
+  function bindSearchUserCardsEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.comm-user-search-card[data-search-user-id]').forEach(card => {
+      card.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-search-follow-uid]')) return;
+        const uid = card.getAttribute('data-search-user-id');
+        if (uid) openUserProfileModal(uid);
+      });
+    });
+    container.querySelectorAll('[data-search-follow-uid]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const uid = btn.getAttribute('data-search-follow-uid');
+        if (uid) toggleFollowTargetUid(uid);
+      });
+    });
+  }
+
+  function seededShuffleList(items, seedNumber) {
+    const arr = [...items];
+    let s = (Number(seedNumber) || 1) * 9301 + 49297;
+    for (let i = arr.length - 1; i > 0; i--) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      const j = s % (i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function buildCommunitySuggestionsPool() {
+    const seenNorm = new Set();
+    const pool = [];
+    const pushItem = (label, query) => {
+      const cleanLabel = String(label || '').trim();
+      const cleanQuery = String(query || cleanLabel).trim();
+      const norm = normalizeCommSearchText(cleanQuery);
+      if (!cleanLabel || !norm || seenNorm.has(norm)) return;
+      seenNorm.add(norm);
+      pool.push({ label: cleanLabel, query: cleanQuery });
+    };
+
+    const viewableThreads = state.threads.filter(canViewThread);
+    const rankedThreads = [...viewableThreads].sort((a, b) => scoreThreadSearch(b, '', 'top') - scoreThreadSearch(a, '', 'top'));
+    rankedThreads.slice(0, 10).forEach(t => {
+      const txt = String(t.content || '').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 4) {
+        const snippet = txt.split(' ').slice(0, 6).join(' ');
+        pushItem(snippet, snippet);
+      }
+      if (t.tag) pushItem(`#${t.tag}`, `#${t.tag}`);
+    });
+
+    ['#hỏi-đáp', '#dịch-thuật', '#ngữ-pháp', '#văn-hóa', '#giao-lưu'].forEach(tag => {
+      pushItem(tag, tag);
+    });
+
+    const topUsers = scoreAndRankUsers(state.users, '', 'top').slice(0, 6);
+    topUsers.forEach(({ user }) => {
+      if (user.username) pushItem(`@${user.username}`, `@${user.username}`);
+      else if (user.name) pushItem(user.name, user.name);
+    });
+
+    ['nhà rông', 'cồng chiêng', 'xin chào', 'cảm ơn', 'học tiếng Jrai', 'amĭ ama'].forEach(phrase => {
+      pushItem(phrase, phrase);
+    });
+
+    if (Array.isArray(state.dictionary) && state.dictionary.length > 0) {
+      state.dictionary.slice(0, 8).forEach(w => {
+        if (w.tiengViet) pushItem(w.tiengViet, w.tiengViet);
+      });
+    }
+
+    return pool;
+  }
+
+  function getTrendArrowSvg() {
+    return `
+      <span class="comm-sp-trend-arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+          <polyline points="16 7 22 7 22 13"/>
+        </svg>
+      </span>
+    `;
+  }
+
+  function renderCommSearchDiscovery() {
+    if (el.commSpRecentWrap) {
+      const recents = state.commRecentSearches || [];
+      if (recents.length === 0) {
+        el.commSpRecentWrap.classList.add('hidden');
+        el.commSpRecentWrap.innerHTML = '';
+      } else {
+        el.commSpRecentWrap.classList.remove('hidden');
+        el.commSpRecentWrap.innerHTML = `
+          <div class="comm-sp-section-head">
+            <h3 class="comm-sp-section-title">Tìm kiếm gần đây</h3>
+            <button type="button" class="comm-sp-refresh-btn" data-clear-recent-sp="1">Xóa tất cả</button>
+          </div>
+          <div class="comm-sp-recent-chips">
+            ${recents.map(q => `<button type="button" class="comm-sp-recent-chip" data-sp-query="${escapeHTML(q)}">${escapeHTML(q)}</button>`).join('')}
+          </div>
+        `;
+        el.commSpRecentWrap.querySelector('[data-clear-recent-sp]')?.addEventListener('click', clearCommRecentSearches);
+        el.commSpRecentWrap.querySelectorAll('[data-sp-query]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const q = btn.getAttribute('data-sp-query') || '';
+            submitCommunitySearch(q);
+          });
+        });
+      }
+    }
+
+    if (el.commSpYouMayLikeList) {
+      const pool = buildCommunitySuggestionsPool();
+      const ordered = state.commSuggestShuffleSeed > 0
+        ? seededShuffleList(pool, state.commSuggestShuffleSeed)
+        : pool;
+      const picks = ordered.slice(0, 8);
+      if (picks.length === 0) {
+        el.commSpYouMayLikeList.innerHTML = '<p class="empty-list-notice">Chưa có gợi ý nào lúc này.</p>';
+      } else {
+        el.commSpYouMayLikeList.innerHTML = picks.map((item, idx) => `
+          <button type="button" class="comm-sp-suggest-row ${idx < 2 ? 'is-hot' : ''}" data-sp-suggest-q="${escapeHTML(item.query)}">
+            <span class="comm-sp-dot" aria-hidden="true"></span>
+            <span>${escapeHTML(item.label)}</span>
+          </button>
+        `).join('');
+        el.commSpYouMayLikeList.querySelectorAll('[data-sp-suggest-q]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const q = btn.getAttribute('data-sp-suggest-q') || '';
+            submitCommunitySearch(q);
+          });
+        });
+      }
+    }
+
+    if (el.commSpTrendingTabs) {
+      el.commSpTrendingTabs.querySelectorAll('[data-trending-tab]').forEach(tabBtn => {
+        const key = tabBtn.getAttribute('data-trending-tab');
+        tabBtn.classList.toggle('active', key === state.commSearchTrendingTab);
+      });
+    }
+
+    if (el.commSpTrendingList) {
+      if (state.commSearchTrendingTab === 'creators') {
+        const creators = scoreAndRankUsers(state.users, '', 'top').slice(0, 8);
+        if (creators.length === 0) {
+          el.commSpTrendingList.innerHTML = '<p class="empty-list-notice">Chưa có thành viên nổi bật.</p>';
+        } else {
+          el.commSpTrendingList.innerHTML = creators.map(({ user, followersCount, postsCount, pointsAll }, idx) => {
+            const handleTxt = user.username ? `@${user.username} · ` : '';
+            const subtitle = `${handleTxt}${followersCount} theo dõi · ${postsCount} bài đăng · ${pointsAll} điểm`;
+            return `
+              <button type="button" class="comm-sp-trend-row ${idx < 3 ? 'is-top' : ''}" data-sp-trend-uid="${escapeHTML(user.id)}">
+                <span class="comm-sp-dot" aria-hidden="true"></span>
+                ${renderUserAvatarHtml(user, 34)}
+                <div class="comm-sp-trend-meta">
+                  <div class="comm-sp-trend-title-line">
+                    <span class="comm-sp-trend-title">${escapeHTML(user.name || 'Thành viên')}</span>
+                    ${idx < 3 ? getTrendArrowSvg() : ''}
+                  </div>
+                  <span class="comm-sp-trend-sub">${escapeHTML(subtitle)}</span>
+                </div>
+              </button>
+            `;
+          }).join('');
+          el.commSpTrendingList.querySelectorAll('[data-sp-trend-uid]').forEach(row => {
+            row.addEventListener('click', () => {
+              const uid = row.getAttribute('data-sp-trend-uid');
+              if (uid) openUserProfileModal(uid);
+            });
+          });
+        }
+      } else {
+        const viewableThreads = state.threads.filter(canViewThread);
+        const rankedTopics = [...viewableThreads]
+          .map(t => ({
+            thread: t,
+            score: scoreThreadSearch(t, '', 'top'),
+            likes: Array.isArray(t.likes) ? t.likes.length : 0,
+            replies: Array.isArray(t.replies) ? t.replies.length : 0
+          }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6);
+
+        const trendItems = [];
+        const usedTitles = new Set();
+        rankedTopics.forEach(({ thread, likes, replies }) => {
+          const cleanContent = String(thread.content || '').replace(/\s+/g, ' ').trim();
+          const title = cleanContent
+            ? (cleanContent.length > 52 ? `${cleanContent.slice(0, 52)}...` : cleanContent)
+            : `#${thread.tag || 'thảo-luận'}`;
+          const searchQ = cleanContent
+            ? cleanContent.split(' ').slice(0, 5).join(' ')
+            : `#${thread.tag || 'thảo-luận'}`;
+          const normTitle = normalizeCommSearchText(searchQ);
+          if (!normTitle || usedTitles.has(normTitle)) return;
+          usedTitles.add(normTitle);
+          const reason =
+            likes + replies >= 5
+              ? `Lượng tương tác cao · ${likes} thích · ${replies} bình luận`
+              : thread.isPinned
+                ? 'Chủ đề được ghim trong cộng đồng'
+                : `Đang thảo luận sôi nổi · #${thread.tag || 'thảo-luận'}`;
+          trendItems.push({ title, searchQ, reason });
+        });
+
+        [
+          { title: 'Hỏi đáp từ vựng Jrai hằng ngày', searchQ: '#hỏi-đáp', reason: 'Chủ đề thảo luận phổ biến' },
+          { title: 'Văn hóa Nhà Rông & Cồng Chiêng Tây Nguyên', searchQ: '#văn-hóa', reason: 'Thịnh hành trong cộng đồng' },
+          { title: 'Chia sẻ mẹo dịch thuật Việt – Jrai', searchQ: '#dịch-thuật', reason: 'Nhiều thành viên quan tâm' }
+        ].forEach(fallback => {
+          const norm = normalizeCommSearchText(fallback.searchQ);
+          if (trendItems.length < 6 && !usedTitles.has(norm)) {
+            usedTitles.add(norm);
+            trendItems.push(fallback);
+          }
+        });
+
+        el.commSpTrendingList.innerHTML = trendItems.map((item, idx) => `
+          <button type="button" class="comm-sp-trend-row ${idx < 3 ? 'is-top' : ''}" data-sp-trend-q="${escapeHTML(item.searchQ)}">
+            <span class="comm-sp-dot" aria-hidden="true"></span>
+            <div class="comm-sp-trend-meta">
+              <div class="comm-sp-trend-title-line">
+                <span class="comm-sp-trend-title">${escapeHTML(item.title)}</span>
+                ${idx < 3 ? getTrendArrowSvg() : ''}
+              </div>
+              <span class="comm-sp-trend-sub">${escapeHTML(item.reason)}</span>
+            </div>
+          </button>
+        `).join('');
+
+        el.commSpTrendingList.querySelectorAll('[data-sp-trend-q]').forEach(row => {
+          row.addEventListener('click', () => {
+            const q = row.getAttribute('data-sp-trend-q') || '';
+            submitCommunitySearch(q);
+          });
+        });
+      }
+    }
+  }
+
+  function renderCommSearchAutocomplete(rawQuery) {
+    if (!el.commSpAutocompleteList) return;
+    const q = String(rawQuery || '').trim();
+    if (!q) {
+      el.commSpAutocompleteList.innerHTML = '';
+      return;
+    }
+
+    const searchIconSvg = `
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.3" y2="16.3"/>
+      </svg>
+    `;
+
+    const rowsHtml = [];
+    rowsHtml.push(`
+      <button type="button" class="comm-sp-auto-item" data-sp-auto-q="${escapeHTML(q)}">
+        <span class="comm-sp-auto-icon">${searchIconSvg}</span>
+        <div class="comm-sp-auto-main">
+          <span class="comm-sp-auto-title">Tìm kiếm "${escapeHTML(q)}"</span>
+          <span class="comm-sp-auto-sub">Xem tất cả Bài đăng, Video, Ảnh, Người dùng &amp; Từ vựng</span>
+        </div>
+      </button>
+    `);
+
+    const userHits = scoreAndRankUsers(state.users, q, 'relevance').slice(0, 4);
+    userHits.forEach(({ user }) => {
+      rowsHtml.push(`
+        <button type="button" class="comm-sp-auto-item" data-sp-auto-uid="${escapeHTML(user.id)}">
+          ${renderUserAvatarHtml(user, 30)}
+          <div class="comm-sp-auto-main">
+            <span class="comm-sp-auto-title">${highlightMatchedTerms(user.name || 'Thành viên', q)}</span>
+            <span class="comm-sp-auto-sub">${user.username ? `@${escapeHTML(user.username)} · ` : ''}Hồ sơ thành viên</span>
+          </div>
+        </button>
+      `);
+    });
+
+    const pool = buildCommunitySuggestionsPool();
+    const normQ = normalizeCommSearchText(q.replace(/^[@#]+/, ''));
+    const phraseHits = [];
+    const seenPhrase = new Set([normalizeCommSearchText(q)]);
+    pool.forEach(item => {
+      const n = normalizeCommSearchText(item.query);
+      if (seenPhrase.has(n)) return;
+      if (n.includes(normQ)) {
+        seenPhrase.add(n);
+        phraseHits.push(item);
+      }
+    });
+
+    if (Array.isArray(state.dictionary)) {
+      for (let i = 0; i < state.dictionary.length && phraseHits.length < 7; i++) {
+        const w = state.dictionary[i];
+        const j = String(w.tiengJrai || '').trim();
+        const v = String(w.tiengViet || '').trim();
+        if (normalizeCommSearchText(`${j} ${v}`).includes(normQ)) {
+          const phrase = normalizeCommSearchText(j).includes(normQ) ? j : v;
+          const np = normalizeCommSearchText(phrase);
+          if (phrase && !seenPhrase.has(np)) {
+            seenPhrase.add(np);
+            phraseHits.push({ label: `${j} — ${v}`, query: phrase });
+          }
+        }
+      }
+    }
+
+    phraseHits.slice(0, 6).forEach(hit => {
+      rowsHtml.push(`
+        <button type="button" class="comm-sp-auto-item" data-sp-auto-q="${escapeHTML(hit.query)}">
+          <span class="comm-sp-auto-icon">${searchIconSvg}</span>
+          <div class="comm-sp-auto-main">
+            <span class="comm-sp-auto-title">${highlightMatchedTerms(hit.label, q)}</span>
+          </div>
+        </button>
+      `);
+    });
+
+    el.commSpAutocompleteList.innerHTML = rowsHtml.join('');
+
+    el.commSpAutocompleteList.querySelectorAll('[data-sp-auto-q]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextQ = btn.getAttribute('data-sp-auto-q') || '';
+        submitCommunitySearch(nextQ);
+      });
+    });
+
+    el.commSpAutocompleteList.querySelectorAll('[data-sp-auto-uid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const uid = btn.getAttribute('data-sp-auto-uid');
+        if (uid) openUserProfileModal(uid);
+      });
+    });
+  }
+
+  function getCommSearchResultsBundle(rawQuery, sortMode = 'relevance') {
+    const query = String(rawQuery || '').trim();
+    const matchedUsers = scoreAndRankUsers(state.users, query, sortMode);
+
+    const viewableThreads = state.threads.filter(canViewThread);
+    const threadEntries = [];
+    viewableThreads.forEach(thread => {
+      const sc = scoreThreadSearch(thread, query, sortMode);
+      if (sc < 0) return;
+      threadEntries.push({ thread, score: sc });
+    });
+
+    threadEntries.sort((a, b) => {
+      if (sortMode === 'newest') {
+        return Number(b.thread.createdAt || 0) - Number(a.thread.createdAt || 0);
+      }
+      if (b.score !== a.score) return b.score - a.score;
+      return Number(b.thread.createdAt || 0) - Number(a.thread.createdAt || 0);
+    });
+
+    const matchedThreads = threadEntries.map(e => e.thread);
+    const matchedVideoThreads = matchedThreads.filter(
+      t => Array.isArray(t.media) && t.media.some(m => m && m.type === 'video' && m.url)
+    );
+    const matchedPhotoItems = [];
+    matchedThreads.forEach(t => {
+      const imgs = Array.isArray(t.media) ? t.media.filter(m => m && m.type === 'image' && m.url) : [];
+      imgs.forEach(img => {
+        matchedPhotoItems.push({ thread: t, imgUrl: img.url });
+      });
+    });
+
+    const wordEntries = [];
+    (state.dictionary || []).forEach(word => {
+      const sc = scoreDictionaryWordMatch(word, query);
+      if (sc > 0) wordEntries.push({ word, score: sc });
+    });
+    wordEntries.sort((a, b) => b.score - a.score);
+    const matchedWords = wordEntries.slice(0, 40).map(e => e.word);
+
+    return {
+      query,
+      matchedUsers,
+      matchedThreads,
+      matchedVideoThreads,
+      matchedPhotoItems,
+      matchedWords
+    };
+  }
+
+  function renderWordResultCardsHtml(words, rawQuery) {
+    return words.map(w => `
+      <div class="comm-sp-word-card" data-sp-word-q="${escapeHTML(w.tiengViet || w.tiengJrai || '')}">
+        <div class="comm-sp-word-main">
+          <span class="comm-sp-word-jrai">${highlightMatchedTerms(w.tiengJrai || '', rawQuery)}</span>
+          <span class="comm-sp-word-vi">${highlightMatchedTerms(w.tiengViet || '', rawQuery)}</span>
+        </div>
+        ${w.loaiTu ? `<span class="comm-sp-word-pos">${escapeHTML(w.loaiTu)}</span>` : ''}
+      </div>
+    `).join('');
+  }
+
+  function bindSearchWordCardsEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.comm-sp-word-card[data-sp-word-q]').forEach(card => {
+      card.addEventListener('click', () => {
+        const wordQ = card.getAttribute('data-sp-word-q') || '';
+        if (!wordQ) return;
+        closeCommunitySearchPage();
+        switchTab('tab-translate');
+        if (el.searchInput) {
+          el.searchInput.value = wordQ;
+        }
+        state.direction = 'vi-jrai';
+        updateDirectionLabels?.();
+        performSearch(wordQ);
+      });
+    });
+  }
+
+  function renderMediaGridCardsHtml(items, mode, rawQuery) {
+    return items.map(entry => {
+      const thread = entry.thread;
+      const authorUser = state.users.find(
+        u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName
+      );
+      const authorName = authorUser ? authorUser.name : (thread.authorName || 'Thành viên');
+      const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+      const caption = String(thread.content || '').trim() || `#${thread.tag || 'thảo-luận'}`;
+      const mediaHtml = mode === 'video'
+        ? `
+          <video src="${escapeHTML(entry.videoUrl)}" preload="metadata" muted playsinline></video>
+          <span class="comm-sp-video-badge">
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            Video
+          </span>
+        `
+        : `<img src="${escapeHTML(entry.imgUrl)}" alt="Ảnh bài đăng" loading="lazy" data-sp-lightbox="${escapeHTML(entry.imgUrl)}" />`;
+
+      return `
+        <div class="comm-sp-media-card" data-sp-thread-id="${escapeHTML(thread.id)}">
+          <div class="comm-sp-media-thumb-box">${mediaHtml}</div>
+          <div class="comm-sp-media-meta">
+            <div class="comm-sp-media-caption">${highlightMatchedTerms(caption, rawQuery)}</div>
+            <div class="comm-sp-media-author">
+              <span>${escapeHTML(authorName)}</span>
+              <span>♥ ${likesCount}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function bindSearchMediaCardsEvents(container) {
+    if (!container) return;
+    container.querySelectorAll('.comm-sp-media-card[data-sp-thread-id]').forEach(card => {
+      card.addEventListener('click', (ev) => {
+        const lbImg = ev.target.closest('[data-sp-lightbox]');
+        if (lbImg) {
+          ev.stopPropagation();
+          const src = lbImg.getAttribute('data-sp-lightbox');
+          if (src) openMediaLightbox(src);
+          return;
+        }
+        const tid = card.getAttribute('data-sp-thread-id');
+        if (tid) openThreadDetailPage(tid, false);
+      });
+    });
+  }
+
+  function renderCommSearchResults() {
+    if (!el.commSearchResultsBody) return;
+
+    const activeTab = state.commSearchResultTab || 'top';
+    if (el.commSearchResultTabs) {
+      el.commSearchResultTabs.querySelectorAll('[data-search-tab]').forEach(tabBtn => {
+        const key = tabBtn.getAttribute('data-search-tab');
+        tabBtn.classList.toggle('active', key === activeTab);
+      });
+    }
+
+    if (el.commSearchSortPopover) {
+      el.commSearchSortPopover.querySelectorAll('[data-comm-sort]').forEach(opt => {
+        const sortKey = opt.getAttribute('data-comm-sort');
+        opt.classList.toggle('active', sortKey === state.commSearchSort);
+      });
+    }
+
+    const bundle = getCommSearchResultsBundle(state.commSearchQuery, state.commSearchSort);
+    const body = el.commSearchResultsBody;
+    body.innerHTML = '';
+
+    const appendEmpty = (msg) => {
+      const box = document.createElement('div');
+      box.className = 'empty-feed-card';
+      box.innerHTML = `<p class="empty-list-notice">${msg}</p>`;
+      body.appendChild(box);
+    };
+
+    const appendThreadsList = (threads, container) => {
+      threads.forEach(thread => {
+        const card = buildThreadCardElement(thread, {
+          searchQuery: bundle.query,
+          onMutate: () => {
+            renderThreadsFeed();
+            renderCommSearchPageIfOpen();
+          }
+        });
+        container.appendChild(card);
+      });
+    };
+
+    if (activeTab === 'top') {
+      const hasAny =
+        bundle.matchedUsers.length > 0 ||
+        bundle.matchedWords.length > 0 ||
+        bundle.matchedThreads.length > 0;
+
+      if (!hasAny) {
+        appendEmpty(`Không tìm thấy kết quả nào cho "${escapeHTML(bundle.query)}". Thử từ khóa khác hoặc gõ bằng bàn phím Jrai nhé.`);
+        return;
+      }
+
+      if (bundle.matchedUsers.length > 0) {
+        const userBlock = document.createElement('div');
+        userBlock.className = 'comm-sp-result-block';
+        userBlock.innerHTML = `
+          <div class="comm-sp-block-head">
+            <span>Người dùng (${bundle.matchedUsers.length})</span>
+            ${bundle.matchedUsers.length > 3 ? '<button type="button" class="comm-sp-block-more" data-jump-tab="users">Xem tất cả</button>' : ''}
+          </div>
+          <div class="comm-user-results-list">
+            ${bundle.matchedUsers.slice(0, 3).map(u => renderSearchUserCardHtml(u, bundle.query)).join('')}
+          </div>
+        `;
+        bindSearchUserCardsEvents(userBlock);
+        userBlock.querySelector('[data-jump-tab="users"]')?.addEventListener('click', () => {
+          state.commSearchResultTab = 'users';
+          renderCommSearchResults();
+        });
+        body.appendChild(userBlock);
+      }
+
+      if (bundle.matchedWords.length > 0) {
+        const wordBlock = document.createElement('div');
+        wordBlock.className = 'comm-sp-result-block';
+        wordBlock.innerHTML = `
+          <div class="comm-sp-block-head">
+            <span>Từ vựng Việt – Jrai (${bundle.matchedWords.length})</span>
+            ${bundle.matchedWords.length > 2 ? '<button type="button" class="comm-sp-block-more" data-jump-tab="words">Xem tất cả</button>' : ''}
+          </div>
+          ${renderWordResultCardsHtml(bundle.matchedWords.slice(0, 2), bundle.query)}
+        `;
+        bindSearchWordCardsEvents(wordBlock);
+        wordBlock.querySelector('[data-jump-tab="words"]')?.addEventListener('click', () => {
+          state.commSearchResultTab = 'words';
+          renderCommSearchResults();
+        });
+        body.appendChild(wordBlock);
+      }
+
+      if (bundle.matchedThreads.length > 0) {
+        const postBlock = document.createElement('div');
+        postBlock.className = 'comm-sp-result-block';
+        postBlock.innerHTML = `
+          <div class="comm-sp-block-head">
+            <span>Bài đăng (${bundle.matchedThreads.length})</span>
+            ${bundle.matchedThreads.length > 6 ? '<button type="button" class="comm-sp-block-more" data-jump-tab="posts">Xem tất cả</button>' : ''}
+          </div>
+        `;
+        const postsHolder = document.createElement('div');
+        postsHolder.className = 'threads-feed-list';
+        appendThreadsList(bundle.matchedThreads.slice(0, 12), postsHolder);
+        postBlock.appendChild(postsHolder);
+        postBlock.querySelector('[data-jump-tab="posts"]')?.addEventListener('click', () => {
+          state.commSearchResultTab = 'posts';
+          renderCommSearchResults();
+        });
+        body.appendChild(postBlock);
+      }
+      return;
+    }
+
+    if (activeTab === 'posts') {
+      if (bundle.matchedThreads.length === 0) {
+        appendEmpty(`Không tìm thấy bài đăng nào khớp với "${escapeHTML(bundle.query)}".`);
+        return;
+      }
+      const postsHolder = document.createElement('div');
+      postsHolder.className = 'threads-feed-list';
+      appendThreadsList(bundle.matchedThreads, postsHolder);
+      body.appendChild(postsHolder);
+      return;
+    }
+
+    if (activeTab === 'videos') {
+      if (bundle.matchedVideoThreads.length === 0) {
+        appendEmpty(`Chưa có video nào khớp với "${escapeHTML(bundle.query)}".`);
+        return;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'comm-sp-media-grid';
+      const videoItems = bundle.matchedVideoThreads.map(t => {
+        const vid = t.media.find(m => m && m.type === 'video' && m.url);
+        return { thread: t, videoUrl: vid.url };
+      });
+      grid.innerHTML = renderMediaGridCardsHtml(videoItems, 'video', bundle.query);
+      bindSearchMediaCardsEvents(grid);
+      body.appendChild(grid);
+      return;
+    }
+
+    if (activeTab === 'photos') {
+      if (bundle.matchedPhotoItems.length === 0) {
+        appendEmpty(`Chưa có hình ảnh nào khớp với "${escapeHTML(bundle.query)}".`);
+        return;
+      }
+      const grid = document.createElement('div');
+      grid.className = 'comm-sp-media-grid';
+      grid.innerHTML = renderMediaGridCardsHtml(bundle.matchedPhotoItems, 'photo', bundle.query);
+      bindSearchMediaCardsEvents(grid);
+      body.appendChild(grid);
+      return;
+    }
+
+    if (activeTab === 'users') {
+      if (bundle.matchedUsers.length === 0) {
+        appendEmpty(`Không tìm thấy người dùng nào khớp với "${escapeHTML(bundle.query)}".`);
+        return;
+      }
+      const listEl = document.createElement('div');
+      listEl.className = 'comm-user-results-list';
+      listEl.innerHTML = bundle.matchedUsers.map(u => renderSearchUserCardHtml(u, bundle.query)).join('');
+      bindSearchUserCardsEvents(listEl);
+      body.appendChild(listEl);
+      return;
+    }
+
+    if (activeTab === 'words') {
+      if (bundle.matchedWords.length === 0) {
+        appendEmpty(`Không tìm thấy từ vựng Việt – Jrai nào khớp với "${escapeHTML(bundle.query)}".`);
+        return;
+      }
+      const wordsWrap = document.createElement('div');
+      wordsWrap.className = 'comm-sp-result-block';
+      wordsWrap.innerHTML = renderWordResultCardsHtml(bundle.matchedWords, bundle.query);
+      bindSearchWordCardsEvents(wordsWrap);
+      body.appendChild(wordsWrap);
+    }
+  }
+
+  function syncCommSearchTriggerBar() {
+    if (!el.commSearchTriggerText) return;
+    const q = String(state.commSearchQuery || '').trim();
+    el.commSearchTriggerText.textContent = q || 'Tìm bài viết, #tag hoặc người dùng...';
+  }
+
+  function switchCommSearchView(mode) {
+    state.commSearchViewMode = mode;
+    const isDiscovery = mode === 'discovery';
+    const isAutocomplete = mode === 'autocomplete';
+    const isResults = mode === 'results';
+
+    el.commSearchDiscoveryView?.classList.toggle('hidden', !isDiscovery);
+    el.commSearchAutocompleteView?.classList.toggle('hidden', !isAutocomplete);
+    el.commSearchResultsView?.classList.toggle('hidden', !isResults);
+
+    el.btnSubmitCommSearch?.classList.toggle('hidden', isResults);
+    el.commSpMoreWrap?.classList.toggle('hidden', !isResults);
+    if (!isResults) {
+      el.commSearchSortPopover?.classList.add('hidden');
+    }
+
+    if (isDiscovery) renderCommSearchDiscovery();
+    else if (isAutocomplete) renderCommSearchAutocomplete(el.commSearchInput?.value || '');
+    else if (isResults) renderCommSearchResults();
+  }
+
+  function submitCommunitySearch(rawQuery) {
+    const cleaned = String(rawQuery || '').trim().replace(/\s+/g, ' ');
+    if (!cleaned) {
+      state.commSearchQuery = '';
+      syncCommSearchTriggerBar();
+      switchCommSearchView('discovery');
+      el.commSearchInput?.focus();
+      return;
+    }
+    state.commSearchQuery = cleaned;
+    if (el.commSearchInput && el.commSearchInput.value !== cleaned) {
+      el.commSearchInput.value = cleaned;
+    }
+    el.btnClearCommSearch?.classList.toggle('hidden', false);
+    saveCommRecentSearch(cleaned);
+    syncCommSearchTriggerBar();
+    switchCommSearchView('results');
+    el.commSearchInput?.blur();
+  }
+
+  function openCommunitySearchPage(initialQuery = null) {
+    if (!el.communitySearchPage) return;
+    if (typeof initialQuery === 'string') {
+      state.commSearchQuery = initialQuery;
+    }
+    if (el.commSearchInput) {
+      el.commSearchInput.value = state.commSearchQuery || '';
+    }
+    el.btnClearCommSearch?.classList.toggle('hidden', !String(state.commSearchQuery || '').trim());
+    el.commSearchSortPopover?.classList.add('hidden');
+    showOverlay(el.communitySearchPage);
+    syncDetailPageBodyLock();
+
+    if (String(state.commSearchQuery || '').trim()) {
+      switchCommSearchView('results');
+    } else {
+      switchCommSearchView('discovery');
+      setTimeout(() => el.commSearchInput?.focus(), 140);
+    }
+  }
+
+  function closeCommunitySearchPage() {
+    el.commSearchSortPopover?.classList.add('hidden');
+    animateHideOverlay(el.communitySearchPage, () => {
+      syncDetailPageBodyLock();
+    }, 185);
+  }
+
+  function renderCommSearchPageIfOpen() {
+    if (!isOverlayVisible(el.communitySearchPage)) return;
+    if (state.commSearchViewMode === 'results') {
+      renderCommSearchResults();
+    } else if (state.commSearchViewMode === 'autocomplete') {
+      renderCommSearchAutocomplete(el.commSearchInput?.value || '');
+    } else {
+      renderCommSearchDiscovery();
+    }
+  }
+
   function patchFeedCardCounts(card, thread, currentUserId, savedSet) {
     if (!card || !thread) return;
     const isLiked = Boolean(currentUserId && Array.isArray(thread.likes) && thread.likes.includes(currentUserId));
@@ -5568,8 +6785,243 @@ import {
     }
   }
 
+  function buildThreadCardElement(thread, options = {}) {
+    const searchQuery = String(options.searchQuery || '').trim();
+    const onMutate = typeof options.onMutate === 'function' ? options.onMutate : null;
+    const currentUserId = state.currentUser ? state.currentUser.id : null;
+    const isCurrentUserAdmin = Boolean(state.currentUser && state.currentUser.role === 'admin');
+    const savedSet = new Set(state.savedThreadIds);
+
+    const isLiked = Array.isArray(thread.likes) && currentUserId && thread.likes.includes(currentUserId);
+    const isSaved = savedSet.has(thread.id);
+    const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
+    const repliesCount = Array.isArray(thread.replies) ? thread.replies.length : 0;
+    const isAuthor = Boolean(currentUserId && (currentUserId === thread.authorId || currentUserId === thread.authorUid));
+    const authorUser = state.users.find(u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName);
+    const authorId = thread.authorUid || thread.authorId || (authorUser ? authorUser.id : '');
+    const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
+    const authorNameAttrs = getStyledNameAttrs(authorUser);
+    const authorBadges = getUserBadges(authorUser, false, getUserBadgeStats(authorId), state.systemOverrides);
+    const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
+    const modStatus = thread.moderationStatus || 'approved';
+
+    const structSig = JSON.stringify([
+      thread.id,
+      thread.content || '',
+      thread.tag || '',
+      searchQuery,
+      Boolean(thread.isPinned),
+      modStatus,
+      thread.moderationReason || '',
+      isEditingPost,
+      Boolean(isAuthor),
+      Boolean(isCurrentUserAdmin),
+      authorDisplayName,
+      authorUser?.avatarUrl || '',
+      authorUser?.nameFont || '',
+      authorUser?.nameColor || '',
+      authorUser?.nameGradientFrom || '',
+      authorUser?.nameGradientTo || '',
+      authorBadges.map(b => `${b.label}:${b.color}:${b.icon}:${b.imageUrl || ''}`),
+      Array.isArray(thread.media) ? thread.media.map(m => `${m.type}:${m.url}`) : [],
+      thread.sticker?.url || ''
+    ]);
+
+    let card = options.existingCard || null;
+    if (card && card.dataset.renderSig === structSig) {
+      patchFeedCardCounts(card, thread, currentUserId, savedSet);
+      return card;
+    }
+
+    const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
+    const pinLabel = thread.isPinned ? `
+      <span class="pinned-tag">
+        ${getPinSvg(11)}
+        <span>Đã ghim</span>
+      </span>` : '';
+    const modBannerHtml = modStatus === 'pending_review'
+      ? `<div class="thread-moderation-banner"><span>Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
+      : modStatus === 'rejected'
+        ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
+        : '';
+
+    const isNewCard = !card;
+    if (!card) {
+      card = document.createElement('div');
+    }
+    card.className = `thread-post-card is-clickable ${thread.isPinned ? 'pinned-post' : ''}`;
+    if (!searchQuery) {
+      card.id = `thread-card-${thread.id}`;
+    }
+    card.setAttribute('data-thread-id', thread.id);
+    card.dataset.renderSig = structSig;
+    card.innerHTML = `
+      <div class="thread-card-top">
+        <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderUserAvatarHtml(authorUser, 38)}</div>
+        <div class="thread-header-meta">
+          <div class="thread-author-line">
+            <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${
+              searchQuery
+                ? highlightMatchedTerms(authorDisplayName, searchQuery)
+                : renderStyledNameHtml(authorDisplayName, authorUser)
+            }</span>
+            ${badgesHtml}
+            <span class="thread-tag-badge">#${highlightMatchedTerms(thread.tag || 'thảo-luận', searchQuery)}</span>
+          </div>
+          <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
+        </div>
+        <div class="thread-top-right">
+          ${pinLabel}
+          ${(isAuthor || isCurrentUserAdmin) ? `
+            <div class="post-menu-actions">
+              ${isCurrentUserAdmin ? `
+                <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
+                  ${getPinSvg(14)}
+                </button>
+              ` : ''}
+              <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
+                ${getPencilSvg(13)}
+              </button>
+              <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
+                ${getTrashSvg(14)}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="thread-content-body">
+        ${modBannerHtml}
+        ${isEditingPost ? `
+          <form class="reply-edit-form post-edit-form">
+            <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
+            <div class="reply-edit-actions">
+              <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
+              <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
+            </div>
+          </form>
+        ` : (thread.content ? `<p class="thread-post-text">${highlightMatchedTerms(thread.content, searchQuery)}</p>` : '')}
+        ${renderThreadMediaGalleryHtml(thread.media, false)}
+        ${renderStickerAttachmentHtml(thread.sticker, 'post')}
+      </div>
+
+      <div class="thread-footer-interactions">
+        <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
+          ${getThreadHeartSvg(isLiked, 18)}
+          <span class="action-count">${likesCount}</span>
+        </button>
+
+        <button type="button" class="thread-action-btn btn-reply-action" aria-label="Bình luận">
+          ${getThreadCommentSvg(18)}
+          <span class="action-count">${repliesCount}</span>
+        </button>
+
+        <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
+          ${getBookmarkSvg(isSaved, 17)}
+        </button>
+      </div>
+    `;
+
+    card.querySelector('.btn-like-action')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleLikeThread(thread.id);
+    });
+
+    card.querySelector('.btn-reply-action')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openThreadDetailPage(thread.id, true);
+    });
+
+    card.querySelector('.btn-save-action')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleSaveThread(thread.id);
+    });
+
+    card.querySelector('.btn-pin-post')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      togglePinThread(thread.id);
+    });
+
+    card.querySelector('.btn-edit-post')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
+      if (onMutate) onMutate();
+      else renderThreadsFeed();
+    });
+
+    card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      state.editingThreadId = null;
+      if (onMutate) onMutate();
+      else renderThreadsFeed();
+    });
+
+    card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const input = card.querySelector('.post-edit-input');
+      const nextText = cleanString(input?.value || '');
+      const hasExistingAttachment =
+        (Array.isArray(thread.media) && thread.media.length > 0) ||
+        Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
+      if (!nextText && !hasExistingAttachment) {
+        showToast('Nội dung bài viết không được để trống.', true);
+        return;
+      }
+      try {
+        let moderationArg;
+        if (!isCurrentUserAdmin) {
+          const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
+            .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
+            .map(m => m.url)
+            .slice(0, 3);
+          const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
+          moderationArg = modRes.flagged
+            ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
+            : { status: 'approved' };
+        }
+        await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
+        state.editingThreadId = null;
+        showToast(
+          moderationArg?.status === 'pending_review'
+            ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
+            : 'Đã cập nhật bài viết!'
+        );
+      } catch (err) {
+        console.error(err);
+        showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
+      }
+    });
+
+    card.querySelector('.btn-delete-post')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      deleteThread(thread.id);
+    });
+
+    card.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
+      imgEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const src = imgEl.getAttribute('data-lightbox-src');
+        if (src) openMediaLightbox(src);
+      });
+    });
+
+    if (isNewCard) {
+      card.addEventListener('click', (ev) => {
+        if (state.editingThreadId === thread.id) return;
+        if (ev.target.closest('button, a, form, input, textarea, video, [data-user-id], [data-lightbox-src], .post-menu-actions')) {
+          return;
+        }
+        openThreadDetailPage(thread.id, false);
+      });
+    }
+
+    return card;
+  }
+
   function renderThreadsFeed() {
     if (!el.threadsFeedList) return;
+    el.threadsFeedList.classList.remove('hidden');
 
     const currentUserId = state.currentUser ? state.currentUser.id : null;
     const followingSet = new Set(
@@ -5595,7 +7047,7 @@ import {
       list = list.filter(t => t.tag === state.activeTagFilter);
     }
 
-    // Sắp xếp: Đã ghim lên đầu, sau đó theo thời gian mới nhất
+    // Sắp xếp bảng tin chính: bài ghim trước, mới nhất trước
     list.sort((a, b) => {
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
@@ -5622,14 +7074,13 @@ import {
     }
 
     if (list.length === 0) {
-      const emptyMsg =
-        state.activeFeedView === 'liked'
-          ? 'Bạn chưa thích bài viết nào.'
-          : state.activeFeedView === 'saved'
-            ? 'Bạn chưa lưu bài viết nào.'
-            : state.activeFeedView === 'following'
-              ? 'Chưa có bài viết nào từ tài khoản bạn đang theo dõi.'
-              : 'Chưa có bài viết nào trong chủ đề này. Hãy là người đầu tiên chia sẻ!';
+      const emptyMsg = state.activeFeedView === 'liked'
+        ? 'Bạn chưa thích bài viết nào.'
+        : state.activeFeedView === 'saved'
+          ? 'Bạn chưa lưu bài viết nào.'
+          : state.activeFeedView === 'following'
+            ? 'Chưa có bài viết nào từ tài khoản bạn đang theo dõi.'
+            : 'Chưa có bài viết nào trong chủ đề này. Hãy là người đầu tiên chia sẻ!';
       el.threadsFeedList.innerHTML = `
         <div class="empty-feed-card">
           <p class="empty-list-notice">${emptyMsg}</p>
@@ -5641,7 +7092,6 @@ import {
     const emptyNotice = el.threadsFeedList.querySelector('.empty-feed-card');
     if (emptyNotice) emptyNotice.remove();
 
-    const isCurrentUserAdmin = state.currentUser && state.currentUser.role === 'admin';
     const existingCards = new Map();
     el.threadsFeedList.querySelectorAll('.thread-post-card[data-thread-id]').forEach(node => {
       existingCards.set(node.getAttribute('data-thread-id'), node);
@@ -5656,220 +7106,9 @@ import {
     });
 
     list.forEach((thread, idx) => {
-      const isLiked = Array.isArray(thread.likes) && currentUserId && thread.likes.includes(currentUserId);
-      const isSaved = savedSet.has(thread.id);
-      const likesCount = Array.isArray(thread.likes) ? thread.likes.length : 0;
-      const repliesCount = Array.isArray(thread.replies) ? thread.replies.length : 0;
-      const isAuthor = Boolean(currentUserId && (currentUserId === thread.authorId || currentUserId === thread.authorUid));
-      const authorUser = state.users.find(u => u.id === thread.authorId || u.id === thread.authorUid || u.name === thread.authorName);
-      const authorId = thread.authorUid || thread.authorId || (authorUser ? authorUser.id : '');
-      const authorDisplayName = authorUser ? authorUser.name : thread.authorName;
-      const authorNameAttrs = getStyledNameAttrs(authorUser);
-      const authorBadges = getUserBadges(authorUser, false, getUserBadgeStats(authorId), state.systemOverrides);
-      const isEditingPost = Boolean((isAuthor || isCurrentUserAdmin) && state.editingThreadId === thread.id);
-      const modStatus = thread.moderationStatus || 'approved';
-
-      const structSig = JSON.stringify([
-        thread.id,
-        thread.content || '',
-        thread.tag || '',
-        Boolean(thread.isPinned),
-        modStatus,
-        thread.moderationReason || '',
-        isEditingPost,
-        Boolean(isAuthor),
-        Boolean(isCurrentUserAdmin),
-        authorDisplayName,
-        authorUser?.avatarUrl || '',
-        authorUser?.nameFont || '',
-        authorUser?.nameColor || '',
-        authorUser?.nameGradientFrom || '',
-        authorUser?.nameGradientTo || '',
-        authorBadges.map(b => `${b.label}:${b.color}:${b.icon}:${b.imageUrl || ''}`),
-        Array.isArray(thread.media) ? thread.media.map(m => `${m.type}:${m.url}`) : [],
-        thread.sticker?.url || ''
-      ]);
-
-      let card = existingCards.get(thread.id);
-      if (card && card.dataset.renderSig === structSig) {
-        patchFeedCardCounts(card, thread, currentUserId, savedSet);
-      } else {
-        const badgesHtml = authorBadges.map(b => renderBadgeSymbolHtml(b, 'sm')).join('');
-        const pinLabel = thread.isPinned ? `
-          <span class="pinned-tag">
-            ${getPinSvg(11)}
-            <span>Đã ghim</span>
-          </span>` : '';
-        const modBannerHtml = modStatus === 'pending_review'
-          ? `<div class="thread-moderation-banner"><span>Bài viết đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.${thread.moderationReason ? ` (${escapeHTML(thread.moderationReason)})` : ''}</span></div>`
-          : modStatus === 'rejected'
-            ? `<div class="thread-moderation-banner is-rejected"><span>Bài viết đã bị ẩn bởi Quản trị viên.${thread.moderationReason ? ` Lý do: ${escapeHTML(thread.moderationReason)}` : ''}</span></div>`
-            : '';
-
-        const isNewCard = !card;
-        if (!card) {
-          card = document.createElement('div');
-        }
-        card.className = `thread-post-card is-clickable ${thread.isPinned ? 'pinned-post' : ''}`;
-        card.id = `thread-card-${thread.id}`;
-        card.setAttribute('data-thread-id', thread.id);
-        card.dataset.renderSig = structSig;
-        card.innerHTML = `
-          <div class="thread-card-top">
-            <div class="thread-avatar-circle" data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderUserAvatarHtml(authorUser, 38)}</div>
-            <div class="thread-header-meta">
-              <div class="thread-author-line">
-                <span class="thread-user-name ${authorNameAttrs.className}"${authorNameAttrs.styleAttr} data-user-id="${escapeHTML(authorId)}" title="Bấm xem hồ sơ ${escapeHTML(authorDisplayName)}">${renderStyledNameHtml(authorDisplayName, authorUser)}</span>
-                ${badgesHtml}
-                <span class="thread-tag-badge">#${escapeHTML(thread.tag || 'thảo-luận')}</span>
-              </div>
-              <span class="thread-pub-time">${formatRelativeTime(thread.createdAt)}</span>
-            </div>
-            <div class="thread-top-right">
-              ${pinLabel}
-              ${(isAuthor || isCurrentUserAdmin) ? `
-                <div class="post-menu-actions">
-                  ${isCurrentUserAdmin ? `
-                    <button type="button" class="btn-pin-post ${thread.isPinned ? 'active' : ''}" title="${thread.isPinned ? 'Bỏ ghim' : 'Ghim bài'}" aria-label="Ghim bài">
-                      ${getPinSvg(14)}
-                    </button>
-                  ` : ''}
-                  <button type="button" class="btn-edit-post" title="Sửa bài viết" aria-label="Sửa bài">
-                    ${getPencilSvg(13)}
-                  </button>
-                  <button type="button" class="btn-delete-post" title="Xóa bài viết" aria-label="Xóa bài">
-                    ${getTrashSvg(14)}
-                  </button>
-                </div>
-              ` : ''}
-            </div>
-          </div>
-
-          <div class="thread-content-body">
-            ${modBannerHtml}
-            ${isEditingPost ? `
-              <form class="reply-edit-form post-edit-form">
-                <textarea class="reply-edit-input post-edit-input" rows="3" maxlength="500">${escapeHTML(thread.content)}</textarea>
-                <div class="reply-edit-actions">
-                  <button type="button" class="btn-secondary-sm btn-cancel-post-edit">Hủy</button>
-                  <button type="submit" class="btn-user-action-sm promote">Lưu bài</button>
-                </div>
-              </form>
-            ` : (thread.content ? `<p class="thread-post-text">${escapeHTML(thread.content)}</p>` : '')}
-            ${renderThreadMediaGalleryHtml(thread.media, false)}
-            ${renderStickerAttachmentHtml(thread.sticker, 'post')}
-          </div>
-
-          <div class="thread-footer-interactions">
-            <button type="button" class="thread-action-btn btn-like-action ${isLiked ? 'liked' : ''} ${state.recentlyAnimatedLikeThreadId === thread.id ? 'is-animating-like' : ''}" aria-label="Thích">
-              ${getThreadHeartSvg(isLiked, 18)}
-              <span class="action-count">${likesCount}</span>
-            </button>
-
-            <button type="button" class="thread-action-btn btn-reply-action" aria-label="Bình luận">
-              ${getThreadCommentSvg(18)}
-              <span class="action-count">${repliesCount}</span>
-            </button>
-
-            <button type="button" class="thread-action-btn btn-save-action ${isSaved ? 'saved' : ''} ${state.recentlyAnimatedSaveThreadId === thread.id ? 'is-animating-save' : ''}" aria-label="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}" title="${isSaved ? 'Bỏ lưu' : 'Lưu bài viết'}">
-              ${getBookmarkSvg(isSaved, 17)}
-            </button>
-          </div>
-        `;
-
-        card.querySelector('.btn-like-action')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          toggleLikeThread(thread.id);
-        });
-
-        card.querySelector('.btn-reply-action')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          openThreadDetailPage(thread.id, true);
-        });
-
-        card.querySelector('.btn-save-action')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          toggleSaveThread(thread.id);
-        });
-
-        card.querySelector('.btn-pin-post')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          togglePinThread(thread.id);
-        });
-
-        card.querySelector('.btn-edit-post')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          state.editingThreadId = state.editingThreadId === thread.id ? null : thread.id;
-          renderThreadsFeed();
-        });
-
-        card.querySelector('.btn-cancel-post-edit')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          state.editingThreadId = null;
-          renderThreadsFeed();
-        });
-
-        card.querySelector('.post-edit-form')?.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          const input = card.querySelector('.post-edit-input');
-          const nextText = cleanString(input?.value || '');
-          const hasExistingAttachment =
-            (Array.isArray(thread.media) && thread.media.length > 0) ||
-            Boolean(thread.sticker && (thread.sticker.url || thread.sticker.imageUrl));
-          if (!nextText && !hasExistingAttachment) {
-            showToast('Nội dung bài viết không được để trống.', true);
-            return;
-          }
-          try {
-            let moderationArg;
-            if (!isCurrentUserAdmin) {
-              const inlineImgs = (Array.isArray(thread.media) ? thread.media : [])
-                .filter(m => m.type === 'image' && typeof m.url === 'string' && m.url.startsWith('data:image/'))
-                .map(m => m.url)
-                .slice(0, 3);
-              const modRes = await moderatePostContent({ text: nextText, images: inlineImgs });
-              moderationArg = modRes.flagged
-                ? { status: 'pending_review', reason: modRes.reason || 'Nội dung cần Quản trị viên kiểm duyệt.' }
-                : { status: 'approved' };
-            }
-            await updateThreadInCloud(thread.id, nextText || ' ', undefined, moderationArg);
-            state.editingThreadId = null;
-            showToast(
-              moderationArg?.status === 'pending_review'
-                ? 'Bài viết sau chỉnh sửa đang chờ Quản trị viên kiểm duyệt!'
-                : 'Đã cập nhật bài viết!'
-            );
-          } catch (err) {
-            console.error(err);
-            showToast(formatActionError(err, 'Không thể cập nhật bài viết.'), true);
-          }
-        });
-
-        card.querySelector('.btn-delete-post')?.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          deleteThread(thread.id);
-        });
-
-        card.querySelectorAll('.thread-media-img[data-lightbox-src]').forEach(imgEl => {
-          imgEl.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            const src = imgEl.getAttribute('data-lightbox-src');
-            if (src) openMediaLightbox(src);
-          });
-        });
-
-        if (isNewCard) {
-          card.addEventListener('click', (ev) => {
-            if (state.editingThreadId === thread.id) return;
-            if (ev.target.closest('button, a, form, input, textarea, video, [data-user-id], [data-lightbox-src], .post-menu-actions')) {
-              return;
-            }
-            openThreadDetailPage(thread.id, false);
-          });
-        }
-      }
-
+      const card = buildThreadCardElement(thread, {
+        existingCard: existingCards.get(thread.id) || null
+      });
       const currentChildAtIdx = el.threadsFeedList.children[idx];
       if (currentChildAtIdx !== card) {
         el.threadsFeedList.insertBefore(card, currentChildAtIdx || null);
@@ -7648,7 +8887,10 @@ import {
   // ==========================================================================
   function normalizeSearchText(str) {
     if (!str) return '';
-    return str
+    return String(str)
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[ƀɃᵬⱣ]/g, 'b')
+      .replace(/[ӑӐ]/g, 'a')
       .toLowerCase()
       .trim()
       .normalize('NFD')
@@ -8532,7 +9774,7 @@ import {
         state.activeChatConvId = null;
         state.activeChatMessages = [];
         animateHideOverlay(el.messagesPage, () => {
-          document.body.classList.remove('detail-page-open');
+          syncDetailPageBodyLock();
         }, 165, opts);
         return true;
       case 'feed-drawer-modal':
@@ -8544,7 +9786,13 @@ import {
         state.editingThreadId = null;
         clearPendingReplyAttachments();
         animateHideOverlay(el.threadDetailPage, () => {
-          document.body.classList.remove('detail-page-open');
+          syncDetailPageBodyLock();
+        }, 165, opts);
+        return true;
+      case 'community-search-page':
+        el.commSearchSortPopover?.classList.add('hidden');
+        animateHideOverlay(el.communitySearchPage, () => {
+          syncDetailPageBodyLock();
         }, 165, opts);
         return true;
       default:
@@ -8569,7 +9817,8 @@ import {
       el.friendsModal,
       el.feedDrawerModal,
       el.messagesPage,
-      el.threadDetailPage
+      el.threadDetailPage,
+      el.communitySearchPage
     ];
     for (const node of order) {
       if (isOverlayVisible(node) && node.id) {
@@ -8658,6 +9907,228 @@ import {
 
   let pendingTabRenderRaf = 0;
 
+  const glassNavPhysics = {
+    x: 0,
+    w: 72,
+    vx: 0,
+    targetX: 0,
+    targetW: 72,
+    activeIdx: 0,
+    hoverIdx: 0,
+    dragging: false,
+    dragMoved: false,
+    startX: 0,
+    pointerId: null,
+    suppressClickUntil: 0,
+    rafId: 0
+  };
+
+  function getBottomNavSlotRect(index) {
+    const navEl = el.bottomNav || document.getElementById('bottom-nav');
+    const items = Array.from(el.navItems || []);
+    const item = items[index];
+    if (!navEl || !item || navEl.offsetWidth <= 0 || item.offsetWidth <= 0) {
+      return { x: 6, w: 68 };
+    }
+    const inset = 3;
+    return {
+      x: item.offsetLeft + inset,
+      w: Math.max(46, item.offsetWidth - inset * 2)
+    };
+  }
+
+  function applyGlassOrbVisual(drawX, drawW) {
+    const orb = el.navGlassOrb || document.getElementById('nav-glass-orb');
+    if (!orb) return;
+    orb.style.width = `${drawW.toFixed(2)}px`;
+    orb.style.transform = `translate3d(${drawX.toFixed(2)}px, 0, 0)`;
+  }
+
+  function setGlassHoverHighlight(idx) {
+    glassNavPhysics.hoverIdx = idx;
+    el.navItems.forEach((btn, i) => {
+      btn.classList.toggle('is-spotlight-hover', glassNavPhysics.dragging && i === idx);
+    });
+  }
+
+  function tickGlassNavSpring() {
+    glassNavPhysics.rafId = 0;
+    const navEl = el.bottomNav || document.getElementById('bottom-nav');
+    if (!navEl || navEl.getAttribute('data-nav-style') !== 'glass') return;
+
+    const reduced = document.documentElement.getAttribute('data-reduced-motion') === 'on';
+    if (reduced) {
+      glassNavPhysics.x = glassNavPhysics.targetX;
+      glassNavPhysics.w = glassNavPhysics.targetW;
+      glassNavPhysics.vx = 0;
+      applyGlassOrbVisual(glassNavPhysics.x, glassNavPhysics.w);
+      return;
+    }
+
+    const stiffness = glassNavPhysics.dragging ? 0.36 : 0.22;
+    const damping = glassNavPhysics.dragging ? 0.68 : 0.72;
+    const force = (glassNavPhysics.targetX - glassNavPhysics.x) * stiffness;
+    glassNavPhysics.vx = (glassNavPhysics.vx + force) * damping;
+    glassNavPhysics.x += glassNavPhysics.vx;
+    glassNavPhysics.w += (glassNavPhysics.targetW - glassNavPhysics.w) * 0.24;
+
+    const stretch = Math.min(24, Math.abs(glassNavPhysics.vx) * 0.65);
+    const drawW = Math.max(46, glassNavPhysics.w + stretch);
+    const drawX = glassNavPhysics.x - stretch * 0.5;
+    applyGlassOrbVisual(drawX, drawW);
+
+    const settled =
+      !glassNavPhysics.dragging &&
+      Math.abs(glassNavPhysics.targetX - glassNavPhysics.x) < 0.2 &&
+      Math.abs(glassNavPhysics.vx) < 0.14 &&
+      Math.abs(glassNavPhysics.targetW - glassNavPhysics.w) < 0.2;
+
+    if (!settled) {
+      glassNavPhysics.rafId = requestAnimationFrame(tickGlassNavSpring);
+    } else {
+      glassNavPhysics.x = glassNavPhysics.targetX;
+      glassNavPhysics.w = glassNavPhysics.targetW;
+      glassNavPhysics.vx = 0;
+      applyGlassOrbVisual(glassNavPhysics.x, glassNavPhysics.w);
+    }
+  }
+
+  function syncBottomNavGeometry(instant = false) {
+    const navEl = el.bottomNav || document.getElementById('bottom-nav');
+    if (!navEl) return;
+    const items = Array.from(el.navItems || []);
+    let activeIdx = items.findIndex(btn => btn.classList.contains('active'));
+    if (activeIdx < 0) activeIdx = 0;
+    glassNavPhysics.activeIdx = activeIdx;
+    navEl.style.setProperty('--nav-idx', String(activeIdx));
+    navEl.setAttribute('data-active-idx', String(activeIdx));
+
+    if (navEl.getAttribute('data-nav-style') !== 'glass') {
+      if (glassNavPhysics.rafId) {
+        cancelAnimationFrame(glassNavPhysics.rafId);
+        glassNavPhysics.rafId = 0;
+      }
+      return;
+    }
+
+    const slot = getBottomNavSlotRect(activeIdx);
+    glassNavPhysics.targetX = slot.x;
+    glassNavPhysics.targetW = slot.w;
+
+    if (instant) {
+      if (glassNavPhysics.rafId) {
+        cancelAnimationFrame(glassNavPhysics.rafId);
+        glassNavPhysics.rafId = 0;
+      }
+      glassNavPhysics.x = slot.x;
+      glassNavPhysics.w = slot.w;
+      glassNavPhysics.vx = 0;
+      applyGlassOrbVisual(slot.x, slot.w);
+      return;
+    }
+
+    if (!glassNavPhysics.rafId) {
+      glassNavPhysics.rafId = requestAnimationFrame(tickGlassNavSpring);
+    }
+  }
+
+  function initBottomNavController() {
+    const navEl = el.bottomNav || document.getElementById('bottom-nav');
+    if (!navEl) return;
+
+    syncBottomNavGeometry(true);
+
+    const findClosestNavIndex = (clientX) => {
+      const navRect = navEl.getBoundingClientRect();
+      const items = Array.from(el.navItems || []);
+      let bestIdx = glassNavPhysics.activeIdx || 0;
+      let bestDist = Infinity;
+      items.forEach((btn, idx) => {
+        const r = btn.getBoundingClientRect();
+        const center = r.left + r.width * 0.5;
+        const d = Math.abs(clientX - center);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = idx;
+        }
+      });
+      return { bestIdx, navRect };
+    };
+
+    navEl.addEventListener('pointerdown', (e) => {
+      if (navEl.getAttribute('data-nav-style') !== 'glass') return;
+      if (e.button && e.button !== 0) return;
+      glassNavPhysics.pointerId = e.pointerId;
+      glassNavPhysics.startX = e.clientX;
+      glassNavPhysics.dragging = true;
+      glassNavPhysics.dragMoved = false;
+    });
+
+    const handlePointerMove = (e) => {
+      if (!glassNavPhysics.dragging || e.pointerId !== glassNavPhysics.pointerId) return;
+      const dx = e.clientX - glassNavPhysics.startX;
+      if (!glassNavPhysics.dragMoved && Math.abs(dx) > 6) {
+        glassNavPhysics.dragMoved = true;
+        navEl.classList.add('is-dragging-glass');
+        try { navEl.setPointerCapture?.(e.pointerId); } catch {}
+      }
+      if (!glassNavPhysics.dragMoved) return;
+
+      const { bestIdx, navRect } = findClosestNavIndex(e.clientX);
+      const minSlot = getBottomNavSlotRect(0);
+      const maxIdx = Math.max(0, (el.navItems?.length || 1) - 1);
+      const maxSlot = getBottomNavSlotRect(maxIdx);
+      const targetSlot = getBottomNavSlotRect(bestIdx);
+      const pointerLocalX = e.clientX - navRect.left - targetSlot.w * 0.5;
+      glassNavPhysics.targetX = Math.max(minSlot.x, Math.min(maxSlot.x, pointerLocalX));
+      glassNavPhysics.targetW = targetSlot.w;
+      setGlassHoverHighlight(bestIdx);
+      if (!glassNavPhysics.rafId) {
+        glassNavPhysics.rafId = requestAnimationFrame(tickGlassNavSpring);
+      }
+    };
+
+    const finishDrag = (e) => {
+      if (!glassNavPhysics.dragging || e.pointerId !== glassNavPhysics.pointerId) return;
+      const wasDragged = glassNavPhysics.dragMoved;
+      const chosenIdx = glassNavPhysics.hoverIdx;
+      glassNavPhysics.dragging = false;
+      glassNavPhysics.dragMoved = false;
+      glassNavPhysics.pointerId = null;
+      navEl.classList.remove('is-dragging-glass');
+      setGlassHoverHighlight(-1);
+      try { navEl.releasePointerCapture?.(e.pointerId); } catch {}
+
+      if (wasDragged) {
+        glassNavPhysics.suppressClickUntil = Date.now() + 260;
+        const targetBtn = el.navItems?.[chosenIdx];
+        const targetTab = targetBtn?.getAttribute('data-tab');
+        if (targetTab && targetTab !== state.activeTab) {
+          switchTab(targetTab);
+        } else {
+          syncBottomNavGeometry(false);
+        }
+      }
+    };
+
+    navEl.addEventListener('pointermove', handlePointerMove);
+    navEl.addEventListener('pointerup', finishDrag);
+    navEl.addEventListener('pointercancel', finishDrag);
+
+    window.addEventListener('resize', () => {
+      syncBottomNavGeometry(true);
+    }, { passive: true });
+
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => {
+        if (!glassNavPhysics.dragging) {
+          syncBottomNavGeometry(true);
+        }
+      });
+      ro.observe(navEl);
+    }
+  }
+
   function switchTab(targetTabId, options = {}) {
     const recordHistory = options.recordHistory !== false;
     const changed = state.activeTab !== targetTabId;
@@ -8670,17 +10141,12 @@ import {
       panel.classList.toggle('active', panel.id === targetTabId);
     });
 
-    let activeIndex = 0;
-    el.navItems.forEach((btn, index) => {
+    el.navItems.forEach((btn) => {
       const isActive = btn.getAttribute('data-tab') === targetTabId;
       btn.classList.toggle('active', isActive);
-      if (isActive) activeIndex = index;
     });
 
-    const bottomNavEl = document.querySelector('.bottom-nav');
-    if (bottomNavEl) {
-      bottomNavEl.style.setProperty('--nav-idx', String(activeIndex));
-    }
+    syncBottomNavGeometry(false);
 
     if (window.scrollY > 0) {
       window.scrollTo(0, 0);
@@ -8689,12 +10155,299 @@ import {
     if (pendingTabRenderRaf) cancelAnimationFrame(pendingTabRenderRaf);
     pendingTabRenderRaf = requestAnimationFrame(() => {
       pendingTabRenderRaf = 0;
-      if (targetTabId === 'tab-community') {
+      if (targetTabId === 'tab-community' && !el.threadsFeedList?.children.length) {
         renderThreadsFeed();
-      } else if (targetTabId === 'tab-leaderboard') {
+      } else if (
+        targetTabId === 'tab-leaderboard' &&
+        !el.lbPodiumRoot?.children.length &&
+        !el.lbRankListItems?.children.length
+      ) {
         renderLeaderboard();
-      } else if (targetTabId === 'tab-learn') {
+      } else if (targetTabId === 'tab-learn' && !el.browseDictionaryList?.children.length) {
         renderBrowseList();
+      }
+    });
+  }
+
+  // ==========================================================================
+  // VIRTUAL JRAI KEYBOARD DOCK (FULL JRAI + QWERTY + NUMBERS/DIACRITICS)
+  // ==========================================================================
+  const JRAI_KB_TARGET_LABELS = {
+    'search-input': 'Đang nhập: Ô tra từ',
+    'threads-input-text': 'Đang nhập: Bài viết Cộng đồng',
+    'reply-input-text': 'Đang nhập: Bình luận bài viết',
+    'comm-search-input': 'Đang nhập: Tìm kiếm Cộng đồng',
+    'browse-filter-input': 'Đang nhập: Lọc từ điển',
+    'input-new-jrai': 'Đang nhập: Từ Tiếng Jrai mới',
+    'input-new-ex-jrai': 'Đang nhập: Ví dụ Tiếng Jrai',
+    'chat-message-input': 'Đang nhập: Tin nhắn'
+  };
+
+  function isJraiTextTarget(node) {
+    if (!node) return false;
+    if (node.tagName === 'TEXTAREA') return !node.readOnly && !node.disabled;
+    if (node.tagName === 'INPUT') {
+      const t = (node.type || 'text').toLowerCase();
+      return ['text', 'search'].includes(t) && !node.readOnly && !node.disabled;
+    }
+    return false;
+  }
+
+  function getActiveJraiKbTarget() {
+    if (state.jraiKbTargetEl && document.body.contains(state.jraiKbTargetEl) && isJraiTextTarget(state.jraiKbTargetEl)) {
+      return state.jraiKbTargetEl;
+    }
+    if (isJraiTextTarget(document.activeElement)) {
+      return document.activeElement;
+    }
+    if (state.activeTab === 'tab-community' && el.threadsInputText) return el.threadsInputText;
+    if (state.activeTab === 'tab-account' && el.inputNewJrai) return el.inputNewJrai;
+    return el.searchInput || null;
+  }
+
+  function updateJraiKbHint(targetEl) {
+    if (!el.jraiKbTargetHint) return;
+    if (!targetEl) {
+      el.jraiKbTargetHint.textContent = 'Chạm phím để chèn nhanh';
+      return;
+    }
+    const label = JRAI_KB_TARGET_LABELS[targetEl.id];
+    el.jraiKbTargetHint.textContent = label || 'Đang nhập tiếng Jrai';
+  }
+
+  function renderJraiKeyButton(ch, extraClass = '') {
+    return `<button type="button" class="jrai-key-btn ${extraClass}" data-jrai-insert="${escapeHTML(ch)}">${escapeHTML(ch)}</button>`;
+  }
+
+  function renderJraiKeyboardKeys() {
+    if (!el.jraiKbRows) return;
+    const upper = Boolean(state.jraiKbShift);
+    const mode = state.jraiKbMode === 'sym' ? 'sym' : 'abc';
+
+    if (mode === 'sym') {
+      const digitsRow = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+      const combiningKeys = [
+        { label: '◌\u0306', val: '\u0306', title: 'Dấu trăng ngắn (ă, ĕ, ĭ, ŏ, ŭ, c̆)' },
+        { label: '◌\u030C', val: '\u030C', title: 'Dấu mũ ngược (č, ô̌)' },
+        { label: '◌\u0302', val: '\u0302', title: 'Dấu mũ (â, ê, ô)' },
+        { label: '◌\u0300', val: '\u0300', title: 'Dấu huyền' },
+        { label: '◌\u0301', val: '\u0301', title: 'Dấu sắc' },
+        { label: '◌\u0309', val: '\u0309', title: 'Dấu hỏi' },
+        { label: '◌\u0303', val: '\u0303', title: 'Dấu ngã' },
+        { label: '◌\u0323', val: '\u0323', title: 'Dấu nặng' }
+      ];
+      const extraCharsRow2 = ['ě', 'ö'];
+      const extraRow3 = ['é', 'ỗ', 'ồ', 'ữ', 'ᵬ', 'ʼ', '-', '/', ':', '#'];
+      const punctRow4 = ['.', ',', '?', '!', '(', ')', '"', "'", '@', '_'];
+
+      el.jraiKbRows.innerHTML = `
+        <div class="jrai-kb-row">${digitsRow.map(ch => renderJraiKeyButton(ch)).join('')}</div>
+        <div class="jrai-kb-row">
+          ${combiningKeys.map(k => `<button type="button" class="jrai-key-btn is-combining" data-jrai-insert="${escapeHTML(k.val)}" title="${escapeHTML(k.title)}">${escapeHTML(k.label)}</button>`).join('')}
+          ${extraCharsRow2.map(ch => renderJraiKeyButton(ch, 'is-jrai-special')).join('')}
+        </div>
+        <div class="jrai-kb-row">${extraRow3.map(ch => renderJraiKeyButton(ch)).join('')}</div>
+        <div class="jrai-kb-row">${punctRow4.map(ch => renderJraiKeyButton(ch)).join('')}</div>
+        <div class="jrai-kb-row is-sym-controls">
+          <button type="button" class="jrai-key-btn is-action active" data-jrai-action="toggle-mode">ABC</button>
+          <button type="button" class="jrai-key-btn is-action" data-jrai-insert=" ">Khoảng trắng</button>
+          <button type="button" class="jrai-key-btn is-action" data-jrai-action="backspace" aria-label="Xóa ký tự">⌫ Xóa</button>
+          <button type="button" class="jrai-key-btn is-action" data-jrai-action="close">Xong</button>
+        </div>
+      `;
+      return;
+    }
+
+    const jraiRow1 = upper
+      ? ['Ƀ', 'Č', 'Đ', 'Ñ', 'C\u0306', 'Ă', 'Ĕ', 'Ĭ', 'Ŏ', 'Ŭ']
+      : ['ƀ', 'č', 'đ', 'ñ', 'c\u0306', 'ă', 'ĕ', 'ĭ', 'ŏ', 'ŭ'];
+    const jraiRow2 = upper
+      ? ['Â\u0306', 'Ê\u0306', 'Ô\u0306', 'Ơ\u0306', 'Ư\u0306', 'Ô\u030C', 'Ơ', 'Ư', 'Ê', 'Ô']
+      : ['â\u0306', 'ê\u0306', 'ô\u0306', 'ơ\u0306', 'ư\u0306', 'ô\u030C', 'ơ', 'ư', 'ê', 'ô'];
+    const qwertyRow3 = (upper ? 'QWERTYUIOP' : 'qwertyuiop').split('');
+    const qwertyRow4 = (upper ? 'ASDFGHJKLÂ' : 'asdfghjklâ').split('');
+    const qwertyRow5 = upper
+      ? ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'ʼ']
+      : ['z', 'x', 'c', 'v', 'b', 'n', 'm', 'ʼ'];
+
+    el.jraiKbRows.innerHTML = `
+      <div class="jrai-kb-row">${jraiRow1.map(ch => renderJraiKeyButton(ch, 'is-jrai-special')).join('')}</div>
+      <div class="jrai-kb-row">${jraiRow2.map(ch => renderJraiKeyButton(ch, 'is-jrai-special')).join('')}</div>
+      <div class="jrai-kb-row">${qwertyRow3.map(ch => renderJraiKeyButton(ch)).join('')}</div>
+      <div class="jrai-kb-row">${qwertyRow4.map((ch, idx) => renderJraiKeyButton(ch, idx === 9 ? 'is-jrai-special' : '')).join('')}</div>
+      <div class="jrai-kb-row is-row-shift">
+        <button type="button" class="jrai-key-btn is-action ${upper ? 'active' : ''}" data-jrai-action="shift" aria-pressed="${upper}" aria-label="Chuyển chữ hoa/thường">${upper ? '⇧ HOA' : '⇧'}</button>
+        ${qwertyRow5.map(ch => renderJraiKeyButton(ch)).join('')}
+        <button type="button" class="jrai-key-btn is-action" data-jrai-action="backspace" aria-label="Xóa ký tự">⌫</button>
+      </div>
+      <div class="jrai-kb-row is-controls">
+        <button type="button" class="jrai-key-btn is-action" data-jrai-action="toggle-mode">123 / Dấu</button>
+        <button type="button" class="jrai-key-btn is-combining" data-jrai-insert="&#x0306;" title="Dấu trăng ngắn (c̆, ă, ĕ)">◌&#x0306;</button>
+        <button type="button" class="jrai-key-btn is-combining" data-jrai-insert="&#x030C;" title="Dấu mũ ngược (č, ô̌)">◌&#x030C;</button>
+        <button type="button" class="jrai-key-btn is-action" data-jrai-insert=" ">Khoảng trắng</button>
+        <button type="button" class="jrai-key-btn is-action" data-jrai-action="close">Xong</button>
+      </div>
+    `;
+  }
+
+  function insertIntoJraiTarget(textToInsert) {
+    const target = getActiveJraiKbTarget();
+    if (!target) return;
+    state.jraiKbTargetEl = target;
+    updateJraiKbHint(target);
+
+    if (document.activeElement !== target) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        target.focus();
+      }
+    }
+
+    const val = String(target.value || '');
+    const start = typeof target.selectionStart === 'number' ? target.selectionStart : val.length;
+    const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : val.length;
+    const nextVal = val.slice(0, start) + textToInsert + val.slice(end);
+    target.value = nextVal;
+    const nextPos = start + textToInsert.length;
+    if (typeof target.setSelectionRange === 'function') {
+      target.setSelectionRange(nextPos, nextPos);
+    }
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function backspaceFromJraiTarget() {
+    const target = getActiveJraiKbTarget();
+    if (!target) return;
+    state.jraiKbTargetEl = target;
+    if (document.activeElement !== target) {
+      try {
+        target.focus({ preventScroll: true });
+      } catch {
+        target.focus();
+      }
+    }
+
+    const val = String(target.value || '');
+    const start = typeof target.selectionStart === 'number' ? target.selectionStart : val.length;
+    const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : val.length;
+
+    let nextVal = val;
+    let nextPos = start;
+    if (end > start) {
+      nextVal = val.slice(0, start) + val.slice(end);
+    } else if (start > 0) {
+      let delStart = start - 1;
+      // Step back over trailing combining diacritics so compound glyphs delete cleanly
+      while (delStart > 0) {
+        const code = val.charCodeAt(delStart);
+        if (code >= 0x0300 && code <= 0x036F) {
+          delStart -= 1;
+        } else {
+          break;
+        }
+      }
+      const charCode = val.charCodeAt(delStart);
+      if (charCode >= 0xDC00 && charCode <= 0xDFFF && delStart > 0) {
+        delStart -= 1;
+      }
+      nextVal = val.slice(0, delStart) + val.slice(end);
+      nextPos = delStart;
+    } else {
+      return;
+    }
+
+    target.value = nextVal;
+    if (typeof target.setSelectionRange === 'function') {
+      target.setSelectionRange(nextPos, nextPos);
+    }
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function openJraiKeyboard(targetEl = null) {
+    if (!el.jraiKeyboardDock) return;
+    if (targetEl && isJraiTextTarget(targetEl)) {
+      state.jraiKbTargetEl = targetEl;
+    } else {
+      state.jraiKbTargetEl = getActiveJraiKbTarget();
+    }
+    state.jraiKbOpen = true;
+    renderJraiKeyboardKeys();
+    updateJraiKbHint(state.jraiKbTargetEl);
+    el.jraiKeyboardDock.classList.remove('hidden');
+    if (state.jraiKbTargetEl) {
+      try {
+        state.jraiKbTargetEl.focus({ preventScroll: true });
+      } catch {
+        state.jraiKbTargetEl.focus();
+      }
+    }
+  }
+
+  function closeJraiKeyboard() {
+    state.jraiKbOpen = false;
+    el.jraiKeyboardDock?.classList.add('hidden');
+  }
+
+  function initJraiKeyboard() {
+    if (!el.jraiKeyboardDock) return;
+    renderJraiKeyboardKeys();
+
+    document.querySelectorAll('[data-open-jrai-kb]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const targetId = btn.getAttribute('data-open-jrai-kb');
+        const targetEl = targetId ? document.getElementById(targetId) : null;
+        if (state.jraiKbOpen && (!targetEl || state.jraiKbTargetEl === targetEl)) {
+          closeJraiKeyboard();
+        } else {
+          openJraiKeyboard(targetEl);
+        }
+      });
+    });
+
+    el.btnCloseJraiKb?.addEventListener('click', closeJraiKeyboard);
+
+    document.addEventListener('focusin', (e) => {
+      if (isJraiTextTarget(e.target)) {
+        state.jraiKbTargetEl = e.target;
+        if (state.jraiKbOpen) {
+          updateJraiKbHint(e.target);
+        }
+      }
+    });
+
+    el.jraiKbRows?.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.jrai-key-btn')) {
+        e.preventDefault();
+      }
+    });
+
+    el.jraiKbRows?.addEventListener('click', (e) => {
+      const keyBtn = e.target.closest('.jrai-key-btn');
+      if (!keyBtn) return;
+      const action = keyBtn.getAttribute('data-jrai-action');
+      if (action === 'shift') {
+        state.jraiKbShift = !state.jraiKbShift;
+        renderJraiKeyboardKeys();
+        return;
+      }
+      if (action === 'toggle-mode') {
+        state.jraiKbMode = state.jraiKbMode === 'sym' ? 'abc' : 'sym';
+        renderJraiKeyboardKeys();
+        return;
+      }
+      if (action === 'close') {
+        closeJraiKeyboard();
+        return;
+      }
+      if (action === 'backspace') {
+        backspaceFromJraiTarget();
+        return;
+      }
+      const insertText = keyBtn.getAttribute('data-jrai-insert');
+      if (insertText !== null) {
+        insertIntoJraiTarget(insertText);
       }
     });
   }
@@ -8828,6 +10581,85 @@ import {
         state.activeNotifFilter = btn.getAttribute('data-notif-filter') || 'all';
         renderNotificationsList();
       });
+    });
+
+    el.btnOpenCommunitySearch?.addEventListener('click', () => openCommunitySearchPage());
+    el.btnCloseCommunitySearch?.addEventListener('click', closeCommunitySearchPage);
+
+    el.commSearchInput?.addEventListener('input', (e) => {
+      const val = String(e.target.value || '');
+      el.btnClearCommSearch?.classList.toggle('hidden', !val.trim());
+      if (!val.trim()) {
+        state.commSearchQuery = '';
+        syncCommSearchTriggerBar();
+        switchCommSearchView('discovery');
+      } else {
+        switchCommSearchView('autocomplete');
+      }
+    });
+
+    el.commSearchInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitCommunitySearch(el.commSearchInput?.value || '');
+      }
+    });
+
+    el.btnClearCommSearch?.addEventListener('click', () => {
+      state.commSearchQuery = '';
+      if (el.commSearchInput) {
+        el.commSearchInput.value = '';
+        el.commSearchInput.focus();
+      }
+      el.btnClearCommSearch?.classList.add('hidden');
+      syncCommSearchTriggerBar();
+      switchCommSearchView('discovery');
+    });
+
+    el.btnSubmitCommSearch?.addEventListener('click', () => {
+      submitCommunitySearch(el.commSearchInput?.value || '');
+    });
+
+    el.btnCommSearchMore?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.commSearchSortPopover?.classList.toggle('hidden');
+    });
+
+    el.commSearchSortPopover?.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-comm-sort]');
+      if (!opt) return;
+      state.commSearchSort = opt.getAttribute('data-comm-sort') || 'relevance';
+      el.commSearchSortPopover.classList.add('hidden');
+      renderCommSearchResults();
+    });
+
+    el.btnRefreshCommSuggestions?.addEventListener('click', () => {
+      state.commSuggestShuffleSeed = (Number(state.commSuggestShuffleSeed) || 0) + 1;
+      renderCommSearchDiscovery();
+    });
+
+    el.commSpTrendingTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-trending-tab]');
+      if (!btn) return;
+      state.commSearchTrendingTab = btn.getAttribute('data-trending-tab') || 'topics';
+      renderCommSearchDiscovery();
+    });
+
+    el.commSearchResultTabs?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-search-tab]');
+      if (!btn) return;
+      state.commSearchResultTab = btn.getAttribute('data-search-tab') || 'top';
+      renderCommSearchResults();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (
+        el.commSearchSortPopover &&
+        !el.commSearchSortPopover.classList.contains('hidden') &&
+        !e.target.closest('#comm-sp-more-wrap')
+      ) {
+        el.commSearchSortPopover.classList.add('hidden');
+      }
     });
 
     el.commTagFilterList?.addEventListener('click', (e) => {
@@ -9069,8 +10901,7 @@ import {
 
     document.querySelectorAll('[data-logo-choice]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const choice = btn.getAttribute('data-logo-choice');
-        if (choice) setBrandLogoVariant(choice);
+        setBrandLogoVariant();
       });
     });
 
@@ -9108,6 +10939,7 @@ import {
     // Bottom Navigation Switch
     el.navItems.forEach(btn => {
       btn.addEventListener('click', () => {
+        if (Date.now() < glassNavPhysics.suppressClickUntil) return;
         const targetTab = btn.getAttribute('data-tab');
         if (targetTab) switchTab(targetTab);
       });
@@ -9122,11 +10954,14 @@ import {
       applyGlobalAppFont(localStorage.getItem(GLOBAL_FONT_STORAGE_KEY) || 'be_vietnam_pro', false);
     } catch {}
     state.appSettings = loadAppSettings();
+    state.commRecentSearches = loadCommRecentSearches();
     applyAppSettings();
     initTheme();
     renderBrandLogoSystem(false);
     initAppSettings();
+    initBottomNavController();
     initViewportKeyboardLock();
+    initJraiKeyboard();
     initWelcomePopup();
     initUsersAndAuth();
     initThreadsCommunity();

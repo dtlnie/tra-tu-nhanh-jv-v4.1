@@ -75,7 +75,7 @@ service cloud.firestore {
         (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
         (!('avatarUrl' in data) || isValidDataImageUrl(data.avatarUrl, 200000)) &&
-        (!('nameFont' in data) || (data.nameFont in ['default', 'modern', 'bubble', 'condensed', 'soft', 'pixel_serif', 'arcade', 'serif', 'bold_sans', 'tech', 'gothic', 'script', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'handwritten', 'mono', 'display'])) &&
+        (!('nameFont' in data) || (data.nameFont in ['default', 'modern', 'bubble', 'condensed', 'soft', 'pixel_serif', 'arcade', 'serif', 'bold_sans', 'tech', 'gothic', 'script', 'editor', 'poster', 'deco', 'squeeze', 'ginto', 'sakura', 'mint', 'pixel', 'neo', 'handwritten', 'mono', 'display'])) &&
         (!('nameColor' in data) || (data.nameColor in ['solid', 'gradient', 'neon', 'cartoon', 'pop', 'gummy', 'prism', 'default', 'sky', 'emerald', 'gold', 'rose', 'violet', 'gradient-sunset', 'gradient-ocean', 'custom-gradient'])) &&
         (!('nameGradientFrom' in data) || isValidHexOrEmpty(data.nameGradientFrom)) &&
         (!('nameGradientTo' in data) || isValidHexOrEmpty(data.nameGradientTo)) &&
@@ -400,7 +400,12 @@ service cloud.firestore {
           'jetbrains_mono',
           'oswald',
           'philosopher',
-          'josefin_sans'
+          'josefin_sans',
+          'editor',
+          'poster',
+          'bubble',
+          'deco',
+          'squeeze'
         ] &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;

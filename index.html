@@ -12,7 +12,7 @@
   
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Baloo+2:wght@400;500;600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@700;800&family=Comfortaa:wght@400;500;600;700&family=DynaPuff:wght@500;600;700&family=EB+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Josefin+Sans:wght@400;500;600;700&family=Lexend:wght@400;500;600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,600&family=Merriweather:wght@400;700&family=Montserrat:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Oswald:wght@500;600;700&family=Pacifico&family=Patrick+Hand&family=Philosopher:wght@400;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Quicksand:wght@500;600;700&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Syne:wght@700;800&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -62,6 +62,13 @@
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
             </svg>
             <span id="header-unread-dot" class="header-unread-dot hidden" aria-hidden="true"></span>
+          </button>
+
+          <button id="btn-header-settings" class="header-icon-btn header-settings-btn js-open-settings" type="button" aria-label="Cài đặt ứng dụng" title="Cài đặt">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
           </button>
 
           <button id="btn-theme-toggle" class="theme-toggle-btn celestial-toggle-btn" aria-label="Đổi giao diện Sáng/Tối" title="Đổi giao diện">
@@ -126,12 +133,23 @@
           </div>
           <div class="search-meta-row">
             <span class="search-hint" id="typing-indicator">Tìm kiếm tức thì theo thời gian thực</span>
-            <button id="btn-speak-source" class="inline-audio-btn hidden" aria-label="Phát âm từ nguồn" title="Phát âm">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-              </svg>
-            </button>
+            <div class="search-meta-tools">
+              <button type="button" id="btn-toggle-jrai-kb-search" class="jrai-kb-trigger-btn" data-open-jrai-kb="search-input" title="Mở bàn phím gõ chữ tiếng Jrai" aria-label="Mở bàn phím tiếng Jrai">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="5" width="20" height="14" rx="2"/>
+                  <line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/>
+                  <line x1="6" y1="13" x2="6.01" y2="13"/><line x1="10" y1="13" x2="10.01" y2="13"/><line x1="14" y1="13" x2="14.01" y2="13"/><line x1="18" y1="13" x2="18.01" y2="13"/>
+                  <line x1="8" y1="16" x2="16" y2="16"/>
+                </svg>
+                <span>Bàn phím Jrai</span>
+              </button>
+              <button id="btn-speak-source" class="inline-audio-btn hidden" aria-label="Phát âm từ nguồn" title="Phát âm">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -231,6 +249,18 @@
               <h2 class="comm-title">Thảo Luận Cộng Đồng</h2>
               <span class="comm-subtitle">Chia sẻ, giải đáp ngữ nghĩa và giao lưu tiếng Jrai</span>
             </div>
+            <!-- COMMUNITY SEARCH TRIGGER BAR (OPENS DEDICATED FULL-SCREEN SEARCH PAGE) -->
+            <div class="comm-search-trigger-row">
+              <button type="button" id="btn-open-community-search" class="comm-search-trigger-bar" aria-label="Mở trang tìm kiếm cộng đồng">
+                <span class="comm-search-trigger-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.3" y2="16.3"/>
+                  </svg>
+                </span>
+                <span id="comm-search-trigger-text" class="comm-search-trigger-text">Tìm bài viết, #tag hoặc người dùng...</span>
+                <span class="comm-search-trigger-cta">Tìm kiếm</span>
+              </button>
+            </div>
             <!-- FEED VIEW SWITCHER (DIRECTLY IN COMMUNITY) -->
             <div id="comm-feed-tabs" class="comm-feed-tabs" role="tablist" aria-label="Chế độ bảng tin">
               <button type="button" class="comm-feed-tab active" data-feed-view="all">Dành cho bạn</button>
@@ -324,6 +354,14 @@
                           <line x1="15" y1="9" x2="15.01" y2="9"/>
                         </svg>
                         <span>Nhãn dán</span>
+                      </button>
+                      <button type="button" class="composer-media-btn" data-open-jrai-kb="threads-input-text" title="Mở bàn phím tiếng Jrai" aria-label="Mở bàn phím tiếng Jrai">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <rect x="2" y="5" width="20" height="14" rx="2"/>
+                          <line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/>
+                          <line x1="8" y1="15" x2="16" y2="15"/>
+                        </svg>
+                        <span>Jrai</span>
                       </button>
                     </div>
                   </div>
@@ -591,6 +629,25 @@
                 <p class="panel-desc">Đăng nhập hoặc tạo tài khoản để lưu điểm Bảng Vàng, tùy biến hồ sơ và tham gia cộng đồng.</p>
               </div>
 
+              <!-- PROMINENT SETTINGS QUICK ACCESS FOR NEW USERS -->
+              <button type="button" id="btn-open-settings-guest" class="settings-featured-cta js-open-settings">
+                <span class="settings-cta-left">
+                  <span class="settings-cta-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="3"/>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                  </span>
+                  <span class="settings-cta-text">
+                    <span class="settings-cta-title">Cài đặt giao diện &amp; ứng dụng</span>
+                    <span class="settings-cta-sub">Đổi màu web, cỡ chữ, tuyết rơi, phát âm &amp; lịch sử</span>
+                  </span>
+                </span>
+                <svg class="settings-cta-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </button>
+
               <!-- AUTH MODE: USERNAME + PASSWORD -->
               <div id="auth-panel-username" class="auth-panel-box">
                 <div class="auth-submode-row">
@@ -657,10 +714,6 @@
               <button type="button" id="btn-export-local-legacy" class="btn-secondary-full hidden">
                 Xuất dữ liệu cũ trên trình duyệt (.JSON)
               </button>
-
-              <button type="button" id="btn-open-settings-guest" class="btn-secondary-full js-open-settings" style="margin-top:8px;">
-                Cài đặt hiển thị, Cỡ chữ &amp; Lịch sử phiên bản
-              </button>
             </div>
           </div>
 
@@ -716,7 +769,7 @@
                   </svg>
                   <span>Tùy chỉnh hồ sơ</span>
                 </button>
-                <button type="button" id="btn-open-settings-account" class="btn-secondary-sm js-open-settings">
+                <button type="button" id="btn-open-settings-account" class="btn-secondary-sm btn-settings-featured js-open-settings">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
                   </svg>
@@ -853,7 +906,10 @@
                 </div>
 
                 <div class="field-item">
-                  <label for="input-new-jrai" class="field-label">Tiếng Jrai <span class="required">*</span></label>
+                  <div class="field-label-with-kb">
+                    <label for="input-new-jrai" class="field-label">Tiếng Jrai <span class="required">*</span></label>
+                    <button type="button" class="jrai-kb-trigger-btn" data-open-jrai-kb="input-new-jrai">Bàn phím Jrai</button>
+                  </div>
                   <input type="text" id="input-new-jrai" class="field-input" placeholder="Ví dụ: bơnga, rơmôk..." required />
                 </div>
 
@@ -876,7 +932,10 @@
                 </div>
 
                 <div class="field-item">
-                  <label for="input-new-ex-jrai" class="field-label">Ví dụ Tiếng Jrai</label>
+                  <div class="field-label-with-kb">
+                    <label for="input-new-ex-jrai" class="field-label">Ví dụ Tiếng Jrai</label>
+                    <button type="button" class="jrai-kb-trigger-btn" data-open-jrai-kb="input-new-ex-jrai">Bàn phím Jrai</button>
+                  </div>
                   <input type="text" id="input-new-ex-jrai" class="field-input" placeholder="Câu ví dụ tương ứng bằng tiếng Jrai..." />
                 </div>
 
@@ -951,6 +1010,22 @@
                 <span class="link-label-badge">Xem TikTok</span>
               </a>
 
+              <!-- DISCORD -->
+              <a href="https://discord.gg/jraifast" target="_blank" rel="noopener noreferrer" class="contact-row channel-discord">
+                <div class="channel-main">
+                  <div class="channel-icon-box icon-discord" title="Discord">
+                    <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+                      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+                    </svg>
+                  </div>
+                  <div class="contact-meta">
+                    <span class="channel-name">Cộng đồng Discord JraiFast</span>
+                    <span class="channel-handle">discord.gg/jraifast · Giao lưu &amp; hỗ trợ</span>
+                  </div>
+                </div>
+                <span class="link-label-badge">Vào Discord</span>
+              </a>
+
               <!-- EMAIL -->
               <a href="mailto:contact@jraifast.com" class="contact-row channel-email">
                 <div class="channel-main">
@@ -969,28 +1044,23 @@
               </a>
             </div>
 
-            <!-- BRAND LOGO SHOWCASE & SELECTOR -->
+            <!-- BRAND LOGO SHOWCASE (SINGLE OFFICIAL J-LIGHTNING LOGO) -->
             <div class="brand-logo-showcase">
               <div class="brand-logo-showcase-head">
-                <span class="brand-logo-showcase-title">Logo JraiFast (chọn để dùng)</span>
+                <span class="brand-logo-showcase-title">Logo chính thức JraiFast</span>
                 <span id="brand-logo-active-label" class="brand-logo-active-badge">Chữ J Sấm Sét</span>
               </div>
-              <div class="brand-logo-options-grid">
-                <button type="button" class="brand-logo-option active" data-logo-choice="j-lightning">
-                  <span class="brand-logo-preview-box" data-logo-preview="j-lightning"></span>
+              <div class="brand-logo-single-card">
+                <span class="brand-logo-preview-box" data-logo-preview="j-lightning"></span>
+                <div class="brand-logo-single-meta">
                   <span class="brand-logo-option-name">Chữ J Sấm Sét</span>
-                  <span class="brand-logo-option-sub">Ý tưởng của bạn · Đuôi tia sét Fast</span>
-                </button>
-                <button type="button" class="brand-logo-option" data-logo-choice="jraifast-crest">
-                  <span class="brand-logo-preview-box" data-logo-preview="jraifast-crest"></span>
-                  <span class="brand-logo-option-name">Cánh Én Nhà Rông</span>
-                  <span class="brand-logo-option-sub">Đề xuất · Mái nhà rông &amp; chữ JF</span>
-                </button>
+                  <span class="brand-logo-option-sub">Biểu tượng chữ J kết hợp đuôi tia sét đại diện cho tốc độ tra cứu JraiFast</span>
+                </div>
               </div>
             </div>
 
             <div class="info-meta-row">
-              <span>Phiên bản: 4.1</span>
+              <span>Phiên bản: 4.5</span>
               <span class="dot-sep">·</span>
               <span>Tác giả: TungLam</span>
               <span class="dot-sep">·</span>
@@ -1002,8 +1072,17 @@
       </section>
     </main>
 
-    <!-- BOTTOM NAVIGATION (FLOATING CAPSULE 5 ITEMS) -->
-    <nav class="bottom-nav" aria-label="Điều hướng chính">
+    <!-- BOTTOM NAVIGATION (2 SELECTABLE STYLES: NOTCH & FLOATING GLASS LIGHT) -->
+    <nav id="bottom-nav" class="bottom-nav" data-nav-style="notch" aria-label="Điều hướng chính">
+      <div class="nav-notch-track" aria-hidden="true">
+        <div class="nav-notch-mover">
+          <svg class="nav-notch-curve" viewBox="0 0 202.9 45.5" preserveAspectRatio="none">
+            <path d="M6.7,45.5c5.7,0.1,14.1-0.4,23.3-4c5.7-2.3,9.9-5,18.1-10.5c10.7-7.1,11.8-9.2,20.6-14.3c5-2.9,9.2-5.2,15.2-7c7.1-2.1,13.3-2.3,17.6-2.1c4.2-0.2,10.5,0.1,17.6,2.1c6.1,1.8,10.2,4.1,15.2,7c8.8,5,9.9,7.1,20.6,14.3c8.3,5.5,12.4,8.2,18.1,10.5c9.2,3.6,17.6,4.2,23.3,4H6.7z"/>
+          </svg>
+          <span class="nav-notch-circle"></span>
+        </div>
+      </div>
+      <span id="nav-glass-orb" class="nav-glass-orb" aria-hidden="true"></span>
       <span class="nav-active-slider" aria-hidden="true"></span>
       <button class="nav-item active" data-tab="tab-translate" aria-label="Tra từ">
         <span class="nav-pill-inner">
@@ -1035,8 +1114,8 @@
       <button class="nav-item" data-tab="tab-learn" aria-label="Khám phá">
         <span class="nav-pill-inner">
           <svg class="nav-svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 4.5A2.5 2.5 0 0 1 4.5 2H11a2 2 0 0 1 2 2v16a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 0 2 21V4.5z"/>
-            <path d="M22 4.5A2.5 2.5 0 0 0 19.5 2H13a2 2 0 0 0-2 2v16a1.5 1.5 0 0 1 1.5-1.5h7A2.5 2.5 0 0 1 22 21V4.5z"/>
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
           </svg>
           <span class="nav-label">Khám phá</span>
         </span>
@@ -1116,6 +1195,13 @@
                 <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
                 <line x1="9" y1="9" x2="9.01" y2="9"/>
                 <line x1="15" y1="9" x2="15.01" y2="9"/>
+              </svg>
+            </button>
+            <button type="button" class="reply-tool-btn" data-open-jrai-kb="reply-input-text" title="Mở bàn phím tiếng Jrai" aria-label="Mở bàn phím tiếng Jrai">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="2"/>
+                <line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/>
+                <line x1="8" y1="15" x2="16" y2="15"/>
               </svg>
             </button>
           </div>
@@ -1508,6 +1594,49 @@
           </label>
         </section>
 
+        <!-- 1A. BOTTOM NAVIGATION STYLE PICKER (2 VIDEO STYLES) -->
+        <section id="settings-nav-style-card" class="settings-card">
+          <div class="settings-card-head">
+            <h4 class="settings-card-title">Kiểu thanh công cụ bên dưới</h4>
+            <span id="nav-style-active-badge" class="settings-value-badge">Dạng 1</span>
+          </div>
+          <div id="settings-nav-style-grid" class="nav-style-picker-grid">
+            <button type="button" class="nav-style-option active" data-nav-style-choice="notch">
+              <div class="nav-style-mini-preview is-notch" aria-hidden="true">
+                <div class="mini-notch-bar">
+                  <span class="mini-notch-bump"></span>
+                  <span class="mini-notch-dot is-1"></span>
+                  <span class="mini-notch-dot is-2 active"></span>
+                  <span class="mini-notch-dot is-3"></span>
+                  <span class="mini-notch-dot is-4"></span>
+                  <span class="mini-notch-dot is-5"></span>
+                </div>
+              </div>
+              <div class="nav-style-option-meta">
+                <strong>Dạng 1 · Khuyết nổi tròn</strong>
+                <span>Thanh đồng bộ màu giao diện nổi vòng tròn uốn theo mục chọn</span>
+              </div>
+            </button>
+
+            <button type="button" class="nav-style-option" data-nav-style-choice="glass">
+              <div class="nav-style-mini-preview is-glass" aria-hidden="true">
+                <div class="mini-glass-bar">
+                  <span class="mini-glass-orb"></span>
+                  <span class="mini-glass-dot"></span>
+                  <span class="mini-glass-dot"></span>
+                  <span class="mini-glass-dot active"></span>
+                  <span class="mini-glass-dot"></span>
+                  <span class="mini-glass-dot"></span>
+                </div>
+              </div>
+              <div class="nav-style-option-meta">
+                <strong>Dạng 2 · Lơ lửng trượt kính</strong>
+                <span>Giao diện thanh cũ kết hợp hiệu ứng chạm kéo ánh sáng mượt</span>
+              </div>
+            </button>
+          </div>
+        </section>
+
         <!-- 1B. FULL-WEB INTERFACE COLOR CUSTOMIZER -->
         <section id="settings-ui-theme-card" class="settings-card">
           <div class="settings-card-head">
@@ -1616,7 +1745,7 @@
           </button>
 
           <button type="button" id="btn-reopen-welcome-from-settings" class="btn-secondary-full">
-            Mở lại bảng chào mừng v4.1 &amp; nghe nhạc Noel
+            Mở lại bảng chào mừng v4.5 &amp; nghe nhạc Noel
           </button>
         </section>
 
@@ -1659,7 +1788,7 @@
         <section class="settings-card">
           <div class="settings-card-head">
             <h4 class="settings-card-title">Lịch sử thay đổi từng phiên bản</h4>
-            <span class="settings-value-badge">v4.1</span>
+            <span class="settings-value-badge">v4.5</span>
           </div>
           <div id="settings-changelog-list" class="settings-changelog-list"></div>
           <button type="button" id="btn-reset-app-settings" class="btn-secondary-full" style="margin-top:6px;">
@@ -2141,18 +2270,148 @@
     </div>
   </div>
 
-  <!-- WELCOME NOEL V4.1 POPUP -->
+  <!-- FULL-SCREEN DEDICATED COMMUNITY SEARCH PAGE -->
+  <div id="community-search-page" class="community-search-page hidden" role="dialog" aria-modal="true" aria-label="Tìm kiếm cộng đồng">
+    <div class="comm-sp-shell">
+      <header class="comm-sp-header">
+        <button type="button" id="btn-close-community-search" class="comm-sp-back-btn" aria-label="Quay lại">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+
+        <div class="comm-sp-input-wrap">
+          <input
+            type="search"
+            id="comm-search-input"
+            class="comm-sp-input"
+            placeholder="Tìm bài viết, #tag hoặc người dùng..."
+            maxlength="80"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <button type="button" id="btn-clear-comm-search" class="comm-sp-clear-btn hidden" aria-label="Xóa từ khóa">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+          <button type="button" class="comm-sp-kb-btn" data-open-jrai-kb="comm-search-input" title="Mở bàn phím tiếng Jrai" aria-label="Mở bàn phím tiếng Jrai">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"/>
+              <line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/>
+              <line x1="8" y1="15" x2="16" y2="15"/>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" id="btn-submit-comm-search" class="comm-sp-submit-btn">Tìm kiếm</button>
+
+        <div class="comm-sp-more-wrap hidden" id="comm-sp-more-wrap">
+          <button type="button" id="btn-comm-search-more" class="comm-sp-more-btn" aria-label="Tùy chọn sắp xếp" title="Sắp xếp kết quả">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+            </svg>
+          </button>
+          <div id="comm-search-sort-popover" class="comm-sp-sort-popover hidden" role="menu">
+            <div class="comm-sp-sort-title">Sắp xếp theo</div>
+            <button type="button" class="comm-sp-sort-option active" data-comm-sort="relevance">Liên quan nhất</button>
+            <button type="button" class="comm-sp-sort-option" data-comm-sort="newest">Mới nhất</button>
+            <button type="button" class="comm-sp-sort-option" data-comm-sort="top">Nổi bật nhất</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- VIEW 1: DISCOVERY / SUGGESTIONS / TRENDING (BEFORE SUBMIT) -->
+      <div id="comm-search-discovery-view" class="comm-sp-body">
+        <div id="comm-sp-recent-wrap" class="comm-sp-section hidden"></div>
+
+        <div class="comm-sp-section">
+          <div class="comm-sp-section-head">
+            <h3 class="comm-sp-section-title">Bạn có thể thích</h3>
+            <button type="button" id="btn-refresh-comm-suggestions" class="comm-sp-refresh-btn">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </div>
+          <div id="comm-sp-you-may-like-list" class="comm-sp-suggest-list"></div>
+        </div>
+
+        <div class="comm-sp-divider"></div>
+
+        <div class="comm-sp-section">
+          <div id="comm-sp-trending-tabs" class="comm-sp-trending-tabs" role="tablist">
+            <button type="button" class="comm-sp-trending-tab active" data-trending-tab="topics">Nội dung tìm kiếm thịnh hành</button>
+            <button type="button" class="comm-sp-trending-tab" data-trending-tab="creators">Thành viên nổi bật</button>
+          </div>
+          <div id="comm-sp-trending-list" class="comm-sp-trending-list"></div>
+        </div>
+      </div>
+
+      <!-- VIEW 1B: LIVE TYPEAHEAD AUTOCOMPLETE -->
+      <div id="comm-search-autocomplete-view" class="comm-sp-body hidden">
+        <div id="comm-sp-autocomplete-list" class="comm-sp-autocomplete-list"></div>
+      </div>
+
+      <!-- VIEW 2: CATEGORIZED SEARCH RESULTS (TOP, POSTS, VIDEOS, PHOTOS, USERS, WORDS) -->
+      <div id="comm-search-results-view" class="comm-sp-results-wrap hidden">
+        <div id="comm-search-result-tabs" class="comm-sp-result-tabs" role="tablist" aria-label="Loại kết quả tìm kiếm">
+          <button type="button" class="comm-sp-res-tab active" data-search-tab="top">Top</button>
+          <button type="button" class="comm-sp-res-tab" data-search-tab="posts">Bài đăng</button>
+          <button type="button" class="comm-sp-res-tab" data-search-tab="videos">Video</button>
+          <button type="button" class="comm-sp-res-tab" data-search-tab="photos">Ảnh</button>
+          <button type="button" class="comm-sp-res-tab" data-search-tab="users">Người dùng</button>
+          <button type="button" class="comm-sp-res-tab" data-search-tab="words">Từ vựng</button>
+        </div>
+        <div id="comm-search-results-body" class="comm-sp-results-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WELCOME NOEL V4.5 POPUP -->
   <div id="welcome-noel-modal" class="welcome-noel-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcome-noel-heading">
     <div class="welcome-noel-card">
       <div class="welcome-noel-header">
         <div class="welcome-noel-kicker">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/>
-            <line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/>
+          <svg class="welcome-tree-gifts-svg" viewBox="0 0 64 46" width="44" height="32" aria-hidden="true">
+            <!-- Ground snow shadow -->
+            <ellipse cx="32" cy="43" rx="28" ry="2.5" fill="rgba(148,163,184,0.28)"/>
+            <!-- Left Gift Box (Blue + White ribbon) -->
+            <rect x="6" y="29" width="12" height="12" rx="1.8" fill="#2563EB" stroke="#1E3A8A" stroke-width="1"/>
+            <rect x="11" y="29" width="2" height="12" fill="#FFFFFF"/>
+            <rect x="6" y="33.5" width="12" height="2" fill="#FFFFFF"/>
+            <path d="M9.5 29 C8 26.5 11.5 26 12 29 C12.5 26 16 26.5 14.5 29" fill="none" stroke="#FACC15" stroke-width="1.4" stroke-linecap="round"/>
+            <!-- Christmas Tree Trunk -->
+            <rect x="29.5" y="34" width="5" height="7" rx="1" fill="#78350F"/>
+            <!-- Christmas Tree Tiers -->
+            <polygon points="32,18 17,35 47,35" fill="#15803D" stroke="#14532D" stroke-width="1" stroke-linejoin="round"/>
+            <polygon points="32,11 20,26 44,26" fill="#16A34A" stroke="#14532D" stroke-width="1" stroke-linejoin="round"/>
+            <polygon points="32,4.5 23.5,17 40.5,17" fill="#22C55E" stroke="#14532D" stroke-width="1" stroke-linejoin="round"/>
+            <!-- Gold Star on Top -->
+            <polygon points="32,0.5 33.4,3.4 36.6,3.8 34.3,6 34.9,9.2 32,7.6 29.1,9.2 29.7,6 27.4,3.8 30.6,3.4" fill="#FACC15" stroke="#CA8A04" stroke-width="0.7" stroke-linejoin="round"/>
+            <!-- Ornaments -->
+            <circle cx="29" cy="14" r="1.4" fill="#EF4444"/>
+            <circle cx="35.5" cy="15.5" r="1.3" fill="#FACC15"/>
+            <circle cx="26.5" cy="23" r="1.5" fill="#FACC15"/>
+            <circle cx="34" cy="22" r="1.5" fill="#EF4444"/>
+            <circle cx="38" cy="24.5" r="1.3" fill="#38BDF8"/>
+            <circle cx="24" cy="31.5" r="1.6" fill="#EF4444"/>
+            <circle cx="31.5" cy="30" r="1.5" fill="#FDE047"/>
+            <circle cx="39" cy="32" r="1.5" fill="#EF4444"/>
+            <!-- Right Gift Boxes (Red + Yellow ribbon, Gold mini box) -->
+            <rect x="44" y="27" width="13" height="14" rx="1.8" fill="#DC2626" stroke="#991B1B" stroke-width="1"/>
+            <rect x="49.5" y="27" width="2.2" height="14" fill="#FDE047"/>
+            <rect x="44" y="32.5" width="13" height="2.2" fill="#FDE047"/>
+            <path d="M47.8 27 C46.2 24.3 50 23.8 50.6 27 C51.2 23.8 55 24.3 53.4 27" fill="none" stroke="#FDE047" stroke-width="1.5" stroke-linecap="round"/>
+            <rect x="53" y="34" width="8" height="7" rx="1.4" fill="#F59E0B" stroke="#B45309" stroke-width="0.9"/>
+            <rect x="56.3" y="34" width="1.5" height="7" fill="#FFFFFF"/>
+            <rect x="53" y="36.8" width="8" height="1.4" fill="#FFFFFF"/>
           </svg>
           <span>JraiFast</span>
           <span aria-hidden="true">·</span>
-          <span>Phiên bản 4.1</span>
+          <span>Phiên bản 4.5</span>
         </div>
         <div class="welcome-header-controls">
           <button type="button" id="btn-welcome-close-x" class="sheet-close-btn" aria-label="Đóng thông báo">
@@ -2165,23 +2424,24 @@
 
       <div class="welcome-noel-body">
         <div class="welcome-noel-intro-block">
-          <h2 id="welcome-noel-heading" class="welcome-noel-title">Chào mừng tới JraiFast</h2>
-          <p class="welcome-noel-intro">Từ điển song ngữ Việt – Jrai, luyện tập từ vựng và không gian học tập cộng đồng.</p>
+          <h2 id="welcome-noel-heading" class="welcome-noel-title">Xin chào, mừng bạn đến với JraiFast!</h2>
+          <p class="welcome-noel-intro">Cùng tra từ điển song ngữ Việt – Jrai siêu tốc, luyện tập từ vựng mỗi ngày và kết nối cộng đồng gìn giữ bản sắc dân tộc.</p>
         </div>
 
         <div class="welcome-noel-divider"></div>
 
         <div class="welcome-noel-section">
-          <p class="welcome-noel-section-label">Có gì mới trong phiên bản 4.1</p>
+          <p class="welcome-noel-section-label">Điểm mới trên phiên bản 4.5</p>
           <ul class="welcome-noel-release-list">
-            <li>Khôi phục thanh công cụ điều hướng phía dưới về dạng <strong>lơ lửng bo góc</strong> mềm mại trên điện thoại.</li>
-            <li>Thêm bộ <strong>tùy chỉnh màu sắc toàn bộ giao diện web</strong> trong <strong>Cài đặt</strong> (đổi màu nhấn, màu nền toàn trang và nền chuyển sắc 2 màu với bảng chọn HSV trực quan).</li>
+            <li><strong>Hai kiểu thanh công cụ điều hướng mới</strong>: Chuyển đổi linh hoạt trong <em>Cài đặt</em> giữa <em>Khuyết nổi tròn</em> (đồng bộ màu giao diện) và <em>Lơ lửng trượt kính</em> (giữ khung cũ, thêm kéo ánh sáng mượt).</li>
+            <li><strong>Bàn phím tiếng Jrai đầy đủ</strong>: Bổ sung trọn bộ chữ cái A–Z, đầy đủ nguyên âm kép ngắn (<em>â̆, ê̆, ô̆, ơ̆, ư̆, ô̌</em>), số và bộ dấu thanh chuyên biệt.</li>
+            <li><strong>Tuyết rơi nhẹ nhàng</strong>: Giảm tốc độ rơi chậm rãi hơn giúp dễ nhìn khi đọc từ vựng và lướt cộng đồng.</li>
           </ul>
         </div>
 
         <div class="welcome-noel-divider"></div>
 
-        <p class="welcome-noel-wish">Chúc bạn một mùa Giáng Sinh an lành, ấm áp và học thêm nhiều từ vựng Jrai mới.</p>
+        <p class="welcome-noel-wish">Chúc bạn có những giờ học tiếng Jrai thật hứng khởi và nhiều niềm vui cùng cộng đồng!</p>
 
         <div class="welcome-audio-mode-wrap" role="group" aria-label="Tùy chọn âm thanh khi đóng thông báo">
           <div class="welcome-audio-mode-head">
@@ -2207,6 +2467,20 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- FLOATING JRAI VIRTUAL KEYBOARD DOCK -->
+  <div id="jrai-keyboard-dock" class="jrai-keyboard-dock hidden" role="region" aria-label="Bàn phím tiếng Jrai">
+    <div class="jrai-kb-header">
+      <div class="jrai-kb-title-wrap">
+        <span class="jrai-kb-title">Bàn phím tiếng Jrai</span>
+        <span id="jrai-kb-target-hint" class="jrai-kb-target-hint">Chạm phím để chèn nhanh</span>
+      </div>
+      <div class="jrai-kb-head-actions">
+        <button type="button" id="btn-close-jrai-kb" class="jrai-key-close-btn">Đóng</button>
+      </div>
+    </div>
+    <div id="jrai-kb-rows" class="jrai-kb-rows"></div>
   </div>
 
   <!-- CHRISTMAS BACKGROUND AUDIO (PLAYS WHILE WELCOME POPUP IS OPEN) -->

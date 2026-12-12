@@ -20,7 +20,7 @@
         "username": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[a-z0-9][a-z0-9_-]*$" },
         "name": { "type": "string", "minLength": 2, "maxLength": 24 },
         "avatarUrl": { "type": "string", "maxLength": 200000 },
-        "nameFont": { "type": "string", "enum": ["default", "modern", "bubble", "condensed", "soft", "pixel_serif", "arcade", "serif", "bold_sans", "tech", "gothic", "script", "ginto", "sakura", "mint", "pixel", "neo", "handwritten", "mono", "display"] },
+        "nameFont": { "type": "string", "enum": ["default", "modern", "bubble", "condensed", "soft", "pixel_serif", "arcade", "serif", "bold_sans", "tech", "gothic", "script", "editor", "poster", "deco", "squeeze", "ginto", "sakura", "mint", "pixel", "neo", "handwritten", "mono", "display"] },
         "nameColor": { "type": "string", "enum": ["solid", "gradient", "neon", "cartoon", "pop", "gummy", "prism", "default", "sky", "emerald", "gold", "rose", "violet", "gradient-sunset", "gradient-ocean", "custom-gradient"] },
         "nameGradientFrom": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
         "nameGradientTo": { "type": "string", "maxLength": 7, "pattern": "^#[0-9a-fA-F]{6}$" },
@@ -326,7 +326,12 @@
             "jetbrains_mono",
             "oswald",
             "philosopher",
-            "josefin_sans"
+            "josefin_sans",
+            "editor",
+            "poster",
+            "bubble",
+            "deco",
+            "squeeze"
           ]
         },
         "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
